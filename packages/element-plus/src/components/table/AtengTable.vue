@@ -23,6 +23,9 @@
 
 import {
   computed,
+  getCurrentInstance,
+  h,
+  mergeProps,
   ref,
   shallowRef,
   watch,
@@ -32,6 +35,8 @@ import {
   onUnmounted,
   provide,
   toValue,
+  withDirectives,
+  withScopeId,
   type ComputedRef,
   type ShallowRef,
   type VNode,
@@ -1142,6 +1147,116 @@ const tableContext: AtengTableContext = {
 
 provide(ATENG_TABLE_CONTEXT_KEY, tableContext);
 
+const setTableRef = (el: unknown) => {
+  tableRef.value = (el as TableInstance | undefined) ?? undefined;
+};
+
+const renderTableEmptyContent = (): unknown => {
+  if (slots.empty) {
+    return slots.empty();
+  }
+  if (!isLoading.value && tableData.value.length === 0) {
+    if (hasError.value) {
+      return [
+        h(
+          AtengEmpty,
+          {
+            status: 'network-error',
+            imageSize: 120,
+            description: props.errorDescription,
+          },
+          {
+            default: () => [
+              h(
+                ElButton,
+                {
+                  type: 'primary',
+                  loading: isLoading.value,
+                  class: 'at-table__empty-retry-btn at-btn--loading-stable',
+                  onClick: handleRefresh,
+                },
+                { default: () => '点击重试' },
+              ),
+            ],
+          },
+        ),
+      ];
+    }
+    if (isSearchEmpty.value) {
+      return [
+        h(
+          AtengEmpty,
+          {
+            status: 'search',
+            imageSize: 120,
+            description:
+              props.searchEmptyDescription || props.emptyDescription || '未找到符合条件的检索结果',
+          },
+          {
+            default: () => [
+              h(
+                ElButton,
+                {
+                  type: 'primary',
+                  loading: isLoading.value,
+                  class: 'at-table__empty-reset-btn at-btn--loading-stable',
+                  onClick: handleResetFromEmpty,
+                },
+                { default: () => '清空筛选条件' },
+              ),
+            ],
+          },
+        ),
+      ];
+    }
+    return [
+      h(AtengEmpty, {
+        status: 'empty',
+        imageSize: 120,
+        description: props.emptyDescription,
+      }),
+    ];
+  }
+  return [];
+};
+
+/**
+ * 直传 ElTable 渲染属性列与默认插槽列，避免多余包装组件阻断 ElTableColumn 读取 parent.store（修复树表顶级叶子节点缺失占位对齐）。
+ */
+const buildElTableVNode = () => {
+  const tableProps = mergeProps(elTableAttrs.value, {
+    data: tableData.value,
+    rowKey: props.rowKey,
+    border: props.border,
+    stripe: currentStripe.value,
+    class: 'at-table__inner',
+    ref: setTableRef,
+    onSelectionChange: handleSelectionChange,
+    onSortChange: handleSortChange,
+    onHeaderDragend,
+    onExpandChange: handleExpandChange,
+  });
+
+  const appendSlot = slots.append;
+  const tableSlots: Record<string, () => unknown> = {
+    default: () => [
+      ...activeAttributeColumns.value.map(col =>
+        h(ElTableColumn, { key: col.prop || col.label || col.type, ...col }),
+      ),
+      ...renderFilteredSlotColumns(),
+    ],
+    empty: renderTableEmptyContent,
+    ...(appendSlot ? { append: () => appendSlot() } : {}),
+  };
+
+  return withDirectives(h(ElTable, tableProps, tableSlots), [[vLoading, isLoading.value]]);
+};
+
+const tableScopeId = (getCurrentInstance()?.type as { __scopeId?: string } | undefined)?.__scopeId;
+const renderElTable = tableScopeId
+  ? withScopeId(tableScopeId)(buildElTableVNode)
+  : buildElTableVNode;
+
 // 8. 显式暴露实例能力
 defineExpose<AtengTableExpose<T>>({
   tableRef,
@@ -1327,73 +1442,7 @@ defineExpose<AtengTableExpose<T>>({
 
       <!-- 表格主体容器 -->
       <div ref="tableMainRef" class="at-table__main">
-        <el-table
-          ref="tableRef"
-          v-loading="isLoading"
-          v-bind="elTableAttrs"
-          :data="tableData"
-          :row-key="rowKey"
-          :border="border"
-          :stripe="currentStripe"
-          class="at-table__inner"
-          @selection-change="handleSelectionChange"
-          @sort-change="handleSortChange"
-          @header-dragend="onHeaderDragend"
-          @expand-change="handleExpandChange"
-        >
-          <!-- 属性列合并渲染 -->
-          <template v-for="col in activeAttributeColumns" :key="col.prop || col.label || col.type">
-            <el-table-column v-bind="col" />
-          </template>
-
-          <!-- 原生默认插槽列渲染 -->
-          <component :is="renderFilteredSlotColumns" />
-
-          <!-- 底部追加插槽透传 -->
-          <template v-if="$slots.append" #append>
-            <slot name="append" />
-          </template>
-
-          <!-- 空数据与异常状态插槽透传 -->
-          <template #empty>
-            <slot v-if="$slots.empty" name="empty" />
-            <template v-else-if="!isLoading && tableData.length === 0">
-              <AtengEmpty
-                v-if="hasError"
-                status="network-error"
-                :image-size="120"
-                :description="errorDescription"
-              >
-                <el-button
-                  type="primary"
-                  :loading="isLoading"
-                  class="at-table__empty-retry-btn at-btn--loading-stable"
-                  @click="handleRefresh"
-                >
-                  点击重试
-                </el-button>
-              </AtengEmpty>
-              <AtengEmpty
-                v-else-if="isSearchEmpty"
-                status="search"
-                :image-size="120"
-                :description="
-                  searchEmptyDescription || emptyDescription || '未找到符合条件的检索结果'
-                "
-              >
-                <el-button
-                  type="primary"
-                  :loading="isLoading"
-                  class="at-table__empty-reset-btn at-btn--loading-stable"
-                  @click="handleResetFromEmpty"
-                >
-                  清空筛选条件
-                </el-button>
-              </AtengEmpty>
-              <AtengEmpty v-else status="empty" :image-size="120" :description="emptyDescription" />
-            </template>
-          </template>
-        </el-table>
+        <component :is="renderElTable" />
 
         <!-- 底部粘滞批量操作悬浮条 -->
         <transition name="at-fade-slide">

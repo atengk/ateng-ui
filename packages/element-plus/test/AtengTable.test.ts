@@ -2503,4 +2503,55 @@ describe('AtengTable 组件规范与基础骨架测试', () => {
       ]);
     });
   });
+
+  describe('树形表格插槽对齐回归 (#391)', () => {
+    it('插槽模式渲染树形表格时，无子节点顶级叶子行与有子节点父行同级占位对齐', async () => {
+      wrapper = mount(AtengTable, {
+        props: {
+          data: [
+            {
+              id: '1',
+              deptName: '测试部门1',
+              sort: 0,
+              children: [{ id: '2', deptName: '测试部门2', sort: 0 }],
+            },
+            { id: '3', deptName: '平台总部', sort: 1 },
+          ],
+          rowKey: 'id',
+          defaultExpandAll: true,
+          treeProps: { children: 'children', hasChildren: 'hasChildren' },
+          showPagination: false,
+        },
+        slots: {
+          default: () => [
+            h(
+              ElTableColumn,
+              { prop: 'deptName', label: '部门名称', minWidth: '220' },
+              {
+                default: ({ row }: { row: { deptName: string } }) => h('span', row.deptName),
+              },
+            ),
+            h(ElTableColumn, { prop: 'sort', label: '排序', width: '88', align: 'center' }),
+          ],
+        },
+        attachTo: document.body,
+      });
+
+      await doubleWait();
+
+      const rows = wrapper.findAll('tbody tr');
+      expect(rows).toHaveLength(3);
+      const [parentRow, childRow, leafRow] = rows;
+
+      // 顶级父行：渲染折叠图标
+      expect(parentRow?.find('td .el-table__expand-icon').exists()).toBe(true);
+      // 子行：渲染缩进 + 占位符
+      expect(childRow?.find('td .el-table__indent').exists()).toBe(true);
+      expect(childRow?.find('td .el-table__placeholder').exists()).toBe(true);
+      // 顶级叶子行（平台总部）：同样应渲染 .el-table__placeholder，避免左偏错位
+      const leafFirstCell = leafRow?.find('td .cell');
+      expect(leafFirstCell?.text()).toContain('平台总部');
+      expect(leafFirstCell?.find('.el-table__placeholder').exists()).toBe(true);
+    });
+  });
 });
