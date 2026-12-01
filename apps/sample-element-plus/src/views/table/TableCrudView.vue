@@ -17,6 +17,7 @@
 
 import { ref, reactive, computed } from 'vue';
 import {
+  ElAlert,
   ElCard,
   ElFormItem,
   ElInput,
@@ -190,6 +191,8 @@ const handleBatchDelete = (selectedRows: UserItem[], clearSelection: () => void)
 // 7. 进阶特性演示状态
 const enableAutoHeight = ref(false);
 const autoHeightMode = ref<TableAutoHeightMode>('max');
+const showTopBanner = ref(false);
+const isFillDemoActive = computed(() => enableAutoHeight.value && autoHeightMode.value === 'fill');
 const defaultHiddenPreset = ref<'standard' | 'compact' | 'none'>('standard');
 const defaultHiddenColumns = computed<readonly TableColumnKey<UserItem>[]>(() => {
   if (defaultHiddenPreset.value === 'compact') {
@@ -238,7 +241,16 @@ const handleDatasetPresetChange = () => {
           <ElRadioGroup v-model="autoHeightMode" size="small" :disabled="!enableAutoHeight">
             <ElRadioButton value="fixed">撑满定高 (fixed)</ElRadioButton>
             <ElRadioButton value="max">弹性封顶 (max)</ElRadioButton>
+            <ElRadioButton value="fill">容器满高 (fill)</ElRadioButton>
           </ElRadioGroup>
+        </div>
+        <div class="control-item">
+          <span class="ctrl-title">表格上方动态横幅 (顶偏重算)：</span>
+          <ElSwitch
+            v-model="showTopBanner"
+            active-text="插入横幅（触发顶偏重算）"
+            inactive-text="隐藏"
+          />
         </div>
         <div class="control-item">
           <span class="ctrl-title">表面外观 (surface)：</span>
@@ -290,6 +302,9 @@ const handleDatasetPresetChange = () => {
           <ElButton size="small" type="info" plain @click="tableRef?.resetColumns">
             重置列排版 (resetColumns)
           </ElButton>
+          <ElButton size="small" type="primary" plain @click="tableRef?.updateLayout">
+            校准表格布局 (updateLayout)
+          </ElButton>
         </div>
         <div v-if="selectedKeys.length > 0" class="control-item" style="margin-top: 8px">
           <span class="ctrl-title">跨页已选中 ({{ selectedKeys.length }} 项): </span>
@@ -324,10 +339,13 @@ const handleDatasetPresetChange = () => {
         + 表格表面卡」双卡分体；可切换窄容器 <code>560px</code> /
         <code>400px</code> 及单页/空数据集观察分页自适应收敛。<br />
         💡 提示 5：开启<strong>「视口高度自适应 (autoHeight)」</strong>并切换
-        <code>fixed</code>（撑满定高）与 <code>max</code>（弹性封顶）：在<strong
-          >「少数据 (3条)」</strong
-        >下可对比留白消除效果；在<strong>「多页 (100条)」</strong>将每页条数调至 <code>50</code> 或
-        <code>100</code> 时，<code>max</code> 模式将自动封顶并在表格体内部滚动。<br />
+        <code>fixed</code>（撑满定高）、<code>max</code>（弹性封顶）与 <code>fill</code>（容器 Flex
+        满高）：在<strong>「少数据 (3条)」</strong>下可对比 <code>fixed</code> 与
+        <code>max</code> 的留白消除效果；在<strong>「多页 (100条)」</strong>将每页条数调至
+        <code>50</code> 或 <code>100</code> 时，<code>max</code>
+        模式将自动封顶并在表格体内部滚动；切换<strong>「表格上方动态横幅」</strong>或外层布局状态可验证顶偏自动重算；选为
+        <code>fill</code> 时外层舞台将限定为 <code>520px</code> 弹性容器，表格直接通过纯 CSS Flex
+        继承剩余高度并在内部滚动。<br />
         💡 提示 6：通过 <code>:default-hidden-columns</code> 可在原生
         <code>&lt;el-table-column&gt;</code>
         插槽模式下强类型默认隐藏低频列，用户仍可在右上角<strong>「列设置」</strong>一键勾选恢复；若已写入
@@ -337,8 +355,25 @@ const handleDatasetPresetChange = () => {
       </div>
     </ElCard>
 
-    <!-- 主表格核心容器（双卡分体表面直接落于页面底板） -->
-    <div :style="tableWrapperStyle" class="table-stage">
+    <!-- 主表格核心容器（双卡分体表面直接落于页面底板；fill 模式下进入 520px 定高 Flex 容器演示） -->
+    <div
+      :style="tableWrapperStyle"
+      :class="['table-stage', { 'table-stage--fill-demo': isFillDemoActive }]"
+    >
+      <div v-if="isFillDemoActive" class="fill-stage-badge">
+        当前处于 <code>520px</code> 定高 Flex 容器（<code>autoHeightMode="fill"</code>）：<code
+          >AtengTable</code
+        >
+        停用 JS 视口高度算术，直接继承父容器剩余高度并表内滚动
+      </div>
+      <ElAlert
+        v-if="showTopBanner"
+        title="表格上方动态横幅：插入/移除或高度变化时将自动触发 AtengTable 顶偏重算与布局校准"
+        type="info"
+        show-icon
+        :closable="false"
+        class="table-top-banner"
+      />
       <AtengTable
         ref="tableRef"
         v-model:selected-keys="selectedKeys"
@@ -494,6 +529,30 @@ const handleDatasetPresetChange = () => {
 
 .table-stage {
   margin: 0 auto;
+
+  &--fill-demo {
+    height: 520px;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border: 1px dashed var(--el-border-color);
+    border-radius: 8px;
+    background-color: var(--el-fill-color-lighter);
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+}
+
+.fill-stage-badge {
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.table-top-banner {
+  flex-shrink: 0;
+  margin-bottom: 12px;
 }
 
 .export-demo-card {

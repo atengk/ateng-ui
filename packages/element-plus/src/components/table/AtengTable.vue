@@ -199,19 +199,24 @@ const tableSurfaceRef = ref<HTMLElement | null>(null);
 const tableMainRef = ref<HTMLElement | null>(null);
 const paginationContainerRef = ref<HTMLElement | null>(null);
 
-const { tableContainerWidth, calculatedHeight, scheduleAutoHeightUpdate } = useTableLayout({
-  tableRootRef,
-  tableQueryRef,
-  tableToolbarRef,
-  tableSurfaceRef,
-  tableMainRef,
-  paginationContainerRef,
-  autoHeight: computed(() => props.autoHeight),
-  responsivePagination: computed(() => props.responsivePagination !== false),
-  shouldShowPagination,
-  surface: computed(() => props.surface),
-  isFullscreen: computed(() => isFullscreen.value),
-});
+const { tableContainerWidth, calculatedHeight, scheduleAutoHeightUpdate, recalculateAutoHeight } =
+  useTableLayout({
+    tableRootRef,
+    tableQueryRef,
+    tableToolbarRef,
+    tableSurfaceRef,
+    tableMainRef,
+    paginationContainerRef,
+    autoHeight: computed(() => props.autoHeight),
+    autoHeightMode: computed(() => props.autoHeightMode),
+    responsivePagination: computed(() => props.responsivePagination !== false),
+    shouldShowPagination,
+    surface: computed(() => props.surface),
+    isFullscreen: computed(() => isFullscreen.value),
+    onLayoutUpdated: () => {
+      tableRef.value?.doLayout?.();
+    },
+  });
 
 const effectivePagination = computed<ResolvedPaginationState>(() => {
   return resolveEffectivePagination({
@@ -740,8 +745,14 @@ const renderFilteredSlotColumns = () => {
 
 const attrs = useAttrs();
 const isAutoHeightActive = computed<boolean>(() => isAutoHeightEnabled(props.autoHeight));
+const isFillHeightMode = computed<boolean>(
+  () => isAutoHeightActive.value && props.autoHeightMode === 'fill',
+);
 
-const effectiveTableHeight = computed<number | undefined>(() => {
+const effectiveTableHeight = computed<number | string | undefined>(() => {
+  if (isFillHeightMode.value) {
+    return '100%';
+  }
   if (isAutoHeightActive.value && props.autoHeightMode === 'fixed' && calculatedHeight.value) {
     return calculatedHeight.value;
   }
@@ -790,7 +801,7 @@ const syncElTableDimensionStyles = () => {
   if (!el) return;
 
   if (isAutoHeightActive.value) {
-    if (props.autoHeightMode === 'fixed') {
+    if (props.autoHeightMode === 'fixed' || props.autoHeightMode === 'fill') {
       el.style.removeProperty('max-height');
     } else {
       el.style.removeProperty('height');
@@ -1257,6 +1268,13 @@ const renderElTable = tableScopeId
   ? withScopeId(tableScopeId)(buildElTableVNode)
   : buildElTableVNode;
 
+const updateLayout = () => {
+  if (isAutoHeightActive.value && props.autoHeightMode !== 'fill') {
+    recalculateAutoHeight();
+  }
+  tableRef.value?.doLayout?.();
+};
+
 // 8. 显式暴露实例能力
 defineExpose<AtengTableExpose<T>>({
   tableRef,
@@ -1270,6 +1288,7 @@ defineExpose<AtengTableExpose<T>>({
   getSelectionRows,
   resetColumns: handleResetColumns,
   refresh: handleRefresh,
+  updateLayout,
 });
 </script>
 
@@ -1280,6 +1299,7 @@ defineExpose<AtengTableExpose<T>>({
       'at-table',
       `at-table--${currentDensity}`,
       `at-table--surface-${surface}`,
+      isFillHeightMode && 'at-table--auto-height-fill',
       isFullscreen && 'at-table--fullscreen',
       customClass,
     ]"
@@ -1738,6 +1758,61 @@ defineExpose<AtengTableExpose<T>>({
       border: none;
       border-radius: 0;
       box-shadow: none;
+    }
+  }
+
+  // 容器弹性满高模式（autoHeightMode="fill"）
+  &--auto-height-fill {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+
+    > .at-table__query {
+      flex-shrink: 0;
+    }
+
+    > .at-table__surface {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .at-table__toolbar {
+      flex-shrink: 0;
+    }
+
+    .at-table__main {
+      flex: 1 1 0%;
+      min-height: var(--at-table-fill-min-height, 150px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .at-table__inner {
+      flex: 1 1 0%;
+      min-height: 0;
+    }
+
+    .at-table__batch-bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      margin-top: 0;
+    }
+
+    .at-table__pagination {
+      flex-shrink: 0;
+    }
+
+    &.at-table--fullscreen {
+      height: 100vh;
+      overflow: hidden;
     }
   }
 

@@ -7,11 +7,19 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { h, nextTick, reactive, ref } from 'vue';
+import { KeepAlive, computed, defineComponent, h, nextTick, provide, reactive, ref } from 'vue';
 import { ElTableColumn, ElFormItem, ElInput } from 'element-plus';
 import type { UsePaginationResult } from '@atengk/vue';
 import { AtengTable, type AtengTableInstance, type AtengTableProps } from '../src/components/table';
 import { AtengQueryForm } from '../src/components/query-form';
+import {
+  ATENG_PRO_LAYOUT_KEY,
+  type AtengProLayoutContext,
+} from '../src/components/pro-layout/context';
+import {
+  PAGE_CONTAINER_INJECTION_KEY,
+  type AtengPageContainerContext,
+} from '../src/components/page-container/types';
 
 const doubleWait = async () => {
   await nextTick();
@@ -2552,6 +2560,573 @@ describe('AtengTable 组件规范与基础骨架测试', () => {
       const leafFirstCell = leafRow?.find('td .cell');
       expect(leafFirstCell?.text()).toContain('平台总部');
       expect(leafFirstCell?.find('.el-table__placeholder').exists()).toBe(true);
+    });
+  });
+
+  describe('AtengTable autoHeight 顶偏动态重算、KeepAlive 校准与容器满高模式 (#392)', () => {
+    it('顶偏三层监听与同 tick 合并调度：响应布局上下文、前置兄弟动态增删与 updateLayout 手动校准，并在卸载时全部释放', async () => {
+      interface ResizeRecord {
+        callback: ResizeObserverCallback;
+        targets: Element[];
+        disconnected: boolean;
+      }
+      interface MutationRecordItem {
+        callback: MutationCallback;
+        target: Node | null;
+        disconnected: boolean;
+      }
+      const resizeRecords: ResizeRecord[] = [];
+      const mutationRecords: MutationRecordItem[] = [];
+
+      class MockResizeObserver {
+        private record: ResizeRecord;
+        constructor(callback: ResizeObserverCallback) {
+          this.record = { callback, targets: [], disconnected: false };
+          resizeRecords.push(this.record);
+        }
+        observe(target: Element) {
+          this.record.targets.push(target);
+        }
+        disconnect() {
+          this.record.disconnected = true;
+        }
+        unobserve() {}
+      }
+
+      class MockMutationObserver {
+        private record: MutationRecordItem;
+        constructor(callback: MutationCallback) {
+          this.record = { callback, target: null, disconnected: false };
+          mutationRecords.push(this.record);
+        }
+        observe(target: Node) {
+          this.record.target = target;
+        }
+        disconnect() {
+          this.record.disconnected = true;
+        }
+        takeRecords() {
+          return [];
+        }
+      }
+
+      const originalRO = globalThis.ResizeObserver;
+      const originalMO = globalThis.MutationObserver;
+      const originalInnerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+      globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+      globalThis.MutationObserver = MockMutationObserver as unknown as typeof MutationObserver;
+      Object.defineProperty(window, 'innerHeight', {
+        value: 900,
+        writable: true,
+        configurable: true,
+      });
+
+      try {
+        const headerHeight = ref('56px');
+        const tabsHeight = ref('38px');
+        const isMaximized = ref(false);
+        const fitViewport = ref(false);
+        const showBanner = ref(false);
+
+        const HostComp = defineComponent({
+          setup() {
+            const proLayoutContext: AtengProLayoutContext = {
+              collapsed: computed(() => false),
+              asideWidth: computed(() => '220px'),
+              headerHeight: computed(() => headerHeight.value),
+              tabsHeight: computed(() => tabsHeight.value),
+              layout: computed(() => 'side'),
+              isMobile: computed(() => false),
+              isMaximized: computed(() => isMaximized.value),
+              toggleCollapse: () => {},
+            };
+            const pageContainerContext: AtengPageContainerContext = {
+              fitViewport: computed(() => fitViewport.value),
+              contentRef: ref(null),
+              registerFooter: () => () => {},
+              getScrollContainer: () => null,
+            };
+            provide(ATENG_PRO_LAYOUT_KEY, proLayoutContext);
+            provide(PAGE_CONTAINER_INJECTION_KEY, pageContainerContext);
+            return { showBanner };
+          },
+          render() {
+            return h('div', { class: 'host-container' }, [
+              this.showBanner ? h('div', { class: 'top-banner' }, '动态公告横幅') : null,
+              h(
+                AtengTable,
+                {
+                  ref: 'atengTable',
+                  data: mockData,
+                  total: 50,
+                  autoHeight: 16,
+                  autoHeightMode: 'fixed',
+                },
+                {
+                  default: () => [h(ElTableColumn, { prop: 'username', label: '姓名' })],
+                },
+              ),
+            ]);
+          },
+        });
+
+        wrapper = mount(HostComp, { attachTo: document.body });
+        await doubleWait();
+
+        const atengWrapper = wrapper.findComponent(AtengTable);
+        const elTable = wrapper.findComponent({ name: 'ElTable' });
+        const mainEl = wrapper.find('.at-table__main').element as HTMLElement;
+        const paginationEl = wrapper.find('.at-table__pagination').element as HTMLElement;
+        const hostEl = wrapper.find('.host-container').element as HTMLElement;
+
+        let mainTop = 200;
+        const mainRectSpy = vi.spyOn(mainEl, 'getBoundingClientRect').mockImplementation(
+          () =>
+            ({
+              top: mainTop,
+              left: 0,
+              right: 1000,
+              bottom: mainTop + 300,
+              width: 1000,
+              height: 300,
+              x: 0,
+              y: mainTop,
+              toJSON: () => ({}),
+            }) as DOMRect,
+        );
+        vi.spyOn(paginationEl, 'getBoundingClientRect').mockReturnValue({
+          top: 620,
+          left: 0,
+          right: 1000,
+          bottom: 664,
+          width: 1000,
+          height: 44,
+          x: 0,
+          y: 620,
+          toJSON: () => ({}),
+        } as DOMRect);
+
+        // 先通过 updateLayout 同步初始校准，验证计算基准 900 - 200 - 44 - 16 - 16 = 624
+        const tableExpose = atengWrapper.vm as unknown as AtengTableInstance;
+        const originalDoLayout = tableExpose.tableRef?.doLayout;
+        const doLayoutSpy = vi.fn(() => {
+          originalDoLayout?.();
+        });
+        if (tableExpose.tableRef) {
+          tableExpose.tableRef.doLayout = doLayoutSpy;
+        }
+        tableExpose.updateLayout();
+        await doubleWait();
+        expect(elTable.props('height')).toBe(624);
+        expect(doLayoutSpy).toHaveBeenCalled();
+
+        // 1. 同 tick 内连续变更 ProLayout 与 PageContainer 多项上下文：仅合并触发 1 次重算
+        mainRectSpy.mockClear();
+        mainTop = 140;
+        headerHeight.value = '64px';
+        tabsHeight.value = '48px';
+        isMaximized.value = true;
+        fitViewport.value = true;
+        await doubleWait();
+        expect(elTable.props('height')).toBe(684);
+        expect(mainRectSpy).toHaveBeenCalledTimes(1);
+
+        // 2. 在父容器内插入前置兄弟节点：MutationObserver 触发同步前置兄弟 ResizeObserver 并重算
+        const parentMO = mutationRecords.find(r => r.target === hostEl && !r.disconnected);
+        expect(parentMO).toBeDefined();
+
+        showBanner.value = true;
+        await doubleWait();
+        const bannerEl = wrapper.find('.top-banner').element as HTMLElement;
+        mainTop = 260;
+        parentMO!.callback([], {} as MutationObserver);
+        await doubleWait();
+        // 900 - 260 - 44 - 16 - 16 = 564
+        expect(elTable.props('height')).toBe(564);
+
+        // 前置兄弟高度二次变化（ResizeObserver 触发重算）
+        const siblingObserver = resizeRecords.find(
+          r => r.targets.includes(bannerEl) && !r.disconnected,
+        );
+        expect(siblingObserver).toBeDefined();
+        mainTop = 300;
+        siblingObserver!.callback([], {} as ResizeObserver);
+        await doubleWait();
+        // 900 - 300 - 44 - 16 - 16 = 524
+        expect(elTable.props('height')).toBe(524);
+
+        // 3. 手动调用 updateLayout 应对跨多层祖先偏移
+        doLayoutSpy.mockClear();
+        mainTop = 220;
+        tableExpose.updateLayout();
+        await doubleWait();
+        // 900 - 220 - 44 - 16 - 16 = 604
+        expect(elTable.props('height')).toBe(604);
+        expect(doLayoutSpy).toHaveBeenCalled();
+
+        // 高度未发生改变时调用 updateLayout 仍会触发 ElTable.doLayout 校准布局
+        doLayoutSpy.mockClear();
+        tableExpose.updateLayout();
+        expect(doLayoutSpy).toHaveBeenCalledTimes(1);
+
+        // 4. 组件卸载时断开全部 AtengTable 自身的 ResizeObserver 与 MutationObserver
+        const toolbarEl = wrapper.find('.at-table__toolbar').element as Element;
+        const atengObservedTargets = new Set<Element>([
+          atengWrapper.element as Element,
+          toolbarEl,
+          paginationEl,
+          bannerEl,
+        ]);
+        const atengObservers = resizeRecords.filter(r =>
+          r.targets.some(target => atengObservedTargets.has(target)),
+        );
+        expect(atengObservers.length).toBeGreaterThanOrEqual(3);
+        wrapper.unmount();
+        wrapper = null;
+        expect(parentMO!.disconnected).toBe(true);
+        expect(siblingObserver!.disconnected).toBe(true);
+        expect(atengObservers.every(r => r.disconnected)).toBe(true);
+      } finally {
+        globalThis.ResizeObserver = originalRO;
+        globalThis.MutationObserver = originalMO;
+        if (originalInnerHeightDesc) {
+          Object.defineProperty(window, 'innerHeight', originalInnerHeightDesc);
+        }
+      }
+    });
+
+    it('不可见态守卫与 KeepAlive 激活校准：失活或 display:none 时冻结高度不误算，onActivated 后校准并调用 doLayout', async () => {
+      const originalInnerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+      Object.defineProperty(window, 'innerHeight', {
+        value: 900,
+        writable: true,
+        configurable: true,
+      });
+
+      try {
+        const activeTab = ref<'table' | 'other'>('table');
+        const mainTopRef = ref(240);
+        const doLayoutSpy = vi.fn();
+
+        const TableTab = defineComponent({
+          name: 'TableTab',
+          render() {
+            return h(
+              AtengTable,
+              {
+                ref: 'tbl',
+                data: mockData,
+                total: 50,
+                autoHeight: 16,
+                autoHeightMode: 'fixed',
+              },
+              {
+                default: () => [h(ElTableColumn, { prop: 'username', label: '姓名' })],
+              },
+            );
+          },
+        });
+
+        const OtherTab = defineComponent({
+          name: 'OtherTab',
+          render() {
+            return h('div', { class: 'other-tab-panel' }, '其他缓存页签');
+          },
+        });
+
+        const KeepAliveHost = defineComponent({
+          render() {
+            return h('div', { class: 'keepalive-host' }, [
+              h(KeepAlive, null, {
+                default: () => (activeTab.value === 'table' ? h(TableTab) : h(OtherTab)),
+              }),
+            ]);
+          },
+        });
+
+        wrapper = mount(KeepAliveHost, { attachTo: document.body });
+        await doubleWait();
+
+        const atengWrapper = wrapper.findComponent(AtengTable);
+        const elTable = atengWrapper.findComponent({ name: 'ElTable' });
+        const mainEl = atengWrapper.find('.at-table__main').element as HTMLElement;
+        const paginationEl = atengWrapper.find('.at-table__pagination').element as HTMLElement;
+
+        vi.spyOn(mainEl, 'getBoundingClientRect').mockImplementation(
+          () =>
+            ({
+              top: mainTopRef.value,
+              left: 0,
+              right: 1000,
+              bottom: mainTopRef.value + 300,
+              width: 1000,
+              height: 300,
+              x: 0,
+              y: mainTopRef.value,
+              toJSON: () => ({}),
+            }) as DOMRect,
+        );
+        vi.spyOn(paginationEl, 'getBoundingClientRect').mockReturnValue({
+          top: 620,
+          left: 0,
+          right: 1000,
+          bottom: 664,
+          width: 1000,
+          height: 44,
+          x: 0,
+          y: 620,
+          toJSON: () => ({}),
+        } as DOMRect);
+
+        const tableExpose = atengWrapper.vm as unknown as AtengTableInstance;
+        tableExpose.updateLayout();
+        await doubleWait();
+        // 初始有效高度：900 - 240 - 44 - 16 - 16 = 584
+        expect(elTable.props('height')).toBe(584);
+
+        if (tableExpose.tableRef) {
+          tableExpose.tableRef.doLayout = doLayoutSpy;
+        }
+
+        // 1. 切换页签进入 KeepAlive 失活态（onDeactivated + 移出文档）
+        activeTab.value = 'other';
+        await doubleWait();
+        expect(wrapper.find('.other-tab-panel').exists()).toBe(true);
+
+        // 失活期间模拟浏览器缩放窗口且 top 返回 0，验证冻结保留 584 不误算
+        Object.defineProperty(window, 'innerHeight', {
+          value: 1100,
+          writable: true,
+          configurable: true,
+        });
+        mainTopRef.value = 0;
+        window.dispatchEvent(new Event('resize'));
+        await doubleWait();
+        expect(elTable.props('height')).toBe(584);
+
+        // 2. 切回 KeepAlive 激活态（onActivated），按新窗口高度与偏移校准，并触发 doLayout
+        doLayoutSpy.mockClear();
+        mainTopRef.value = 280;
+        activeTab.value = 'table';
+        await doubleWait();
+        // 1100 - 280 - 44 - 16 - 16 = 744
+        expect(elTable.props('height')).toBe(744);
+        expect(doLayoutSpy).toHaveBeenCalled();
+
+        // 3. 祖先元素设置 display: none 隐藏态时忽略 window.resize，防止归 0 误算
+        const hostEl = wrapper.find('.keepalive-host').element as HTMLElement;
+        hostEl.style.display = 'none';
+        mainTopRef.value = 0;
+        window.dispatchEvent(new Event('resize'));
+        await doubleWait();
+        expect(elTable.props('height')).toBe(744);
+
+        // 4. 恢复可见并进入全屏（position: fixed，offsetParent 为 null），仍正常重算不被误判隐藏
+        hostEl.style.display = '';
+        mainTopRef.value = 120;
+        await atengWrapper.find('button[aria-label="全屏"]').trigger('click');
+        await doubleWait();
+        Object.defineProperty(window, 'innerHeight', {
+          value: 960,
+          writable: true,
+          configurable: true,
+        });
+        window.dispatchEvent(new Event('resize'));
+        await doubleWait();
+        // 全屏态不扣减表面 padding/border：960 - 120 - 44 - 0 - 0 - 16 = 780
+        expect(elTable.props('height')).toBe(780);
+      } finally {
+        if (originalInnerHeightDesc) {
+          Object.defineProperty(window, 'innerHeight', originalInnerHeightDesc);
+        }
+      }
+    });
+
+    it('autoHeightMode: "fill" 容器弹性满高模式：惰性保护、height="100%" 绑定、监听裁剪与多模式切换清理', async () => {
+      interface ResizeRecord {
+        callback: ResizeObserverCallback;
+        targets: Element[];
+        disconnected: boolean;
+      }
+      interface MutationRecordItem {
+        callback: MutationCallback;
+        target: Node | null;
+        disconnected: boolean;
+      }
+      const resizeRecords: ResizeRecord[] = [];
+      const mutationRecords: MutationRecordItem[] = [];
+
+      class MockResizeObserver {
+        private record: ResizeRecord;
+        constructor(callback: ResizeObserverCallback) {
+          this.record = { callback, targets: [], disconnected: false };
+          resizeRecords.push(this.record);
+        }
+        observe(target: Element) {
+          this.record.targets.push(target);
+        }
+        disconnect() {
+          this.record.disconnected = true;
+        }
+        unobserve() {}
+      }
+
+      class MockMutationObserver {
+        private record: MutationRecordItem;
+        constructor(callback: MutationCallback) {
+          this.record = { callback, target: null, disconnected: false };
+          mutationRecords.push(this.record);
+        }
+        observe(target: Node) {
+          this.record.target = target;
+        }
+        disconnect() {
+          this.record.disconnected = true;
+        }
+        takeRecords() {
+          return [];
+        }
+      }
+
+      const originalRO = globalThis.ResizeObserver;
+      const originalMO = globalThis.MutationObserver;
+      const originalInnerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+      const addEventSpy = vi.spyOn(window, 'addEventListener');
+      const removeEventSpy = vi.spyOn(window, 'removeEventListener');
+      globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+      globalThis.MutationObserver = MockMutationObserver as unknown as typeof MutationObserver;
+      Object.defineProperty(window, 'innerHeight', {
+        value: 900,
+        writable: true,
+        configurable: true,
+      });
+
+      try {
+        const activeTab = ref<'table' | 'other'>('table');
+        const autoHeight = ref<boolean | number>(false);
+        const autoHeightMode = ref<'fixed' | 'max' | 'fill'>('fill');
+
+        const TableTab = defineComponent({
+          name: 'FillTableTab',
+          render() {
+            return h(
+              AtengTable,
+              {
+                ref: 'fillTable',
+                data: mockData,
+                total: 50,
+                autoHeight: autoHeight.value,
+                autoHeightMode: autoHeightMode.value,
+                responsivePagination: false,
+                height: 320,
+              },
+              {
+                query: () => h('div', { class: 'fill-query' }, '查询区'),
+                default: () => [h(ElTableColumn, { prop: 'username', label: '姓名' })],
+              },
+            );
+          },
+        });
+
+        const OtherTab = defineComponent({
+          name: 'FillOtherTab',
+          render() {
+            return h('div', { class: 'fill-other-panel' }, '空页签');
+          },
+        });
+
+        const HostComp = defineComponent({
+          render() {
+            return h('div', { class: 'fill-parent', style: 'height: 520px; display: flex;' }, [
+              h('div', { class: 'preceding-sibling' }, '前置区域'),
+              h(KeepAlive, null, {
+                default: () => (activeTab.value === 'table' ? h(TableTab) : h(OtherTab)),
+              }),
+            ]);
+          },
+        });
+
+        wrapper = mount(HostComp, { attachTo: document.body });
+        await doubleWait();
+
+        const atengWrapper = wrapper.findComponent(AtengTable);
+        const elTable = atengWrapper.findComponent({ name: 'ElTable' });
+        const elTableDom = elTable.element as HTMLElement;
+
+        // 1. autoHeight=false + autoHeightMode="fill" 保持惰性，保留透传 height
+        expect(atengWrapper.classes()).not.toContain('at-table--auto-height-fill');
+        expect(elTable.props('height')).toBe(320);
+
+        // 2. 开启 autoHeight 后进入 fill 模式：绑定 height="100%"，零算术监听
+        addEventSpy.mockClear();
+        resizeRecords.length = 0;
+        mutationRecords.length = 0;
+
+        autoHeight.value = 16;
+        await doubleWait();
+
+        expect(atengWrapper.classes()).toContain('at-table--auto-height-fill');
+        expect(elTable.props('height')).toBe('100%');
+        expect(elTable.props('maxHeight')).toBeUndefined();
+        expect(addEventSpy.mock.calls.filter(([evt]) => evt === 'resize')).toHaveLength(0);
+        expect(resizeRecords.filter(r => !r.disconnected)).toHaveLength(0);
+        expect(mutationRecords.filter(r => !r.disconnected)).toHaveLength(0);
+
+        // 3. fill 模式下 updateLayout 与 KeepAlive 激活均触发 ElTable.doLayout
+        const tableExpose = atengWrapper.vm as unknown as AtengTableInstance;
+        const doLayoutSpy = vi.fn();
+        if (tableExpose.tableRef) {
+          tableExpose.tableRef.doLayout = doLayoutSpy;
+        }
+        tableExpose.updateLayout();
+        expect(doLayoutSpy).toHaveBeenCalledTimes(1);
+
+        doLayoutSpy.mockClear();
+        activeTab.value = 'other';
+        await doubleWait();
+        activeTab.value = 'table';
+        await doubleWait();
+        expect(doLayoutSpy).toHaveBeenCalled();
+
+        // 4. 从 fill 切至 fixed，再切回 fill：验证所有算术监听均在切回 fill 后彻底断开
+        autoHeightMode.value = 'fixed';
+        await doubleWait();
+        expect(atengWrapper.classes()).not.toContain('at-table--auto-height-fill');
+        expect(typeof elTable.props('height')).toBe('number');
+        expect(addEventSpy.mock.calls.some(([evt]) => evt === 'resize')).toBe(true);
+        expect(resizeRecords.some(r => !r.disconnected)).toBe(true);
+        expect(mutationRecords.some(r => !r.disconnected)).toBe(true);
+
+        removeEventSpy.mockClear();
+        autoHeightMode.value = 'fill';
+        await doubleWait();
+        expect(atengWrapper.classes()).toContain('at-table--auto-height-fill');
+        expect(elTable.props('height')).toBe('100%');
+        expect(removeEventSpy.mock.calls.some(([evt]) => evt === 'resize')).toBe(true);
+        expect(resizeRecords.every(r => r.disconnected)).toBe(true);
+        expect(mutationRecords.every(r => r.disconnected)).toBe(true);
+
+        // 5. 从 fill 切至 max：移除内联 height 并输出计算后 maxHeight；关闭后彻底清理
+        autoHeightMode.value = 'max';
+        await doubleWait();
+        expect(elTable.props('height')).toBeUndefined();
+        expect(typeof elTable.props('maxHeight')).toBe('number');
+        expect(elTableDom.style.height).toBe('');
+
+        autoHeight.value = false;
+        await doubleWait();
+        expect(elTable.props('height')).toBe(320);
+        expect(elTable.props('maxHeight')).toBeUndefined();
+        expect(elTableDom.style.maxHeight).toBe('');
+      } finally {
+        addEventSpy.mockRestore();
+        removeEventSpy.mockRestore();
+        globalThis.ResizeObserver = originalRO;
+        globalThis.MutationObserver = originalMO;
+        if (originalInnerHeightDesc) {
+          Object.defineProperty(window, 'innerHeight', originalInnerHeightDesc);
+        }
+      }
     });
   });
 });

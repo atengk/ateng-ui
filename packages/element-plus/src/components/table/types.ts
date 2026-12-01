@@ -98,11 +98,12 @@ export type TableSurface = 'card' | 'plain';
 export type TablePaginationAlign = 'between' | 'end';
 
 /**
- * 视口高度自适应绑定模式。
- * - `'fixed'`：绑定 ElTable 的 `height`，始终撑满剩余视口高度（默认，保持向后兼容）
+ * 表格高度自适应绑定模式（仅在开启 autoHeight 时生效）。
+ * - `'fixed'`：绑定 ElTable 的 `height`，动态扣减视口剩余空间并始终撑满（默认，保持向后兼容）
  * - `'max'`：绑定 ElTable 的 `max-height`，少数据时随内容收缩，超出视口可用高度时封顶并表内滚动
+ * - `'fill'`：纯 CSS Flex 容器满高模式，绑定 ElTable 的 `height="100%"` 继承定高父容器剩余空间（停用 JS 高度算术并忽略数字底部预留偏移）
  */
-export type TableAutoHeightMode = 'fixed' | 'max';
+export type TableAutoHeightMode = 'fixed' | 'max' | 'fill';
 
 /**
  * AtengTable 属性接口。
@@ -186,16 +187,18 @@ export interface AtengTableProps<
   minResizeWidth?: number;
 
   /**
-   * 是否开启视口高度自适应，自动计算表格可用高度。
-   * 若为 number 则表示自定义距离视口底部的预留像素（含 0px）。
+   * 是否开启表格高度自适应。
+   * 在 `'fixed'` / `'max'` 模式下，若为 number 则表示自定义距离视口底部的预留像素（含 0px）；
+   * 在 `'fill'` 模式下仅作为容器满高开启开关，忽略数字底部预留偏移。
    * @default false
    */
   autoHeight?: boolean | number;
 
   /**
-   * 视口高度自适应绑定模式（仅在开启 autoHeight 时生效）。
-   * - `'fixed'`：绑定 ElTable 的 `height`，始终撑满剩余视口高度（默认，保持向后兼容）
+   * 表格高度自适应绑定模式（仅在开启 autoHeight 时生效）。
+   * - `'fixed'`：绑定 ElTable 的 `height`，动态扣减视口剩余空间并始终撑满（默认，保持向后兼容）
    * - `'max'`：绑定 ElTable 的 `max-height`，少数据时随内容收缩，超出视口可用高度时封顶并表内滚动
+   * - `'fill'`：纯 CSS Flex 容器满高模式，绑定 ElTable 的 `height="100%"` 继承定高父容器剩余空间
    * @default 'fixed'
    */
   autoHeightMode?: TableAutoHeightMode;
@@ -536,6 +539,13 @@ export interface AtengTableExpose<T extends object = Record<string, unknown>> {
    * 触发表格数据刷新。
    */
   refresh: () => Promise<unknown> | void;
+
+  /**
+   * 手动校准表格布局与自适应高度。
+   * 在 `'fixed'` / `'max'` 模式下立即重算视口可用高度并同步触发底层 `ElTable.doLayout()`；
+   * 在 `'fill'` 或关闭 `autoHeight` 时直接调用 `ElTable.doLayout()` 校准列宽与滚动条。
+   */
+  updateLayout: () => void;
 }
 
 /**

@@ -96,17 +96,21 @@ Accepted (已采纳 / 已实装)
   - 新增 `hidePaginationOnEmpty?: boolean`（默认 `true`）与 `hideJumperOnSinglePage?: boolean`（默认 `true`）；
   - 显式 `showPagination` 拥有最高优先级；未显式覆盖时 `total <= 0` 自动隐藏分页区（含 `#pagination` 插槽）；`total > 0` 且总页数 $\le 1$ 时自动从有效 `layout` 剔除 `jumper`（保底防止自定义极简 layout 被置空），总页数 $\ge 2$ 自动恢复。
 
-### 7. 视口自适应高度双模式与动态重算治理 (Viewport Auto-Height Modes, 2026-11-26 增量修订)
+### 7. 表格自适应高度三模式、顶偏动态重算与隐藏态守卫治理 (Table Auto-Height Modes & Layout Guards, 2026-11-26 / 2026-12-01 增量修订)
 
-- **扁平正交 `autoHeightMode` 与 `:auto-height="0"` 边界**：
-  - 新增 `TableAutoHeightMode = 'fixed' | 'max'`（`autoHeightMode?: TableAutoHeightMode`，默认 `'fixed'`），仅在 `autoHeight` 启用时生效；`autoHeight` 保持 `boolean | number` 签名，且修正数字 `0` 被 `!val` 误判为关闭的缺陷（`0` 表示启用且额外底部预留 `0px`，负数安全钳位至 `0`）；
-  - `'fixed'` 传 `:height` 保持视口撑满向后兼容；`'max'` 传 `:max-height` 实现“少数据紧包内容收缩、超限封顶表内滚动”，全屏态（`.at-table--fullscreen`）下仍严格尊重 `autoHeightMode` 并维持全屏 `surfaceBottomPadding = 0` 基线。
+- **扁平正交 `autoHeightMode` 三态策略与 `:auto-height="0"` 边界**：
+  - 扩展 `TableAutoHeightMode = 'fixed' | 'max' | 'fill'`（`autoHeightMode?: TableAutoHeightMode`，默认 `'fixed'`），仅在 `autoHeight` 启用时生效；`autoHeight` 保持 `boolean | number` 签名，且修正数字 `0` 被 `!val` 误判为关闭的缺陷（`0` 表示启用且额外底部预留 `0px`，负数安全钳位至 `0`）；
+  - `'fixed'` 传 `:height` 保持视口撑满向后兼容；`'max'` 传 `:max-height` 实现“少数据紧包内容收缩、超限封顶表内滚动”，全屏态（`.at-table--fullscreen`）下仍严格尊重 `autoHeightMode` 并维持全屏 `surfaceBottomPadding = 0` 基线；
+  - `'fill'`（2026-12-01 增量）为纯 CSS Flex 容器满高模式：停用 JS 视口算术与底部像素偏移，通过 `.at-table--auto-height-fill`（`height: 100%` + `flex: 1 1 0%`）继承定高父容器剩余空间，并直接向 `ElTable` 绑定 `height="100%"`；同时将 `.at-table__batch-bar` 设为相对 `.at-table__main` 底部绝对悬浮定位（不挤压表格体以防误触），`.at-table__main` 设置 `min-height: var(--at-table-fill-min-height, 150px)` 防止非定高父容器下塌陷，全屏态保持 `overflow: hidden` 纯 Flex 满高，并彻底停用多余的 `window.resize`、辅助/兄弟 `ResizeObserver` 与父级 `MutationObserver`。
 - **`$attrs` 互斥优先级与 `ElTable` 内联样式残留清理**：
   - 关闭 `autoHeight` 时完整保留用户通过 `$attrs` 手动传入的 `height` / `max-height`；
-  - 开启 `autoHeight` 时剥离 `$attrs` 中的 `height` / `maxHeight` / `max-height` 避免与内部模式冲突，并针对 Element Plus `TableLayout.setHeight(null)` 不清理旧 `el.style.height` / `el.style['max-height']` 的行为，在模式切换或关闭 `autoHeight` 时主动清除互斥内联样式并调用 `doLayout()` 校准滚动状态。
+  - 开启 `autoHeight` 时剥离 `$attrs` 中的 `height` / `maxHeight` / `max-height` 避免与内部模式冲突，并针对 Element Plus `TableLayout.setHeight(null)` 不清理旧 `el.style.height` / `el.style['max-height']` 的行为，在模式切换（`'fixed'` / `'max'` / `'fill'`）或关闭 `autoHeight` 时主动清除互斥内联样式并调用 `doLayout()` 校准滚动状态。
 - **表面底边框精确扣减与辅助 `ResizeObserver` 隔离**：
   - 在 `surface !== 'plain' && !isFullscreen` 时同步扣减 `.at-table__surface` 的 `borderBottomWidth`（`getComputedStyle` 为空串时安全回退 `0`，真实浏览器按实际边框像素扣减，杜绝外部精确留白容器产生 `1~2px` 冗余滚动条）；暂不扣减 `.at-table__batch-bar` 高度以防止勾选行时行位置上移误触；
   - 建立独立辅助 `ResizeObserver` 观察 `#query`、工具栏及分页容器高度变更（与根容器 `rootResizeObserver` 物理隔离，保障窄容器响应式单目标监听语义），并配合 `tableData` 变更及正式声明转发的 `@expand-change`（树形/展开行折叠）在 `nextTick` 后平滑重算（保留 `150px` 最小高度防塌陷下限）。
+- **顶偏（`anchorRect.top`）三层收敛监听与 `<KeepAlive>` 隐藏态守卫（2026-12-01 增量）**：
+  - **三层收敛监听**：① 弱注入并监听 `ATENG_PRO_LAYOUT_KEY`（`headerHeight` / `tabsHeight` / `isMaximized` / `layout` / `isMobile`）与 `PAGE_CONTAINER_INJECTION_KEY`（`fitViewport`）；② 通过独立兄弟 `ResizeObserver` 与父级 `MutationObserver`（`childList: true`）监听 `tableRootRef.parentElement` 下直接前置兄弟元素的尺寸与增删变化；③ 对上下文与 `MutationObserver` 变更采用同 tick 微任务合并调度（`nextTick` 去重），避免同帧重复测量，并在 `AtengTableExpose` 暴露 `updateLayout()` 作为跨多层祖先布局变动的手动校准逃生门；
+  - **不可见态守卫与激活校准**：结合 `onDeactivated` / `onActivated`、`!el.isConnected` 与祖先链 `getComputedStyle(node)?.display === 'none'` 判定不可见态（兼容 `position: fixed` 全屏态不误杀 `offsetParent === null`，且兼容 `happy-dom` 零布局单测），隐藏期间跳过 `updateAutoHeight()` 并冻结保留上次有效 `calculatedHeight`；组件在 `<KeepAlive>` 中经 `onActivated` 切回可见时，在 `nextTick` 同步观察器并校准可用高度，同时统一触发 `ElTable.doLayout()`。
 
 ## 效果与影响
 

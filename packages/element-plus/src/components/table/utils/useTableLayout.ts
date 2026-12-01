@@ -1,12 +1,26 @@
 /**
- * AtengTable 容器宽度响应式监测与 autoHeight 视口高度自适应组合式函数。
+ * AtengTable 容器宽度响应式监测与表格高度自适应组合式函数。
  *
  * @author Ateng
  * @since 2026-11-26
  */
 
-import { ref, watch, nextTick, onMounted, onUnmounted, type Ref, type ComputedRef } from 'vue';
-import type { TableSurface } from '../types';
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  inject,
+  onMounted,
+  onUnmounted,
+  onActivated,
+  onDeactivated,
+  type Ref,
+  type ComputedRef,
+} from 'vue';
+import { ATENG_PRO_LAYOUT_KEY } from '../../pro-layout/context';
+import { PAGE_CONTAINER_INJECTION_KEY } from '../../page-container/types';
+import type { TableSurface, TableAutoHeightMode } from '../types';
 
 export interface UseTableLayoutOptions {
   /** 根容器 DOM 引用 */
@@ -21,8 +35,10 @@ export interface UseTableLayoutOptions {
   tableMainRef: Ref<HTMLElement | null>;
   /** 分页容器 DOM 引用 */
   paginationContainerRef: Ref<HTMLElement | null>;
-  /** 视口高度自适应配置 */
+  /** 表格高度自适应配置 */
   autoHeight: ComputedRef<boolean | number>;
+  /** 表格高度自适应模式 */
+  autoHeightMode: ComputedRef<TableAutoHeightMode>;
   /** 是否开启窄容器响应式分页 */
   responsivePagination: ComputedRef<boolean>;
   /** 分页区是否处于显示状态 */
@@ -31,6 +47,8 @@ export interface UseTableLayoutOptions {
   surface: ComputedRef<TableSurface>;
   /** 是否处于全屏模式 */
   isFullscreen: ComputedRef<boolean>;
+  /** 激活校准或布局同步完成后的附加回调 */
+  onLayoutUpdated?: () => void;
 }
 
 export interface UseTableLayoutResult {
@@ -40,10 +58,12 @@ export interface UseTableLayoutResult {
   calculatedHeight: Ref<number | undefined>;
   /** 调度在下一帧 DOM 同步后平滑重算可用高度 */
   scheduleAutoHeightUpdate: (onUpdated?: () => void) => void;
+  /** 立即执行一次可见性保护下的视口高度重算 */
+  recalculateAutoHeight: () => void;
 }
 
 /**
- * 判断视口高度自适应配置是否处于启用状态（数字 0 亦视为启用并预留 0px）。
+ * 判断表格高度自适应配置是否处于启用状态（数字 0 亦视为启用并预留 0px）。
  *
  * @param val autoHeight 配置值
  * @returns 是否启用高度自适应
@@ -56,26 +76,85 @@ export function isAutoHeightEnabled(val: boolean | number | undefined): boolean 
 }
 
 /**
+ * 收集位于目标根容器之前的所有同级兄弟元素，用于感知表格上方横幅/提示条尺寸变化。
+ */
+function getPrecedingSiblingElements(rootEl: HTMLElement | null): HTMLElement[] {
+  const siblings: HTMLElement[] = [];
+  let prev = rootEl?.previousElementSibling ?? null;
+  while (prev) {
+    if (typeof HTMLElement === 'undefined' || prev instanceof HTMLElement) {
+      siblings.push(prev as HTMLElement);
+    }
+    prev = prev.previousElementSibling;
+  }
+  return siblings;
+}
+
+/**
  * 统一管理 AtengTable 根容器宽度探测与视口剩余高度计算。
  *
  * @param options 容器引用与响应式配置
- * @returns 容器宽度、计算高度引用与异步重算调度函数
+ * @returns 容器宽度、计算高度引用与重算控制函数
  */
 export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutResult {
   const tableContainerWidth = ref<number | undefined>(undefined);
   const calculatedHeight = ref<number | undefined>(undefined);
+
+  const isAutoHeightActive = computed<boolean>(() => isAutoHeightEnabled(options.autoHeight.value));
+  const isViewportAutoHeightActive = computed<boolean>(
+    () => isAutoHeightActive.value && options.autoHeightMode.value !== 'fill',
+  );
+  const isFillAutoHeightActive = computed<boolean>(
+    () => isAutoHeightActive.value && options.autoHeightMode.value === 'fill',
+  );
+
+  // 弱注入外层布局总线与页面容器总线，感知顶栏/页签/最大化引发的顶部坐标偏移
+  const proLayoutContext = inject(ATENG_PRO_LAYOUT_KEY, null);
+  const pageContainerContext = inject(PAGE_CONTAINER_INJECTION_KEY, null);
+
   let rootResizeObserver: ResizeObserver | null = null;
   let auxResizeObserver: ResizeObserver | null = null;
+  let siblingResizeObserver: ResizeObserver | null = null;
+  let parentMutationObserver: MutationObserver | null = null;
+
+  let isDeactivated = false;
+  let wasDeactivated = false;
+  let isUnmounted = false;
+  let windowListenerAttached = false;
+  let pendingMicrotaskUpdate = false;
+  const pendingUpdateCallbacks: Array<() => void> = [];
+
+  /**
+   * 精确判定元素是否处于不可见状态（<KeepAlive> 失活、脱离文档或自身/祖先 display: none）。
+   * 不使用 offsetParent === null（避免误伤 position: fixed 全屏态）及零宽高判定（兼容无布局单测）。
+   */
+  function isElementHidden(el: HTMLElement): boolean {
+    if (isDeactivated || !el.isConnected) {
+      return true;
+    }
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    let current: HTMLElement | null = el;
+    while (current) {
+      if (window.getComputedStyle(current)?.display === 'none') {
+        return true;
+      }
+      current = current.parentElement;
+    }
+    return false;
+  }
 
   function updateAutoHeight(): void {
     const autoHeightVal = options.autoHeight.value;
-    if (!isAutoHeightEnabled(autoHeightVal) || typeof window === 'undefined') {
+    if (!isViewportAutoHeightActive.value || typeof window === 'undefined' || isUnmounted) {
       return;
     }
     const anchorEl = options.tableMainRef.value ?? options.tableRootRef.value;
-    if (!anchorEl) {
+    if (!anchorEl || isElementHidden(anchorEl)) {
       return;
     }
+
     const anchorRect = anchorEl.getBoundingClientRect();
     const bottomOffset = typeof autoHeightVal === 'number' ? Math.max(0, autoHeightVal) : 32;
     const paginationHeight =
@@ -116,50 +195,58 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
   }
 
   function scheduleAutoHeightUpdate(onUpdated?: () => void): void {
-    if (!isAutoHeightEnabled(options.autoHeight.value)) {
+    if (!isAutoHeightActive.value || isUnmounted) {
       return;
     }
+    if (onUpdated) {
+      pendingUpdateCallbacks.push(onUpdated);
+    }
+    if (pendingMicrotaskUpdate) {
+      return;
+    }
+    pendingMicrotaskUpdate = true;
     nextTick(() => {
-      updateAutoHeight();
-      onUpdated?.();
+      pendingMicrotaskUpdate = false;
+      const callbacks = pendingUpdateCallbacks.splice(0);
+      if (isUnmounted || isDeactivated) {
+        return;
+      }
+      if (isViewportAutoHeightActive.value) {
+        updateAutoHeight();
+      }
+      for (const callback of callbacks) {
+        callback();
+      }
     });
   }
 
   function attachAutoHeightWindowListener(): void {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && !windowListenerAttached) {
       window.addEventListener('resize', updateAutoHeight);
+      windowListenerAttached = true;
     }
   }
 
   function detachAutoHeightWindowListener(): void {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && windowListenerAttached) {
       window.removeEventListener('resize', updateAutoHeight);
+      windowListenerAttached = false;
     }
     calculatedHeight.value = undefined;
   }
 
-  function disconnectRootResizeObserver(): void {
-    if (rootResizeObserver) {
-      rootResizeObserver.disconnect();
-      rootResizeObserver = null;
-    }
-  }
-
-  function disconnectAuxResizeObserver(): void {
-    if (auxResizeObserver) {
-      auxResizeObserver.disconnect();
-      auxResizeObserver = null;
-    }
+  function disconnectObserver<T extends { disconnect: () => void }>(observer: T | null): null {
+    observer?.disconnect();
+    return null;
   }
 
   function syncRootResizeObserver(): void {
     if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') {
       return;
     }
-    const autoHeightActive = isAutoHeightEnabled(options.autoHeight.value);
-    const needsObserver = autoHeightActive || options.responsivePagination.value;
+    const needsObserver = isViewportAutoHeightActive.value || options.responsivePagination.value;
     if (!needsObserver) {
-      disconnectRootResizeObserver();
+      rootResizeObserver = disconnectObserver(rootResizeObserver);
       return;
     }
     if (!rootResizeObserver && options.tableRootRef.value) {
@@ -170,7 +257,7 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
             tableContainerWidth.value = width;
           }
         }
-        if (isAutoHeightEnabled(options.autoHeight.value)) {
+        if (isViewportAutoHeightActive.value) {
           updateAutoHeight();
         }
       });
@@ -182,8 +269,8 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
     if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') {
       return;
     }
-    disconnectAuxResizeObserver();
-    if (!isAutoHeightEnabled(options.autoHeight.value)) {
+    auxResizeObserver = disconnectObserver(auxResizeObserver);
+    if (!isViewportAutoHeightActive.value) {
       return;
     }
     const targets = [
@@ -196,7 +283,7 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
       return;
     }
     auxResizeObserver = new ResizeObserver(() => {
-      if (isAutoHeightEnabled(options.autoHeight.value)) {
+      if (isViewportAutoHeightActive.value) {
         updateAutoHeight();
       }
     });
@@ -205,38 +292,137 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
     }
   }
 
+  function syncSiblingResizeObserver(): void {
+    if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    siblingResizeObserver = disconnectObserver(siblingResizeObserver);
+    if (!isViewportAutoHeightActive.value) {
+      return;
+    }
+    const siblings = getPrecedingSiblingElements(options.tableRootRef.value);
+    if (siblings.length === 0) {
+      return;
+    }
+    siblingResizeObserver = new ResizeObserver(() => {
+      if (isViewportAutoHeightActive.value) {
+        updateAutoHeight();
+      }
+    });
+    for (const sibling of siblings) {
+      siblingResizeObserver.observe(sibling);
+    }
+  }
+
+  function syncParentMutationObserver(): void {
+    if (typeof window === 'undefined' || typeof MutationObserver === 'undefined') {
+      return;
+    }
+    parentMutationObserver = disconnectObserver(parentMutationObserver);
+    if (!isViewportAutoHeightActive.value) {
+      return;
+    }
+    const parentEl = options.tableRootRef.value?.parentElement;
+    if (!parentEl) {
+      return;
+    }
+    parentMutationObserver = new MutationObserver(() => {
+      if (!isViewportAutoHeightActive.value || isUnmounted || isDeactivated) {
+        return;
+      }
+      syncSiblingResizeObserver();
+      scheduleAutoHeightUpdate();
+    });
+    parentMutationObserver.observe(parentEl, { childList: true });
+  }
+
+  function syncViewportObserversAndCalculate(): void {
+    syncAuxResizeObserver();
+    syncSiblingResizeObserver();
+    syncParentMutationObserver();
+    updateAutoHeight();
+  }
+
+  function teardownViewportListeners(): void {
+    detachAutoHeightWindowListener();
+    auxResizeObserver = disconnectObserver(auxResizeObserver);
+    siblingResizeObserver = disconnectObserver(siblingResizeObserver);
+    parentMutationObserver = disconnectObserver(parentMutationObserver);
+    syncRootResizeObserver();
+  }
+
   onMounted(() => {
     if (options.tableRootRef.value && options.tableRootRef.value.clientWidth > 0) {
       tableContainerWidth.value = options.tableRootRef.value.clientWidth;
     }
     syncRootResizeObserver();
-    if (isAutoHeightEnabled(options.autoHeight.value)) {
+    if (isViewportAutoHeightActive.value) {
       attachAutoHeightWindowListener();
       nextTick(() => {
-        syncAuxResizeObserver();
-        updateAutoHeight();
+        if (!isUnmounted && !isDeactivated && isViewportAutoHeightActive.value) {
+          syncViewportObserversAndCalculate();
+        }
       });
     }
   });
 
-  onUnmounted(() => {
-    detachAutoHeightWindowListener();
-    disconnectRootResizeObserver();
-    disconnectAuxResizeObserver();
+  onDeactivated(() => {
+    isDeactivated = true;
+    wasDeactivated = true;
   });
 
-  watch(options.autoHeight, newVal => {
-    if (isAutoHeightEnabled(newVal)) {
+  onActivated(() => {
+    isDeactivated = false;
+    if (isViewportAutoHeightActive.value) {
+      if (wasDeactivated) {
+        wasDeactivated = false;
+        syncRootResizeObserver();
+        attachAutoHeightWindowListener();
+        nextTick(() => {
+          if (!isUnmounted && !isDeactivated && isViewportAutoHeightActive.value) {
+            syncAuxResizeObserver();
+            syncSiblingResizeObserver();
+            syncParentMutationObserver();
+            updateAutoHeight();
+            options.onLayoutUpdated?.();
+          }
+        });
+      } else {
+        scheduleAutoHeightUpdate(options.onLayoutUpdated);
+      }
+    } else if (isFillAutoHeightActive.value) {
+      wasDeactivated = false;
+      nextTick(() => {
+        if (!isUnmounted && !isDeactivated) {
+          options.onLayoutUpdated?.();
+        }
+      });
+    } else {
+      wasDeactivated = false;
+    }
+  });
+
+  onUnmounted(() => {
+    isUnmounted = true;
+    pendingUpdateCallbacks.length = 0;
+    detachAutoHeightWindowListener();
+    rootResizeObserver = disconnectObserver(rootResizeObserver);
+    auxResizeObserver = disconnectObserver(auxResizeObserver);
+    siblingResizeObserver = disconnectObserver(siblingResizeObserver);
+    parentMutationObserver = disconnectObserver(parentMutationObserver);
+  });
+
+  watch([isViewportAutoHeightActive, options.autoHeight], ([viewportActive]) => {
+    if (viewportActive) {
       syncRootResizeObserver();
       attachAutoHeightWindowListener();
       nextTick(() => {
-        syncAuxResizeObserver();
-        updateAutoHeight();
+        if (!isUnmounted && !isDeactivated && isViewportAutoHeightActive.value) {
+          syncViewportObserversAndCalculate();
+        }
       });
     } else {
-      detachAutoHeightWindowListener();
-      disconnectAuxResizeObserver();
-      syncRootResizeObserver();
+      teardownViewportListeners();
     }
   });
 
@@ -254,11 +440,30 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
       () => options.paginationContainerRef.value,
     ],
     () => {
-      if (isAutoHeightEnabled(options.autoHeight.value)) {
+      if (isViewportAutoHeightActive.value) {
         nextTick(() => {
-          syncAuxResizeObserver();
-          updateAutoHeight();
+          if (!isUnmounted && !isDeactivated && isViewportAutoHeightActive.value) {
+            syncAuxResizeObserver();
+            updateAutoHeight();
+          }
         });
+      }
+    },
+  );
+
+  // 监听布局与页面容器上下文变动引发的顶部偏移变化（同 tick 微任务合并调度）
+  watch(
+    [
+      () => proLayoutContext?.headerHeight?.value,
+      () => proLayoutContext?.tabsHeight?.value,
+      () => proLayoutContext?.isMaximized?.value,
+      () => proLayoutContext?.layout?.value,
+      () => proLayoutContext?.isMobile?.value,
+      () => pageContainerContext?.fitViewport?.value,
+    ],
+    () => {
+      if (isViewportAutoHeightActive.value) {
+        scheduleAutoHeightUpdate();
       }
     },
   );
@@ -267,5 +472,6 @@ export function useTableLayout(options: UseTableLayoutOptions): UseTableLayoutRe
     tableContainerWidth,
     calculatedHeight,
     scheduleAutoHeightUpdate,
+    recalculateAutoHeight: updateAutoHeight,
   };
 }
