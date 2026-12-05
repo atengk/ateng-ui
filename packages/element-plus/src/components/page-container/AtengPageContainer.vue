@@ -742,7 +742,8 @@ defineExpose({
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-:global(.dark) .at-page-container__header.has-blur {
+:global(:root.dark .at-page-container__header.has-blur),
+:global(.dark .at-page-container__header.has-blur) {
   background-color: var(--el-bg-color-overlay, rgba(20, 20, 20, 0.98));
   border-bottom: 1px solid var(--el-border-color-darker);
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);

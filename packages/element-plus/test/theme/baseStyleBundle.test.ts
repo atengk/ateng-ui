@@ -178,4 +178,13 @@ describe('Base Style Bundle (dist/index.css) 产物完整性与解耦门禁', ()
     expect(content).toContain('.at-table__tool-btn');
     expect(content).toContain('at-table-spin');
   });
+
+  it('禁止任何裸 .dark 或 :root.dark 组件样式规则泄漏污染根节点', () => {
+    const content = readIndexCss();
+    expect(content).toContain('.dark .at-page-container__header.has-blur');
+    expect(content).toContain(':root.dark .at-pro-layout__drawer-mask');
+    expect(content).toContain('.dark .at-pro-layout__drawer-mask');
+    expect(content.match(/(?:^|[},])\.dark\{/g)).toBeNull();
+    expect(content.match(/(?:^|[},]):root\.dark(?:\{|:root\.dark|,)/g)).toBeNull();
+  });
 });

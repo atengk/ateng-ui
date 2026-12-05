@@ -481,8 +481,8 @@ defineExpose<AtengProLayoutExpose>({
   z-index: 1999;
   transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1);
 }
-:global(:root.dark) .at-pro-layout__drawer-mask,
-:global(.dark) .at-pro-layout__drawer-mask {
+:global(:root.dark .at-pro-layout__drawer-mask),
+:global(.dark .at-pro-layout__drawer-mask) {
   background-color: rgba(7, 9, 14, 0.72);
 }
 :deep(.at-pro-layout__aside.is-mobile-drawer) {
