@@ -76,9 +76,9 @@ describe('AtengTemplateEditor 轻量受控变量模板输入框测试', () => {
     const textarea = wrapper.find('textarea');
     const chips = wrapper.findAll('.at-template-editor__chip-btn');
 
-    // 将光标置于 "验证码" 后（下标 7）并点击 code 芯片
+    // 将光标置于 "您好，您的验证码"（长度 8）末尾（下标 8）并点击 code 芯片
     textarea.element.focus();
-    textarea.element.setSelectionRange(7, 7);
+    textarea.element.setSelectionRange(8, 8);
     await textarea.trigger('select');
     await chips[1]?.trigger('click');
     await nextTick();
@@ -137,15 +137,19 @@ describe('AtengTemplateEditor 轻量受控变量模板输入框测试', () => {
         rows: 6,
         maxlength: 100,
         showWordLimit: true,
-        readonly: true,
+        readonly: false,
       },
     });
 
     const textarea = wrapper.find('textarea');
     expect(textarea.attributes('rows')).toBe('6');
     expect(textarea.attributes('maxlength')).toBe('100');
-    expect(textarea.attributes('readonly')).toBeDefined();
     expect(wrapper.find('.el-input__count').exists()).toBe(true);
+
+    // 切换为 readonly 态：原生 readonly 属性透传，且 ElInput 按规范隐藏字数角标
+    await wrapper.setProps({ readonly: true });
+    expect(textarea.attributes('readonly')).toBeDefined();
+    expect(wrapper.find('.at-template-editor').classes()).toContain('is-readonly');
 
     // readonly 下点击变量 Chip 与实例 clear() 不修改文本
     const vm = wrapper.vm as unknown as AtengTemplateEditorInstance;

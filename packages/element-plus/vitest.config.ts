@@ -27,6 +27,11 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     globals: true,
+    server: {
+      deps: {
+        inline: ['element-plus'],
+      },
+    },
     include: ['test/**/*.{test,spec}.ts'],
   },
 });

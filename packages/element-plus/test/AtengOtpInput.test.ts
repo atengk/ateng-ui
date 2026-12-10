@@ -334,16 +334,19 @@ describe('AtengOtpInput 纯受控分段验证码输入框组件测试', () => {
     expect(root.attributes('aria-disabled')).toBe('true');
 
     const inputs = wrapper.findAll('input');
-    expect(inputs[0]?.attributes('disabled')).toBeDefined();
+    expect(
+      inputs.every(item => item.attributes('disabled') !== undefined && item.element.disabled),
+    ).toBe(true);
 
-    await inputs[2]?.setValue('3');
     await inputs[0]?.trigger('paste', {
       clipboardData: { getData: () => '9999' },
     });
     await inputs[1]?.trigger('keydown', { key: 'Backspace' });
+    (wrapper.vm as unknown as AtengOtpInputInstance).focus();
     (wrapper.vm as unknown as AtengOtpInputInstance).clear();
 
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    expect(wrapper.emitted('change')).toBeUndefined();
     expect(inputs.map(item => item.element.value)).toEqual(['1', '2', '', '']);
 
     // 切换为 readonly 态：允许方向键导航，阻止编辑
