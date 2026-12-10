@@ -6,11 +6,20 @@
  */
 
 import { parseSnowflakeJson } from '../transform/snowflake';
+import {
+  MessageBatchScheduler,
+  type BatchQueueItem,
+  type ResolvedBatchingOptions,
+} from './batcher';
+import { ManagedChannelRegistry } from './channels';
 import type {
+  WebSocketChannelOptions,
   WebSocketClientOptions,
+  WebSocketConnectContext,
   WebSocketEventMap,
   WebSocketHeartbeatOptions,
   WebSocketReconnectOptions,
+  WebSocketSendPayload,
   WebSocketStatus,
 } from './types';
 import { resolveWebSocketUrl } from './url';
@@ -33,13 +42,20 @@ export class WebSocketClient {
   };
 
   private connectPromise: Promise<void> | null = null;
+  private isResolvingUrl = false;
+  private connectGeneration = 0;
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private pongTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private isManualClose = false;
-  private sendBuffer: (string | ArrayBufferLike | Blob | ArrayBufferView | object)[] = [];
-  private topicSubscribers = new Map<string, Set<(payload: unknown) => void>>();
+  private sendBuffer: WebSocketSendPayload[] = [];
+  private topicSubscribers = new Map<
+    string,
+    Set<(payload: unknown, envelope?: Record<string, unknown>) => void>
+  >();
+  private channelRegistry = new ManagedChannelRegistry();
+  private batchScheduler = new MessageBatchScheduler();
 
   /**
    * 构造全新的 WebSocket 客户端实例。
@@ -90,106 +106,26 @@ export class WebSocketClient {
 
   /**
    * 启动建立 WebSocket 连接。
+   * 若当前正在异步解析连接地址或已处于连接中/已连接状态，则复用飞行中握手 Promise 防止重复建连。
    *
    * @returns 握手就绪后的 Promise
    */
-  async connect(): Promise<void> {
-    if (this.socket && (this.socket.readyState === 0 || this.socket.readyState === 1)) {
+  connect(): Promise<void> {
+    if (
+      this.isResolvingUrl ||
+      (this.socket && (this.socket.readyState === 0 || this.socket.readyState === 1))
+    ) {
       return this.connectPromise ?? Promise.resolve();
     }
 
-    // 1. 重置主动关闭标记并立即停止待执行的重连定时器，消除并发重连竞态
-    this.isManualClose = false;
-    this.stopReconnect();
-    this.status = 'CONNECTING';
-
-    const urlResult = resolveWebSocketUrl(this.options);
-
-    const initSocket = (finalUrl: string, resolve: () => void, reject: (err: unknown) => void) => {
-      let ws: WebSocket;
-      if (this.options.webSocketFactory) {
-        ws = this.options.webSocketFactory(finalUrl, this.options.protocols);
-      } else if (typeof WebSocket !== 'undefined') {
-        ws = new WebSocket(finalUrl, this.options.protocols);
-      } else {
-        throw new Error('[WebSocketClient] 环境中未检测到可用 WebSocket 构造函数');
-      }
-
-      this.socket = ws;
-
-      let isHandshakeSettled = false;
-
-      ws.onopen = (event: Event) => {
-        this.status = 'OPEN';
-        this.reconnectAttempt = 0;
-        this.stopReconnect();
-        if (!isHandshakeSettled) {
-          isHandshakeSettled = true;
-          resolve();
-        }
-        this.startHeartbeat();
-        this.flushBuffer();
-        this.emit('open', event);
-      };
-
-      ws.onerror = (event: Event) => {
-        this.emit('error', event);
-      };
-
-      ws.onclose = (event: CloseEvent) => {
-        this.status = 'CLOSED';
-        this.stopHeartbeat();
-        if (!isHandshakeSettled) {
-          isHandshakeSettled = true;
-          reject(
-            new Error(
-              `[WebSocketClient] 连接未就绪即关闭: code=${event.code}, reason=${event.reason || 'none'}`,
-            ),
-          );
-        }
-        this.emit('close', event);
-        this.scheduleReconnect();
-      };
-
-      ws.onmessage = (event: MessageEvent) => {
-        const parsedData = this.decodeMessage(event.data);
-        this.handleHeartbeatMessage(parsedData, event.data);
-        this.dispatchTopicMessage(parsedData);
-        this.emit('message', parsedData, event);
-      };
-    };
-
-    if (typeof urlResult === 'string') {
-      this.connectPromise = new Promise<void>((resolve, reject) => {
-        try {
-          initSocket(urlResult, resolve, reject);
-        } catch (err) {
-          this.status = 'CLOSED';
-          this.stopHeartbeat();
-          reject(err);
-        }
-      });
-    } else {
-      this.connectPromise = new Promise<void>((resolve, reject) => {
-        urlResult
-          .then(finalUrl => {
-            initSocket(finalUrl, resolve, reject);
-          })
-          .catch(err => {
-            this.status = 'CLOSED';
-            this.stopHeartbeat();
-            reject(err);
-          });
-      });
-    }
-
-    return this.connectPromise;
+    this.reconnectAttempt = 0;
+    return this.openConnection({ isReconnect: false, attempt: 0 });
   }
 
   /**
    * 注册底层生命周期事件监听器。
    *
-   * @param event 事件名称 ('open' | 'close' | 'error' | 'message')
+   * @param event 事件名称 ('open' | 'close' | 'error' | 'message' | 'reconnect')
    * @param handler 事件处理回调函数
    * @returns 用于注销当前监听器的闭包函数
    */
@@ -203,28 +139,100 @@ export class WebSocketClient {
   }
 
   /**
-   * 订阅指定业务主题（Topic）的消息推送。
-   * 自动按照服务端推送载荷中的 `{ type, data: T }` 模式精准分发。
+   * 订阅指定本地业务事件/主题（Topic）的下行消息推送。
+   * 默认按载荷中 `['event', 'type']` 字段顺序（或自定义 eventField）精准分发，并向后兼容 `{ type, data }` 格式。
    *
-   * @param type 目标业务主题标识（如 'chat', 'notice', 'quote'）
-   * @param handler 接收业务载荷（payload: T）的回调函数
-   * @returns 用于注销当前主题订阅的闭包函数
+   * @param topic 目标事件名或主题标识（如 'chat', 'metric.cpu', 'notice'）
+   * @param handler 接收业务载荷与可选完整信封对象的回调函数
+   * @returns 用于注销当前本地订阅的闭包函数
    */
-  subscribe<T = unknown>(type: string, handler: (payload: T) => void): () => void {
-    if (!this.topicSubscribers.has(type)) {
-      this.topicSubscribers.set(type, new Set());
+  subscribe<T = unknown>(
+    topic: string,
+    handler: (payload: T, envelope?: Record<string, unknown>) => void,
+  ): () => void {
+    let set = this.topicSubscribers.get(topic);
+    if (!set) {
+      set = new Set();
+      this.topicSubscribers.set(topic, set);
     }
 
-    const set = this.topicSubscribers.get(type)!;
-    const genericHandler = handler as (payload: unknown) => void;
+    const genericHandler = handler as (
+      payload: unknown,
+      envelope?: Record<string, unknown>,
+    ) => void;
     set.add(genericHandler);
 
     return () => {
       set.delete(genericHandler);
       if (set.size === 0) {
-        this.topicSubscribers.delete(type);
+        this.topicSubscribers.delete(topic);
       }
     };
+  }
+
+  /**
+   * 登记受管服务端通道（ManagedChannel）订阅。
+   * 具备引用计数保护：同一通道多次登记仅在首次（0 -> 1）发出订阅帧；连接未就绪时登记至注册表并在每次 open 后幂等同步。
+   *
+   * @param channel 服务端通道或群组标识
+   * @param options 通道级可选载荷与元数据配置
+   * @returns 幂等的退订注销闭包函数
+   */
+  subscribeChannel(channel: string, options?: WebSocketChannelOptions): () => void {
+    const { isNew, entry } = this.channelRegistry.add(channel, options);
+
+    if (isNew && this.getStatus() === 'OPEN') {
+      const subOpts = this.options.subscription;
+      const payload = this.channelRegistry.buildSubscribePayload(channel, entry.options, subOpts);
+
+      if (payload !== undefined) {
+        this.send(payload);
+      } else if (subOpts?.buildBatchSubscribe) {
+        this.send(subOpts.buildBatchSubscribe([channel]));
+      } else if (subOpts?.onReconnectSubscribe) {
+        this.invokeReconnectSubscribe([channel], { isReconnect: false, attempt: 0 });
+      }
+    }
+
+    let disposed = false;
+    return () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      this.unsubscribeChannel(channel);
+    };
+  }
+
+  /**
+   * 退订受管服务端通道。引用计数归零（或传入 force: true）时从注册表移除并在连接就绪时发出退订帧。
+   *
+   * @param channel 服务端通道标识
+   * @param force 是否忽略引用计数强制退订
+   */
+  unsubscribeChannel(channel: string, force = false): void {
+    const { removed, entry } = this.channelRegistry.remove(channel, force);
+    if (!removed || this.getStatus() !== 'OPEN') {
+      return;
+    }
+
+    const payload = this.channelRegistry.buildUnsubscribePayload(
+      channel,
+      entry?.options,
+      this.options.subscription,
+    );
+    if (payload !== undefined) {
+      this.send(payload);
+    }
+  }
+
+  /**
+   * 获取当前登记中的所有活跃受管服务端通道列表。
+   *
+   * @returns 通道标识数组
+   */
+  getSubscribedChannels(): string[] {
+    return this.channelRegistry.getChannels();
   }
 
   /**
@@ -235,7 +243,7 @@ export class WebSocketClient {
    * @param data 待发送的数据载荷
    * @returns 是否成功交付底层 socket 发送或成功排队入离线缓冲
    */
-  send(data: string | ArrayBufferLike | Blob | ArrayBufferView | object): boolean {
+  send(data: WebSocketSendPayload): boolean {
     if (this.socket && this.socket.readyState === 1) {
       try {
         let payload: string | ArrayBufferLike | Blob | ArrayBufferView;
@@ -294,17 +302,20 @@ export class WebSocketClient {
 
   /**
    * 确定性主动断开底层连接并释放资源。
-   * 设置主动关闭标记，永久阻断后续任何自动重连。
+   * 设置主动关闭标记，永久阻断后续任何自动重连并取消待派发批刷队列。
    *
    * @param code 状态码（默认 1000）
    * @param reason 关闭原因说明
    */
   close(code = 1000, reason = ''): void {
-    // 1. 设置主动关闭标记，注销心跳探针、重连定时器并清空离线缓冲区
+    // 1. 设置主动关闭标记并递增连接代次，中止未决异步建连、心跳、重连、离线缓冲与挂起批刷队列
     this.isManualClose = true;
+    this.connectGeneration += 1;
+    this.isResolvingUrl = false;
     this.stopHeartbeat();
     this.stopReconnect();
     this.clearBuffer();
+    this.batchScheduler.cancel();
 
     // 2. 断开底层原生 WebSocket 连接
     if (!this.socket) {
@@ -322,22 +333,221 @@ export class WebSocketClient {
   }
 
   /**
-   * 清空所有已注册的生命周期监听器与主题订阅者。
+   * 清空所有已注册的生命周期监听器、本地事件订阅与受管服务端通道。
    */
   clearListeners(): void {
     for (const key of Object.keys(this.listeners) as (keyof WebSocketEventMap)[]) {
       this.listeners[key].clear();
     }
     this.topicSubscribers.clear();
+    this.channelRegistry.clear();
   }
 
   /**
    * 确定性销毁当前 WebSocket 客户端。
-   * 自动断开物理连接并清空所有事件监听与主题订阅，保障组件销毁时零内存泄漏。
+   * 自动断开物理连接、取消挂起批刷任务并清空所有事件监听与订阅，保障组件销毁时零内存泄漏。
    */
   destroy(): void {
     this.close();
     this.clearListeners();
+  }
+
+  /**
+   * 按指定连接上下文建立底层连接，防御异步地址解析期间的重入、取消与断连竞态。
+   */
+  private openConnection(context: WebSocketConnectContext): Promise<void> {
+    this.isManualClose = false;
+    this.stopReconnect();
+    this.status = 'CONNECTING';
+
+    const generation = ++this.connectGeneration;
+
+    const initSocket = (finalUrl: string, resolve: () => void, reject: (err: unknown) => void) => {
+      let ws: WebSocket;
+      if (this.options.webSocketFactory) {
+        ws = this.options.webSocketFactory(finalUrl, this.options.protocols);
+      } else if (typeof WebSocket !== 'undefined') {
+        ws = new WebSocket(finalUrl, this.options.protocols);
+      } else {
+        throw new Error('[WebSocketClient] 环境中未检测到可用 WebSocket 构造函数');
+      }
+
+      this.socket = ws;
+
+      let isHandshakeSettled = false;
+
+      ws.onopen = (event: Event) => {
+        if (this.socket !== ws) {
+          return;
+        }
+        this.status = 'OPEN';
+        this.reconnectAttempt = 0;
+        this.stopReconnect();
+        if (!isHandshakeSettled) {
+          isHandshakeSettled = true;
+          resolve();
+        }
+        this.startHeartbeat();
+        this.flushBuffer();
+        this.syncManagedChannels(context);
+        this.emit('open', event);
+      };
+
+      ws.onerror = (event: Event) => {
+        if (this.socket !== ws) {
+          return;
+        }
+        this.emit('error', event);
+      };
+
+      ws.onclose = (event: CloseEvent) => {
+        if (this.socket !== ws) {
+          return;
+        }
+        this.status = 'CLOSED';
+        this.stopHeartbeat();
+        if (!this.isManualClose) {
+          this.flushInboundBatch();
+        }
+        if (!isHandshakeSettled) {
+          isHandshakeSettled = true;
+          reject(
+            new Error(
+              `[WebSocketClient] 连接未就绪即关闭: code=${event.code}, reason=${event.reason || 'none'}`,
+            ),
+          );
+        }
+        this.emit('close', event);
+        this.scheduleReconnect();
+      };
+
+      ws.onmessage = (event: MessageEvent) => {
+        if (this.socket !== ws) {
+          return;
+        }
+        const parsedData = this.decodeMessage(event.data);
+        // 心跳应答必须同步直通判定，严禁进入 rAF 批刷队列以防后台标签页降频引发假死误切
+        this.handleHeartbeatMessage(parsedData, event.data);
+
+        const batchConfig = this.resolveBatchingOptions();
+        if (!batchConfig) {
+          this.dispatchTopicMessage(parsedData);
+          this.emit('message', parsedData, event);
+          return;
+        }
+
+        const eventName =
+          typeof parsedData === 'object' && parsedData !== null
+            ? this.extractEventName(parsedData as Record<string, unknown>)
+            : undefined;
+
+        this.batchScheduler.enqueue({ parsedData, event, eventName }, batchConfig, items =>
+          this.deliverBatchedMessages(items),
+        );
+      };
+    };
+
+    let urlResult: string | Promise<string>;
+    try {
+      urlResult = resolveWebSocketUrl(this.options, context);
+    } catch (err: unknown) {
+      this.status = 'CLOSED';
+      this.stopHeartbeat();
+      this.connectPromise = Promise.reject(err);
+      return this.connectPromise;
+    }
+
+    if (typeof urlResult === 'string') {
+      this.connectPromise = new Promise<void>((resolve, reject) => {
+        try {
+          initSocket(urlResult, resolve, reject);
+        } catch (err) {
+          this.status = 'CLOSED';
+          this.stopHeartbeat();
+          reject(err);
+        }
+      });
+    } else {
+      this.isResolvingUrl = true;
+      this.connectPromise = new Promise<void>((resolve, reject) => {
+        urlResult
+          .then(finalUrl => {
+            this.isResolvingUrl = false;
+            if (this.isManualClose || generation !== this.connectGeneration) {
+              this.status = 'CLOSED';
+              reject(new Error('[WebSocketClient] 连接在地址解析期间被主动取消'));
+              return;
+            }
+            try {
+              initSocket(finalUrl, resolve, reject);
+            } catch (err) {
+              this.status = 'CLOSED';
+              this.stopHeartbeat();
+              reject(err);
+            }
+          })
+          .catch((err: unknown) => {
+            this.isResolvingUrl = false;
+            this.status = 'CLOSED';
+            this.stopHeartbeat();
+            if (!this.isManualClose && generation === this.connectGeneration) {
+              this.scheduleReconnect();
+            }
+            reject(err);
+          });
+      });
+    }
+
+    return this.connectPromise;
+  }
+
+  /**
+   * 在连接就绪时按配置同步全部活跃受管通道集合。
+   */
+  private syncManagedChannels(context: WebSocketConnectContext): void {
+    const channels = this.channelRegistry.getChannels();
+    if (channels.length === 0) {
+      return;
+    }
+
+    const subOpts = this.options.subscription;
+    const shouldSync = context.isReconnect
+      ? (subOpts?.resubscribeOnReconnect ?? true)
+      : (subOpts?.subscribeOnOpen ?? true);
+    if (!shouldSync) {
+      return;
+    }
+
+    if (subOpts?.onReconnectSubscribe) {
+      this.invokeReconnectSubscribe(channels, context);
+      return;
+    }
+
+    if (subOpts?.buildBatchSubscribe) {
+      this.send(subOpts.buildBatchSubscribe(channels));
+      return;
+    }
+
+    for (const [channel, entry] of this.channelRegistry.entriesSnapshot()) {
+      const payload = this.channelRegistry.buildSubscribePayload(channel, entry.options, subOpts);
+      if (payload !== undefined) {
+        this.send(payload);
+      }
+    }
+  }
+
+  /**
+   * 安全调用自定义重连复订回调，隔离用户钩子异常。
+   */
+  private invokeReconnectSubscribe(
+    channels: readonly string[],
+    context: WebSocketConnectContext,
+  ): void {
+    try {
+      this.options.subscription?.onReconnectSubscribe?.(channels, this, context);
+    } catch (err) {
+      console.error('[WebSocketClient] 受管通道同步钩子执行异常:', err);
+    }
   }
 
   /**
@@ -355,6 +565,52 @@ export class WebSocketClient {
         // 防止单个监听器抛出异常中断其他监听器的执行
         console.error(`[WebSocketClient] 事件 ${event} 监听器执行异常:`, err);
       }
+    }
+  }
+
+  /**
+   * 解析入站帧批刷合流配置。
+   */
+  private resolveBatchingOptions(): ResolvedBatchingOptions | null {
+    const { batching } = this.options;
+    if (!batching) {
+      return null;
+    }
+
+    if (batching === true) {
+      return {
+        mode: 'queue',
+      };
+    }
+
+    if (batching.enabled === false) {
+      return null;
+    }
+
+    return {
+      mode: batching.mode ?? 'queue',
+      coalesceKey: batching.coalesceKey,
+      interval: batching.interval,
+    };
+  }
+
+  /**
+   * 同步冲刷批刷队列中的全部挂起入站帧。
+   */
+  private flushInboundBatch(): void {
+    this.batchScheduler.flush(items => this.deliverBatchedMessages(items));
+  }
+
+  /**
+   * 将批刷窗口内的存活消息集中派发至本地主题订阅与 message 事件。
+   */
+  private deliverBatchedMessages(items: BatchQueueItem[]): void {
+    for (const item of items) {
+      if (this.isManualClose) {
+        break;
+      }
+      this.dispatchTopicMessage(item.parsedData, item.eventName);
+      this.emit('message', item.parsedData, item.event);
     }
   }
 
@@ -552,6 +808,7 @@ export class WebSocketClient {
         baseDelay: 1000,
         maxDelay: 30000,
         factor: 2,
+        jitterRatio: 0,
       };
     }
 
@@ -565,6 +822,7 @@ export class WebSocketClient {
       baseDelay: Math.max(0, reconnect.baseDelay ?? 1000),
       maxDelay: Math.max(0, reconnect.maxDelay ?? 30000),
       factor: Math.max(1, reconnect.factor ?? 2),
+      jitterRatio: Math.min(1, Math.max(0, reconnect.jitterRatio ?? 0)),
     };
   }
 
@@ -579,7 +837,7 @@ export class WebSocketClient {
   }
 
   /**
-   * 根据指数退避算法调度下一次自动重连。
+   * 根据指数退避与可选对称抖动算法调度下一次自动重连。
    */
   private scheduleReconnect(): void {
     this.stopReconnect();
@@ -597,39 +855,68 @@ export class WebSocketClient {
       return;
     }
 
-    // 1. 计算当前指数退避重试延迟
-    const delay = Math.min(
+    // 1. 计算指数退避延迟并叠加对称随机抖动
+    const rawDelay = Math.min(
       config.maxDelay,
       config.baseDelay * Math.pow(config.factor, this.reconnectAttempt),
     );
+    let delay = rawDelay;
+    if (config.jitterRatio > 0 && rawDelay > 0) {
+      const offset = (Math.random() * 2 - 1) * config.jitterRatio;
+      delay = Math.round(Math.min(config.maxDelay, Math.max(0, rawDelay * (1 + offset))));
+    }
 
     // 2. 递增重试计数并触发 reconnect 事件
-    this.reconnectAttempt += 1;
-    this.emit('reconnect', this.reconnectAttempt, delay);
+    const attempt = this.reconnectAttempt + 1;
+    this.reconnectAttempt = attempt;
+    this.emit('reconnect', attempt, delay);
 
     // 3. 启动重连定时器
     this.reconnectTimer = setTimeout(() => {
-      void this.connect().catch(() => {
-        // 重连阶段底层握手失败由 ws.onclose 捕获并流转下一轮，在此吸收未决 Promise 异常
+      this.reconnectTimer = null;
+      void this.openConnection({ isReconnect: true, attempt }).catch(() => {
+        // 重连阶段底层握手或票据解析失败由下轮调度接管，在此吸收未决 Promise 异常
       });
     }, delay);
   }
 
   /**
+   * 从已解码消息对象中按配置顺序提取事件标识字段。
+   */
+  private extractEventName(record: Record<string, unknown>): string | undefined {
+    const configured = this.options.eventField;
+    const fields: readonly string[] =
+      configured === undefined
+        ? ['event', 'type']
+        : Array.isArray(configured)
+          ? configured
+          : [configured];
+
+    for (const field of fields) {
+      const candidate = record[field];
+      if (typeof candidate === 'string' && candidate.length > 0) {
+        return candidate;
+      }
+    }
+
+    return undefined;
+  }
+
+  /**
    * 派发业务主题订阅消息。
    */
-  private dispatchTopicMessage(decodedData: unknown): void {
+  private dispatchTopicMessage(decodedData: unknown, preExtractedTopic?: string): void {
     if (typeof decodedData !== 'object' || decodedData === null) {
       return;
     }
 
     const record = decodedData as Record<string, unknown>;
-    const type = record['type'];
-    if (typeof type !== 'string') {
+    const topic = preExtractedTopic ?? this.extractEventName(record);
+    if (!topic) {
       return;
     }
 
-    const subscribers = this.topicSubscribers.get(type);
+    const subscribers = this.topicSubscribers.get(topic);
     if (!subscribers || subscribers.size === 0) {
       return;
     }
@@ -637,9 +924,9 @@ export class WebSocketClient {
     const payload = 'data' in record ? record['data'] : record;
     for (const subscriber of subscribers) {
       try {
-        subscriber(payload);
+        subscriber(payload, record);
       } catch (err) {
-        console.error(`[WebSocketClient] 主题 ${type} 订阅处理函数执行异常:`, err);
+        console.error(`[WebSocketClient] 主题 ${topic} 订阅处理函数执行异常:`, err);
       }
     }
   }

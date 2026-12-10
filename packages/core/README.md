@@ -44,11 +44,13 @@
 | **Web 原生流式响应** | SSE 协议增量解析器  | `SseParser`, `SseEvent`, `StreamRequestOptions`                                                                                                                                                      | `feed(chunk), flush(), reset() => SseEvent[]`    | W3C 标准 SSE 事件解析、换行合并、心跳过滤与抗网络撕裂分包                                                  | [stream.test.ts](./test/stream.test.ts)                                                                           |
 | **大文件切片上传**   | 纯原生文件切片      | `createFileChunks`, `DEFAULT_CHUNK_SIZE`, `FileChunk`                                                                                                                                                | `(file, chunkSize?) => FileChunk[]`              | 原生 Blob.slice 安全字节区间切分与起始偏移计算                                                             | [upload.test.ts](./test/upload.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)             |
 | **大文件切片上传**   | 受控并发上传协调器  | `UploadCoordinator`, `createUploadCoordinator`, `IUploadCoordinator`, `UploadCoordinatorOptions`                                                                                                     | `upload(chunks, signal?), uploadFile(...)`       | 最大并发连接数限制、单调加权进度、分片局部重试与级联中断                                                   | [upload.test.ts](./test/upload.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)             |
-| **全双工长连接**     | WebSocket客户端门面 | `WebSocketClient`, `createWebSocketClient`, `WebSocketClientOptions`, `WebSocketStatus`, `destroy()`                                                                                                 | `options => WebSocketClient`                     | 纯原生全双工长连接客户端，集成四态状态机、编解码与凭据自动透传                                             | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **全双工长连接**     | WebSocket客户端门面 | `WebSocketClient`, `createWebSocketClient`, `WebSocketClientOptions`, `WebSocketStatus`, `destroy()`                                                                                                 | `options => WebSocketClient`                     | 纯原生全双工长连接客户端，集成四态状态机、编解码、异步票据防竞态与凭据自动透传                             | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
 | **全双工长连接**     | 双向心跳保活探针    | `WebSocketHeartbeatOptions`                                                                                                                                                                          | `interval, timeout, pingMessage, pongMessage`    | 定时应用层 Ping 发送、Pong 超时假死切断与确定性定时器回收                                                  | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
-| **全双工长连接**     | 指数退避自动重连    | `WebSocketReconnectOptions`, `WebSocketEventMap`                                                                                                                                                     | `baseDelay, maxDelay, factor, maxRetries`        | 异常断开与假死超时指数退避重连，支持主动 close 永久阻断                                                    | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **全双工长连接**     | 抖动退避自动重连    | `WebSocketReconnectOptions`, `WebSocketEventMap`, `WebSocketConnectContext`                                                                                                                          | `baseDelay, maxDelay, factor, jitterRatio`       | 异常断开与假死超时抖动指数退避重连，支持重连上下文透传与主动 close 永久阻断                                | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
 | **全双工长连接**     | 离线发送缓冲队列    | `bufferWhileConnecting`, `maxBufferSize`, `getBufferSize()`, `clearBuffer()`                                                                                                                         | `send(data) => boolean`                          | 未连接排队暂存并在就绪后按序 Flush，容量溢出丢弃防内存泄露                                                 | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
-| **全双工长连接**     | 主题订阅精准分发    | `subscribe<T>`                                                                                                                                                                                       | `(type, handler) => unbind`                      | 按照业务载荷 `{ type, data: T }` 模式精准分发与安全注销                                                    | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **全双工长连接**     | 多字段本地事件路由  | `subscribe<T>`, `eventField`, `WebSocketEventField`                                                                                                                                                  | `(topic, handler) => unbind`                     | 默认按 `['event', 'type']` 提取事件名精准分发并透传完整信封，兼容 `{ event, data }` 与 `{ type, data }`    | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **全双工长连接**     | 受管通道自动复订    | `subscribeChannel`, `unsubscribeChannel`, `getSubscribedChannels`, `WebSocketSubscriptionOptions`                                                                                                    | `(channel, options?) => unsubscribe`             | 协议中立的引用计数受管通道注册表，首连与重连就绪后自动按活跃集合幂等同步                                   | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **全双工长连接**     | 高频帧批刷与合流    | `batching`, `WebSocketBatchingOptions`, `WebSocketBatchingMode`                                                                                                                                      | `'queue' \| 'coalesce'`, `coalesceKey, interval` | 可选按 rAF（非 DOM 回退 16ms）或时间窗保序集中派发或同 Key 覆盖合并；心跳应答同步直通                      | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
 
 ---
 
@@ -773,6 +775,9 @@ export interface WebSocketClientOptions {
   url: WebSocketUrlResolver;
   authManager?: AuthManager;
   tenantManager?: TenantManager;
+  eventField?: WebSocketEventField;
+  subscription?: WebSocketSubscriptionOptions;
+  batching?: boolean | WebSocketBatchingOptions;
   heartbeat?: boolean | WebSocketHeartbeatOptions;
   reconnect?: boolean | WebSocketReconnectOptions;
   bufferWhileConnecting?: boolean;
@@ -788,11 +793,23 @@ export interface WebSocketClientOptions {
 import { createWebSocketClient } from '@atengk/core';
 
 const client = createWebSocketClient({
-  url: 'ws://localhost:8080/ws',
+  url: ctx => (ctx?.isReconnect ? fetchFreshTicketUrl() : 'ws://localhost:8080/ws'),
+  eventField: ['event', 'type'],
   heartbeat: { interval: 4000, timeout: 2000 },
-  reconnect: { baseDelay: 1000, maxRetries: 5 },
+  reconnect: { baseDelay: 1000, maxRetries: 5, jitterRatio: 0.2 },
+  subscription: {
+    buildBatchSubscribe: channels => ({ event: 'subscribe', data: { channels } }),
+    buildUnsubscribe: channel => ({ event: 'unsubscribe', data: { channel } }),
+  },
+  batching: { mode: 'coalesce' },
   bufferWhileConnecting: true,
   maxBufferSize: 5,
+});
+
+// 登记服务端受管通道（重连后自动补发）并监听本地事件路由
+const leaveMetrics = client.subscribeChannel('metrics:host');
+const unbindMetric = client.subscribe<{ usage: number }>('metric.cpu', (payload, envelope) => {
+  console.log('CPU 使用率:', payload.usage, '消息 ID:', envelope?.id);
 });
 
 // 建立连接
@@ -801,34 +818,34 @@ await client.connect();
 
 ---
 
-### 6.3 双向心跳保活、假死切断与指数退避自动重连
+### 6.3 双向心跳保活、假死切断与抖动指数退避重连
 
-原生 WebSocket 缺少 JS 可感知的心跳探针。`WebSocketClient` 通过应用层定时 Ping 与 Pong 超时计时器判定长连接假死并主动切断重连。
+原生 WebSocket 缺少 JS 可感知的心跳探针。`WebSocketClient` 通过应用层定时 Ping 与 Pong 超时计时器判定长连接假死并主动切断重连；当配置 `reconnect.jitterRatio`（如 `0.2`）时，在指数退避基准上叠加对称随机抖动并钳制于 `[0, maxDelay]`，防止服务端重启时大量客户端齐步重连雪崩。
 
 #### 核心机制与生产边界
 
-- **假死切断不变量**：若在 `timeout` 窗口内未收到对端合法 Pong 响应，判定长连接假死，主动切断底层物理连接触发重连；
-- **指数退避重连**：按照 $baseDelay \times factor^{attempt}$ 曲线递增，受 `maxDelay` 钳制；
+- **假死切断不变量**：若在 `timeout` 窗口内未收到对端合法 Pong 响应，判定长连接假死，主动切断底层物理连接触发重连；心跳应答始终同步直通识别，严禁受 `batching` rAF 队列延迟；
+- **抖动退避与异步票据防御**：按照 $baseDelay \times factor^{attempt}$ 计算基线并叠加 `[0, maxDelay]` 钳制的对称抖动；异步获取一次性握手票据期间自动合并重复 `connect()`、拦截 `close()` 后的僵尸建连并在重连票据拉取失败时延续下一轮调度；
 - **主动关闭永久阻断**：一旦调用方显式调用 `client.close()`，设置永久阻断标记，绝不发生非预期的幽灵重试。
 
 ---
 
-### 6.4 受控容量 FIFO 离线缓冲队列与主题精准订阅
+### 6.4 受控容量 FIFO 离线缓冲、受管通道同步与高频帧批刷
 
-在握手阶段或重连抖动期间调用 `send()` 自动安全暂存并在就绪后按原序冲刷；超出 `maxBufferSize` 上限时安全剔除最旧数据。
+在握手阶段或重连抖动期间调用 `send()` 自动安全暂存并在就绪后按原序冲刷；受管服务端通道（`ManagedChannel`）与纯本地下行路由（`subscribe`）彻底解耦：未就绪时登记通道不进入 `sendBuffer` 防止重复发帧，连接就绪与重连后通过协议适配器自动按活跃引用计数集合补发；高频推送可开启 `batching` 在单帧 `rAF` 窗口内集中派发或按事件键覆盖合并。
 
 #### 实战业务 TS 代码示例
 
 ```ts
-// 1. 强类型主题订阅 (按载荷 { type: 'chat', data: T } 自动精准分发)
+// 1. 强类型本地事件路由 (默认兼容 { event, data } 与 { type, data } 信封)
 const unbind = client.subscribe<{ user: string; text: string }>('chat', payload => {
   console.log(`[${payload.user}]: ${payload.text}`);
 });
 
 // 2. 在连接就绪前后安全发送 (自动进入 FIFO 离线缓冲队列)
-client.send({ type: 'chat', data: { user: 'Ateng', text: '你好！' } });
+client.send({ event: 'chat', data: { user: 'Ateng', text: '你好！' } });
 
-// 3. 注销订阅
+// 3. 注销本地事件监听与服务端通道
 unbind();
 ```
 
@@ -1118,18 +1135,47 @@ export interface WebSocketHeartbeatOptions {
   pongMessage?: string | ((data: unknown) => boolean);
 }
 
+export interface WebSocketConnectContext {
+  isReconnect: boolean;
+  attempt: number;
+}
+
 export interface WebSocketReconnectOptions {
   enabled?: boolean;
   baseDelay?: number;
   maxDelay?: number;
   factor?: number;
   maxRetries?: number;
+  jitterRatio?: number;
+}
+
+export interface WebSocketSubscriptionOptions {
+  subscribeOnOpen?: boolean;
+  resubscribeOnReconnect?: boolean;
+  buildSubscribe?: (channel: string, meta?: unknown) => WebSocketSendPayload;
+  buildUnsubscribe?: (channel: string, meta?: unknown) => WebSocketSendPayload;
+  buildBatchSubscribe?: (channels: readonly string[]) => WebSocketSendPayload;
+  onReconnectSubscribe?: (
+    channels: readonly string[],
+    client: WebSocketClient,
+    context: WebSocketConnectContext,
+  ) => void;
+}
+
+export interface WebSocketBatchingOptions {
+  enabled?: boolean;
+  mode?: 'queue' | 'coalesce';
+  coalesceKey?: (data: unknown, eventName?: string) => string | undefined;
+  interval?: number;
 }
 
 export interface WebSocketClientOptions {
-  url: string | (() => string | Promise<string>);
+  url: string | ((context?: WebSocketConnectContext) => string | Promise<string>);
   authManager?: AuthManager;
   tenantManager?: TenantManager;
+  eventField?: 'event' | 'type' | (string & {}) | readonly string[];
+  subscription?: WebSocketSubscriptionOptions;
+  batching?: boolean | WebSocketBatchingOptions;
   heartbeat?: boolean | WebSocketHeartbeatOptions;
   reconnect?: boolean | WebSocketReconnectOptions;
   bufferWhileConnecting?: boolean;

@@ -7,6 +7,7 @@
 
 import type { AuthManager } from '../auth';
 import type { TenantManager } from '../tenant';
+import type { WebSocketClient } from './client';
 
 /**
  * WebSocket 连接状态枚举字符串。
@@ -14,9 +15,47 @@ import type { TenantManager } from '../tenant';
 export type WebSocketStatus = 'CONNECTING' | 'OPEN' | 'CLOSING' | 'CLOSED';
 
 /**
+ * WebSocket 单次连接建立上下文，供动态 URL 与查询参数解析器识别首连与自动重连。
+ */
+export interface WebSocketConnectContext {
+  /**
+   * 本次连接是否由自动重连调度触发。
+   */
+  isReconnect: boolean;
+
+  /**
+   * 当前重连尝试次数（首次手动连接为 0，自动重连自 1 起递增）。
+   */
+  attempt: number;
+}
+
+/**
  * 目标 WebSocket 地址解析器，支持静态地址或返回地址的同步/异步工厂函数。
  */
-export type WebSocketUrlResolver = string | (() => string | Promise<string>);
+export type WebSocketUrlResolver =
+  string | ((context?: WebSocketConnectContext) => string | Promise<string>);
+
+/**
+ * WebSocket 查询参数字典类型。
+ */
+export type WebSocketQueryParams = Record<string, string | number | boolean | undefined | null>;
+
+/**
+ * WebSocket 查询参数解析器类型。
+ */
+export type WebSocketParamsResolver =
+  | WebSocketQueryParams
+  | ((context?: WebSocketConnectContext) => WebSocketQueryParams | Promise<WebSocketQueryParams>);
+
+/**
+ * WebSocket 上行发送载荷类型。
+ */
+export type WebSocketSendPayload = string | ArrayBufferLike | Blob | ArrayBufferView | object;
+
+/**
+ * 主题订阅消息路由字段提取配置，支持单个字段名或按优先级回退的字段列表。
+ */
+export type WebSocketEventField = 'event' | 'type' | (string & {}) | readonly string[];
 
 /**
  * WebSocket 底层生命周期与数据事件处理函数映射表。
@@ -110,6 +149,106 @@ export interface WebSocketReconnectOptions {
    * 退避倍数因子。默认为 2。
    */
   factor?: number;
+
+  /**
+   * 对称随机抖动系数，取值范围 [0, 1]，默认为 0（不启用抖动以保持向后兼容）。
+   * 启用后将在 [0, maxDelay] 范围内以对称随机偏移打散重连尖峰，避免服务端重启时齐步重连雪崩。
+   */
+  jitterRatio?: number;
+}
+
+/**
+ * 受管服务端通道单次订阅配置选项。
+ */
+export interface WebSocketChannelOptions {
+  /**
+   * 自定义该通道的订阅控制帧载荷或工厂函数，优先级高于客户端级 buildSubscribe。
+   */
+  subscribePayload?: WebSocketSendPayload | ((channel: string) => WebSocketSendPayload);
+
+  /**
+   * 自定义该通道的退订控制帧载荷或工厂函数，优先级高于客户端级 buildUnsubscribe。
+   */
+  unsubscribePayload?: WebSocketSendPayload | ((channel: string) => WebSocketSendPayload);
+
+  /**
+   * 透传给客户端级 buildSubscribe / buildUnsubscribe 的附加元数据。
+   */
+  meta?: unknown;
+}
+
+/**
+ * 受管服务端通道协议适配与断线自动复订配置。
+ */
+export interface WebSocketSubscriptionOptions {
+  /**
+   * 首次建立连接就绪时是否自动同步已登记的受管通道。默认为 true。
+   */
+  subscribeOnOpen?: boolean;
+
+  /**
+   * 断线自动重连成功后是否自动补发当前有效受管通道集合。默认为 true。
+   */
+  resubscribeOnReconnect?: boolean;
+
+  /**
+   * 将单个通道标识构造为订阅控制帧的适配器函数。
+   */
+  buildSubscribe?: (channel: string, meta?: unknown) => WebSocketSendPayload;
+
+  /**
+   * 将单个通道标识构造为退订控制帧的适配器函数。
+   */
+  buildUnsubscribe?: (channel: string, meta?: unknown) => WebSocketSendPayload;
+
+  /**
+   * 将全量活跃通道集合构造为单条批量订阅控制帧的适配器函数。
+   * 配置后在连接就绪同步阶段优先于逐条 buildSubscribe 使用。
+   */
+  buildBatchSubscribe?: (channels: readonly string[]) => WebSocketSendPayload;
+
+  /**
+   * 连接就绪或自动重连同步受管通道时的自定义回调钩子。
+   */
+  onReconnectSubscribe?: (
+    channels: readonly string[],
+    client: WebSocketClient,
+    context: WebSocketConnectContext,
+  ) => void;
+}
+
+/**
+ * 高频入站帧批刷合并策略类型。
+ */
+export type WebSocketBatchingMode = 'queue' | 'coalesce';
+
+/**
+ * 高频入站消息帧级合流与批刷调度配置。
+ */
+export interface WebSocketBatchingOptions {
+  /**
+   * 是否启用帧级批刷调度。传入配置对象时默认为 true。
+   */
+  enabled?: boolean;
+
+  /**
+   * 批刷合流模式：
+   * - 'queue'（默认）：保留同一调度窗口内的全部消息并按序集中派发，绝不丢失消息；
+   * - 'coalesce'：按合并键覆盖合并，同一调度窗口内同 Key 仅保留最后一帧。
+   */
+  mode?: WebSocketBatchingMode;
+
+  /**
+   * 'coalesce' 模式下的自定义合并键提取函数。
+   * 未配置时默认采用按 eventField 提取的事件名；返回 undefined 的消息将保序派发而不被覆盖。
+   */
+  coalesceKey?: (data: unknown, eventName?: string) => string | undefined;
+
+  /**
+   * 批刷调度时间窗（毫秒）。
+   * 未指定时默认使用 requestAnimationFrame（非 DOM 环境自动降级为 16ms 定时器）。
+   */
+  interval?: number;
 }
 
 /**
@@ -117,7 +256,7 @@ export interface WebSocketReconnectOptions {
  */
 export interface WebSocketClientOptions {
   /**
-   * 服务端 WebSocket 地址，支持静态 URL 或动态 Getter 函数。
+   * 服务端 WebSocket 地址，支持静态 URL 或接收连接上下文的动态 Getter 函数。
    */
   url: WebSocketUrlResolver;
 
@@ -149,13 +288,26 @@ export interface WebSocketClientOptions {
   tenantParamName?: string;
 
   /**
-   * 额外附加的自定义查询参数字典或动态 Getter 函数。
+   * 额外附加的自定义查询参数字典或接收连接上下文的动态 Getter 函数。
    */
-  params?:
-    | Record<string, string | number | boolean | undefined | null>
-    | (() =>
-        | Record<string, string | number | boolean | undefined | null>
-        | Promise<Record<string, string | number | boolean | undefined | null>>);
+  params?: WebSocketParamsResolver;
+
+  /**
+   * 主题订阅（subscribe）提取事件名的载荷字段名或回退字段顺序数组。
+   * 默认为 ['event', 'type']（优先读取非空 event 字段，向后兼容纯 type 信封）。
+   */
+  eventField?: WebSocketEventField;
+
+  /**
+   * 受管服务端通道订阅适配与断线自动复订配置。
+   */
+  subscription?: WebSocketSubscriptionOptions;
+
+  /**
+   * 高频入站消息 rAF 批刷与事件合流配置。默认为关闭（undefined）。
+   * 传入 true 时启用默认安全的 'queue' 保序批刷模式；心跳响应始终同步直通不受影响。
+   */
+  batching?: boolean | WebSocketBatchingOptions;
 
   /**
    * 是否在实例化后立即自动尝试建立连接。默认为 false。

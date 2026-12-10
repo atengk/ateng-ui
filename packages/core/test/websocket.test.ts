@@ -1020,4 +1020,378 @@ describe('WebSocketClient (核心长连接状态机、编解码与凭据透传)'
       expect(topicSpy).not.toHaveBeenCalled();
     });
   });
+
+  describe('8. 多字段事件路由、抖动重连、受管通道复订、rAF 批刷与异步票据防竞态 (#397)', () => {
+    describe('8.1 eventField 多字段路由与信封透传', () => {
+      it('默认应同时兼容 { event, data } 与 { type, data } 协议，且优先匹配 event 并透传完整信封', async () => {
+        const client = createWebSocketClient('ws://localhost:8080/ws');
+        const metricSpy = vi.fn();
+        const chatSpy = vi.fn();
+        const envelopeSpy = vi.fn();
+
+        client.subscribe('metric.cpu', metricSpy);
+        client.subscribe('chat', chatSpy);
+        client.subscribe('order.paid', envelopeSpy);
+
+        const connectPromise = client.connect();
+        const mockWs = MockWebSocket.latest!;
+        mockWs.simulateOpen();
+        await connectPromise;
+
+        // 1. 服务端以 event 字段推送（如 ateng-boot-realtime 格式）
+        const cpuEnvelope = {
+          id: '185912345678901234',
+          event: 'metric.cpu',
+          data: { usage: 68.5 },
+        };
+        mockWs.simulateMessage(JSON.stringify(cpuEnvelope));
+        expect(metricSpy).toHaveBeenCalledWith({ usage: 68.5 }, cpuEnvelope);
+
+        // 2. 向后兼容纯 type 字段推送
+        mockWs.simulateMessage(JSON.stringify({ type: 'chat', data: { text: 'legacy ok' } }));
+        expect(chatSpy).toHaveBeenCalledWith(
+          { text: 'legacy ok' },
+          { type: 'chat', data: { text: 'legacy ok' } },
+        );
+
+        // 3. 同时存在 event 与 type 时优先使用 event
+        mockWs.simulateMessage(
+          JSON.stringify({
+            id: 'msg-99',
+            type: 'chat',
+            event: 'order.paid',
+            data: { orderNo: 'ORD-01' },
+          }),
+        );
+        expect(envelopeSpy).toHaveBeenCalledTimes(1);
+        expect(chatSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('配置自定义 eventField 时应严格按配置字段顺序提取路由事件', async () => {
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          eventField: ['action', 'kind'],
+        });
+        const actionSpy = vi.fn();
+        const kindSpy = vi.fn();
+        const eventSpy = vi.fn();
+
+        client.subscribe('sync', actionSpy);
+        client.subscribe('fallback', kindSpy);
+        client.subscribe('ignored', eventSpy);
+
+        const connectPromise = client.connect();
+        const mockWs = MockWebSocket.latest!;
+        mockWs.simulateOpen();
+        await connectPromise;
+
+        mockWs.simulateMessage(JSON.stringify({ action: 'sync', event: 'ignored', data: 1 }));
+        mockWs.simulateMessage(JSON.stringify({ kind: 'fallback', data: 2 }));
+        mockWs.simulateMessage(JSON.stringify({ event: 'ignored', data: 3 }));
+
+        expect(actionSpy).toHaveBeenCalledWith(1, { action: 'sync', event: 'ignored', data: 1 });
+        expect(kindSpy).toHaveBeenCalledWith(2, { kind: 'fallback', data: 2 });
+        expect(eventSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('8.2 抖动指数退避重连 (jitterRatio)', () => {
+      it('配置 jitterRatio 时应按对称抖动打散延迟并钳制在 [0, maxDelay] 区间', async () => {
+        vi.useFakeTimers();
+        const randomSpy = vi.spyOn(Math, 'random');
+
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          reconnect: {
+            baseDelay: 1000,
+            maxDelay: 1500,
+            factor: 2,
+            jitterRatio: 0.3,
+          },
+        });
+
+        const reconnectSpy = vi.fn();
+        client.on('reconnect', reconnectSpy);
+
+        const connectPromise = client.connect();
+        const ws1 = MockWebSocket.latest!;
+        ws1.simulateOpen();
+        await connectPromise;
+
+        // random = 0 => offset = -0.3 => 1000 * 0.7 = 700ms
+        randomSpy.mockReturnValueOnce(0);
+        ws1.simulateClose(1006, 'Restart');
+        expect(reconnectSpy).toHaveBeenNthCalledWith(1, 1, 700);
+
+        vi.advanceTimersByTime(700);
+        const ws2 = MockWebSocket.latest!;
+
+        // 第 2 次尝试 raw = min(1500, 2000) = 1500, random = 1 => 1500 * 1.3 钳制回 maxDelay=1500
+        randomSpy.mockReturnValueOnce(1);
+        ws2.simulateClose(1006, 'Still restarting');
+        expect(reconnectSpy).toHaveBeenNthCalledWith(2, 2, 1500);
+      });
+    });
+
+    describe('8.3 受管服务端通道订阅与断线自动复订 (ManagedChannel)', () => {
+      it('未就绪时登记受管通道不应进入 sendBuffer，并在每次首连与重连 open 时自动幂等同步', async () => {
+        vi.useFakeTimers();
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          bufferWhileConnecting: true,
+          reconnect: { baseDelay: 500, maxRetries: 3 },
+          subscription: {
+            buildBatchSubscribe: channels => ({ action: 'sub_batch', channels }),
+            buildUnsubscribe: channel => ({ action: 'unsub', channel }),
+          },
+        });
+
+        const leaveCpu = client.subscribeChannel('metrics:cpu');
+        client.subscribeChannel('metrics:mem');
+
+        // 未进入离线缓冲队列
+        expect(client.getBufferSize()).toBe(0);
+        expect(client.getSubscribedChannels()).toEqual(['metrics:cpu', 'metrics:mem']);
+
+        const connectPromise = client.connect();
+        const ws1 = MockWebSocket.latest!;
+        ws1.simulateOpen();
+        await connectPromise;
+
+        expect(ws1.sentData).toEqual([
+          JSON.stringify({ action: 'sub_batch', channels: ['metrics:cpu', 'metrics:mem'] }),
+        ]);
+
+        // 引用计数与幂等退订校验
+        const leaveCpuAgain = client.subscribeChannel('metrics:cpu');
+        expect(ws1.sentData).toHaveLength(1);
+        leaveCpu();
+        // 仍有引用，不发送退订帧
+        expect(ws1.sentData).toHaveLength(1);
+        // 幂等重入保护：重复调用 leaveCpu 不再扣减剩余引用
+        leaveCpu();
+        expect(client.getSubscribedChannels()).toEqual(['metrics:cpu', 'metrics:mem']);
+
+        // 最后一个引用退出才触发退订帧
+        leaveCpuAgain();
+        expect(client.getSubscribedChannels()).toEqual(['metrics:mem']);
+        expect(ws1.sentData[1]).toBe(JSON.stringify({ action: 'unsub', channel: 'metrics:cpu' }));
+
+        // 模拟断线重连后仅补发仍有效的 channels
+        ws1.simulateClose(1006, 'Reset');
+        vi.advanceTimersByTime(500);
+        const ws2 = MockWebSocket.latest!;
+        ws2.simulateOpen();
+
+        expect(ws2.sentData).toEqual([
+          JSON.stringify({ action: 'sub_batch', channels: ['metrics:mem'] }),
+        ]);
+
+        client.destroy();
+        expect(client.getSubscribedChannels()).toEqual([]);
+      });
+
+      it('resubscribeOnReconnect: false 时重连不应自动补发通道订阅', async () => {
+        vi.useFakeTimers();
+        const onReconnectSubscribe = vi.fn();
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          reconnect: { baseDelay: 200 },
+          subscription: {
+            resubscribeOnReconnect: false,
+            onReconnectSubscribe,
+          },
+        });
+
+        client.subscribeChannel('alerts');
+
+        const connectPromise = client.connect();
+        const ws1 = MockWebSocket.latest!;
+        ws1.simulateOpen();
+        await connectPromise;
+        expect(onReconnectSubscribe).toHaveBeenCalledTimes(1);
+
+        ws1.simulateClose(1006);
+        vi.advanceTimersByTime(200);
+        MockWebSocket.latest!.simulateOpen();
+
+        expect(onReconnectSubscribe).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('8.4 高频帧批刷与事件合流派发 (batching)', () => {
+      it('batching: true 默认使用保序 queue 模式按帧集中派发，不丢失任何消息', async () => {
+        vi.useFakeTimers();
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          batching: true,
+        });
+        const logs: unknown[] = [];
+        client.subscribe('log', payload => logs.push(payload));
+
+        const connectPromise = client.connect();
+        const mockWs = MockWebSocket.latest!;
+        mockWs.simulateOpen();
+        await connectPromise;
+
+        mockWs.simulateMessage(JSON.stringify({ event: 'log', data: 'line-1' }));
+        mockWs.simulateMessage(JSON.stringify({ event: 'log', data: 'line-2' }));
+        mockWs.simulateMessage(JSON.stringify({ event: 'log', data: 'line-3' }));
+
+        // 帧未到，同步阶段暂不触发
+        expect(logs).toEqual([]);
+
+        vi.advanceTimersByTime(20);
+        expect(logs).toEqual(['line-1', 'line-2', 'line-3']);
+      });
+
+      it('batching mode: coalesce 应按事件或自定义 Key 合并同帧最新值并保持心跳同步直通', async () => {
+        vi.useFakeTimers();
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          heartbeat: {
+            interval: 50,
+            timeout: 20,
+          },
+          batching: {
+            mode: 'coalesce',
+            interval: 100,
+            coalesceKey: (data, eventName) => {
+              if (eventName === 'metric' && typeof data === 'object' && data !== null) {
+                const payload = (data as { data?: { key?: string } }).data;
+                return payload?.key ? `metric:${payload.key}` : eventName;
+              }
+              return eventName;
+            },
+          },
+        });
+
+        const metrics: unknown[] = [];
+        const rawTexts: unknown[] = [];
+        client.subscribe('metric', payload => metrics.push(payload));
+        client.on('message', payload => rawTexts.push(payload));
+
+        const connectPromise = client.connect();
+        const mockWs = MockWebSocket.latest!;
+        mockWs.simulateOpen();
+        await connectPromise;
+
+        // 推进 50ms 发出 ping，10ms 后在批刷窗口未满时回 pong：应同步直通续命不触发超时断开
+        vi.advanceTimersByTime(50);
+        expect(mockWs.sentData).toEqual(['ping']);
+        vi.advanceTimersByTime(10);
+        mockWs.simulateMessage('pong');
+        vi.advanceTimersByTime(20);
+        expect(client.getStatus()).toBe('OPEN');
+
+        // 同帧推送多条同 Key 与无事件名纯文本
+        mockWs.simulateMessage(JSON.stringify({ event: 'metric', data: { key: 'cpu', val: 10 } }));
+        mockWs.simulateMessage(JSON.stringify({ event: 'metric', data: { key: 'mem', val: 40 } }));
+        mockWs.simulateMessage(JSON.stringify({ event: 'metric', data: { key: 'cpu', val: 92 } }));
+        mockWs.simulateMessage('plain-A');
+        mockWs.simulateMessage('plain-B');
+
+        expect(metrics).toEqual([]);
+        vi.advanceTimersByTime(100);
+
+        expect(metrics).toEqual([
+          { key: 'cpu', val: 92 },
+          { key: 'mem', val: 40 },
+        ]);
+        expect(rawTexts).toContain('plain-A');
+        expect(rawTexts).toContain('plain-B');
+      });
+
+      it('非主动断连前应同步冲刷待派发批刷帧；主动 close 后则立即取消丢弃', async () => {
+        vi.useFakeTimers();
+        const client = createWebSocketClient({
+          url: 'ws://localhost:8080/ws',
+          batching: { mode: 'queue', interval: 100 },
+        });
+        const received: unknown[] = [];
+        client.on('message', d => received.push(d));
+
+        const p1 = client.connect();
+        const ws1 = MockWebSocket.latest!;
+        ws1.simulateOpen();
+        await p1;
+
+        ws1.simulateMessage(JSON.stringify({ event: 'tick', data: 1 }));
+        ws1.simulateClose(1006, 'Drop');
+        expect(received).toEqual([{ event: 'tick', data: 1 }]);
+
+        const p2 = client.connect();
+        const ws2 = MockWebSocket.latest!;
+        ws2.simulateOpen();
+        await p2;
+
+        ws2.simulateMessage(JSON.stringify({ event: 'tick', data: 2 }));
+        client.close();
+        vi.advanceTimersByTime(200);
+        expect(received).toHaveLength(1);
+      });
+    });
+
+    describe('8.5 异步 URL/票据解析并发防线与上下文透传', () => {
+      it('应在解析期间合并重复 connect、拦截 close 后的僵尸建连并在重连票据失败时延续重试', async () => {
+        vi.useFakeTimers();
+        const flushMicrotasks = async (): Promise<void> => {
+          for (let i = 0; i < 6; i += 1) {
+            await Promise.resolve();
+          }
+        };
+
+        const contexts: Array<{ isReconnect: boolean; attempt: number } | undefined> = [];
+        let callCount = 0;
+
+        const client = createWebSocketClient({
+          url: ctx => {
+            contexts.push(ctx);
+            callCount += 1;
+            if (callCount === 2) {
+              return Promise.reject(new Error('Ticket service temporarily unavailable'));
+            }
+            return new Promise(resolve => {
+              setTimeout(() => resolve(`wss://rt.example.com/ws?ticket=${callCount}`), 30);
+            });
+          },
+          reconnect: {
+            baseDelay: 100,
+            maxRetries: 3,
+          },
+        });
+
+        // 1. 异步解析期间重复 connect 应共享同一飞行中请求
+        const p1 = client.connect();
+        const p2 = client.connect();
+        expect(p1).toBe(p2);
+        expect(callCount).toBe(1);
+        expect(contexts[0]).toEqual({ isReconnect: false, attempt: 0 });
+
+        vi.advanceTimersByTime(30);
+        await flushMicrotasks();
+        const ws1 = MockWebSocket.latest!;
+        expect(ws1.url).toBe('wss://rt.example.com/ws?ticket=1');
+        ws1.simulateOpen();
+        await p1;
+
+        // 2. 模拟断线：第 1 次重连票据请求失败后不应死链，而是自动安排第 2 次重连
+        ws1.simulateClose(1006, 'Lost');
+        vi.advanceTimersByTime(100);
+        await flushMicrotasks();
+        expect(contexts[1]).toEqual({ isReconnect: true, attempt: 1 });
+
+        vi.advanceTimersByTime(200);
+        await flushMicrotasks();
+        expect(contexts[2]).toEqual({ isReconnect: true, attempt: 2 });
+
+        // 3. 在第 2 次重连票据解析尚未返回时主动 close()，解析完成后绝不生成僵尸实例
+        const instancesBeforeClose = MockWebSocket.instances.length;
+        client.close();
+        vi.advanceTimersByTime(50);
+        await flushMicrotasks();
+        expect(MockWebSocket.instances).toHaveLength(instancesBeforeClose);
+      });
+    });
+  });
 });

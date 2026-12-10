@@ -51,8 +51,12 @@ Web 原生流式响应与 SSE 事件流客户端门面，支持逐块解析、�
 _Avoid_: SseHelper, StreamRequest, AiClient, EventSourceWrapper
 
 **WebSocketClient**:
-纯原生全双工长连接客户端门面，支持心跳保活、指数退避重连、鉴权凭据透传与安全消息编解码。
+纯原生全双工长连接客户端门面，负责连接状态机、心跳保活、抖动指数退避重连、凭据透传、多字段事件路由、受管通道同步与帧级合流派发。
 _Avoid_: WsHelper, SocketClient, WsManager, WebSocketWrapper
+
+**ManagedChannel**:
+客户端持有的服务端通道订阅声明（与纯本地下行事件路由相独立），按引用计数维系并在连接就绪及重连后通过协议适配器自动同步。
+_Avoid_: GroupSubscription, RoomChannel, TopicBinding, HardcodedJoin
 
 **RetryPolicy**:
 网络请求瞬态故障自动重试契约，严格限定幂等方法与指数退避延迟。
