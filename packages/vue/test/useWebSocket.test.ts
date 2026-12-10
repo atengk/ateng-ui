@@ -6,8 +6,17 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, isReadonly, ref } from 'vue';
-import { useWebSocket } from '../src';
+import { createApp, defineComponent, effectScope, h, isReadonly, ref } from 'vue';
+import {
+  authManager,
+  createAuthManager,
+  createTenantManager,
+  createWebSocketClient,
+  MemoryAuthStorage,
+  MemoryTenantStorage,
+  tenantManager,
+} from '@atengk/core';
+import { createAtengVue, useWebSocket } from '../src';
 
 /**
  * 单测专用的 MockWebSocket 模拟类
@@ -82,10 +91,15 @@ class MockWebSocket {
 describe('useWebSocket', () => {
   beforeEach(() => {
     MockWebSocket.clearInstances();
+    authManager.clearToken();
+    tenantManager.clearTenantId();
   });
 
   afterEach(() => {
+    authManager.clearToken();
+    tenantManager.clearTenantId();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   const createMockFactory = () => {
@@ -273,6 +287,202 @@ describe('useWebSocket', () => {
       await connectPromise;
 
       expect(mockWs?.sentData).toEqual([JSON.stringify({ queued: 'item-1' })]);
+    });
+  });
+
+  describe('Seam 7: 全局上下文凭据注入与外部链接豁免 (#397)', () => {
+    it('应自动从 useAtengConfig() 注入 authManager 与 tenantManager 并透传自定义参数名', async () => {
+      const appAuth = createAuthManager({ storage: new MemoryAuthStorage() });
+      const appTenant = createTenantManager({ storage: new MemoryTenantStorage() });
+      appAuth.setToken('ctx-token-001');
+      appTenant.setTenantId('tenant-alpha');
+
+      let wsHandle: ReturnType<typeof useWebSocket> | undefined;
+      const app = createApp(
+        defineComponent({
+          setup() {
+            wsHandle = useWebSocket('ws://localhost:8080/realtime', {
+              webSocketFactory: createMockFactory(),
+              tokenParamName: 'access_token',
+              tenantParamName: 'tenant',
+            });
+            return () => h('div');
+          },
+        }),
+      );
+      app.use(createAtengVue({ authManager: appAuth, tenantManager: appTenant }));
+      const root = document.createElement('div');
+      app.mount(root);
+
+      try {
+        expect(wsHandle).toBeDefined();
+        if (!wsHandle) {
+          return;
+        }
+        const p = wsHandle.open();
+        const mockWs = MockWebSocket.latest;
+        expect(mockWs).toBeDefined();
+        if (mockWs) {
+          const parsedUrl = new URL(mockWs.url);
+          expect(parsedUrl.searchParams.get('access_token')).toBe('ctx-token-001');
+          expect(parsedUrl.searchParams.get('tenant')).toBe('tenant-alpha');
+          mockWs.simulateOpen();
+        }
+        await p;
+      } finally {
+        app.unmount();
+      }
+    });
+
+    it('显式传入 authManager: false / tenantManager: null 时应豁免自动拼接凭据参数', async () => {
+      authManager.setToken('global-secret-token');
+      tenantManager.setTenantId('global-tenant');
+
+      const ws = useWebSocket('wss://public.example.org/stream', {
+        webSocketFactory: createMockFactory(),
+        authManager: false,
+        tenantManager: null,
+      });
+
+      const p = ws.open();
+      const mockWs = MockWebSocket.latest;
+      expect(mockWs?.url).toBe('wss://public.example.org/stream');
+
+      mockWs?.simulateOpen();
+      await p;
+      ws.close();
+    });
+  });
+
+  describe('Seam 8: 作用域销毁彻底 destroy() 与共享客户端隔离 (#397)', () => {
+    it('自建实例在作用域销毁时应调用 client.destroy() 并清空外部绑定监听与受管通道', async () => {
+      const scope = effectScope();
+      let wsHandle: ReturnType<typeof useWebSocket> | undefined;
+      const externalTopicSpy = vi.fn();
+
+      scope.run(() => {
+        wsHandle = useWebSocket('ws://localhost:8080/destroy-check', {
+          webSocketFactory: createMockFactory(),
+        });
+        wsHandle.client.subscribe('metric', externalTopicSpy);
+        wsHandle.subscribeChannel('dashboard:main');
+      });
+
+      expect(wsHandle).toBeDefined();
+      if (!wsHandle) {
+        return;
+      }
+
+      const p = wsHandle.open();
+      const mockWs = MockWebSocket.latest;
+      mockWs?.simulateOpen();
+      await p;
+      expect(wsHandle.client.getSubscribedChannels()).toEqual(['dashboard:main']);
+
+      scope.stop();
+      expect(wsHandle.status.value).toBe('CLOSED');
+      expect(wsHandle.client.getSubscribedChannels()).toEqual([]);
+
+      mockWs?.simulateMessage(JSON.stringify({ event: 'metric', data: { cpu: 88 } }));
+      expect(externalTopicSpy).not.toHaveBeenCalled();
+    });
+
+    it('复用共享 client 时，单个组件卸载应仅清理自身监听与受管订阅而不销毁共享连接', async () => {
+      const sharedClient = createWebSocketClient({
+        url: 'ws://localhost:8080/shared',
+        webSocketFactory: createMockFactory(),
+        subscription: {
+          buildSubscribe: channel => ({ action: 'join', channel }),
+          buildUnsubscribe: channel => ({ action: 'leave', channel }),
+        },
+      });
+
+      const p = sharedClient.connect();
+      const mockWs = MockWebSocket.latest;
+      mockWs?.simulateOpen();
+      await p;
+
+      const scopeA = effectScope();
+      const scopeB = effectScope();
+      const spyA = vi.fn();
+      const spyB = vi.fn();
+      let handleA: ReturnType<typeof useWebSocket> | undefined;
+      let handleB: ReturnType<typeof useWebSocket> | undefined;
+
+      scopeA.run(() => {
+        handleA = useWebSocket({ client: sharedClient });
+        handleA.subscribe('notice', spyA);
+        handleA.subscribeChannel('room:1');
+      });
+
+      scopeB.run(() => {
+        handleB = useWebSocket({ client: sharedClient });
+        handleB.subscribe('notice', spyB);
+        handleB.subscribeChannel('room:1');
+      });
+
+      expect(handleA?.isOpen.value).toBe(true);
+      expect(handleB?.isOpen.value).toBe(true);
+
+      // 卸载组件 A：共享连接保持 OPEN，room:1 因组件 B 仍持有引用不触发退订
+      scopeA.stop();
+      expect(sharedClient.getStatus()).toBe('OPEN');
+      expect(sharedClient.getSubscribedChannels()).toEqual(['room:1']);
+
+      mockWs?.simulateMessage(JSON.stringify({ event: 'notice', data: 'ping-b' }));
+      expect(spyA).not.toHaveBeenCalled();
+      expect(spyB).toHaveBeenCalledWith('ping-b', { event: 'notice', data: 'ping-b' });
+
+      // 卸载组件 B：引用归零发送退订帧，但共享连接本身仍维持打开交由上层生命周期控制
+      scopeB.stop();
+      expect(sharedClient.getStatus()).toBe('OPEN');
+      expect(sharedClient.getSubscribedChannels()).toEqual([]);
+      expect(mockWs?.sentData).toEqual([
+        JSON.stringify({ action: 'join', channel: 'room:1' }),
+        JSON.stringify({ action: 'leave', channel: 'room:1' }),
+      ]);
+
+      sharedClient.destroy();
+    });
+  });
+
+  describe('Seam 9: 每次连接/重连异步动态换取一次性短票据 (#397)', () => {
+    it('应向动态 url 解析函数透传连接上下文并在重连时获取新票据', async () => {
+      vi.useFakeTimers();
+      const flushMicrotasks = async (): Promise<void> => {
+        for (let i = 0; i < 6; i += 1) {
+          await Promise.resolve();
+        }
+      };
+
+      let ticketSeq = 0;
+
+      const ws = useWebSocket(
+        async ctx => {
+          ticketSeq += 1;
+          const tag = ctx?.isReconnect ? `r${ctx.attempt}` : 'init';
+          return `wss://ws.example.com/live?ticket=${tag}-${ticketSeq}`;
+        },
+        {
+          webSocketFactory: createMockFactory(),
+          reconnect: { baseDelay: 100, maxRetries: 2 },
+        },
+      );
+
+      const p1 = ws.open();
+      await flushMicrotasks();
+      const ws1 = MockWebSocket.latest;
+      expect(ws1?.url).toBe('wss://ws.example.com/live?ticket=init-1');
+      ws1?.simulateOpen();
+      await p1;
+
+      ws1?.simulateClose(1006, 'Network jitter');
+      vi.advanceTimersByTime(100);
+      await flushMicrotasks();
+
+      const ws2 = MockWebSocket.latest;
+      expect(ws2?.url).toBe('wss://ws.example.com/live?ticket=r1-2');
+      ws.close();
     });
   });
 });

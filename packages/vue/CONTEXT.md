@@ -93,5 +93,5 @@ _Avoid_: useStorage, useFileUpload, useChunkUpload
 _Avoid_: useSse, useChatStream, useEventSource
 
 **useWebSocket**:
-基于 L0 WebSocketClient 的全双工双向长连接通信与心跳状态机 Hook，提供自动重连与离线缓冲响应式映射。
+基于 L0 WebSocketClient 的全双工双向长连接状态机 Hook，自动接入全局认证与多租户上下文，支持自建实例确定性销毁与共享连接作用域隔离。
 _Avoid_: useSocket, useWs, useSocketIo

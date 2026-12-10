@@ -6,30 +6,30 @@
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 特性分类       | 特性名称          | 核心门面 / 方法 / Hook                      | 关键参数 / 返回类型                           | 核心行为说明                                                                                                     | 锚定验证源头 (*Test / Sample)                                                                                                               |
-| :------------- | :---------------- | :------------------------------------------ | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| **基础导出**   | 基线版本标识      | `VERSION`                                   | `string`                                      | 导出当前模块编译版本基线                                                                                         | [index.test.ts](./test/index.test.ts)                                                                                                       |
-| **全局上下文** | 插件安装器        | `createAtengVue(options?)`                  | `AtengVueOptions -> Plugin`                   | 向 Vue 应用实例全局注入默认配置上下文（默认分页大小、HTTP 实例等）                                               | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
-| **全局上下文** | 局部配置覆盖      | `provideAtengConfig(options)`               | `AtengVueOptions -> void`                     | 在组件子树层级局部覆盖上下文配置（Provider 依赖注入）                                                            | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
-| **全局上下文** | 配置解析 Hook     | `useAtengConfig()`                          | `() -> AtengVueContext`                       | 响应式获取当前生效的配置上下文，自动回退安全默认值与全局单例                                                     | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
-| **全局上下文** | 非 Setup 配置解析 | `resolveAtengConfig(provides?)`             | `(provides?) -> AtengVueContext`              | 从组件实例或 `AppContext.provides` 解析生效配置，支持自定义指令等无注入上下文场景                                | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
-| **生命周期**   | 安全作用域销毁    | `tryOnScopeDispose(fn)`                     | `(() -> void) -> boolean`                     | 在活跃 effectScope 内安全挂载注销清理钩子，非作用域环境安全降级                                                  | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 原生防抖包装      | `useDebounceFn(fn, wait)`                   | `(fn, number) -> DebouncedFn`                 | 具备 cancel 与 flush 能力的原生防抖函数，在作用域注销时确定性清理                                                | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 原生节流包装      | `useThrottleFn(fn, interval)`               | `(fn, number) -> ThrottledFn`                 | 具备 cancel 能力的原生节流函数，在作用域注销时确定性回收定时器                                                   | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 全局事件监听      | `useEventListener(target, event, listener)` | `(Target, Event, Listener) -> void`           | 宿主安全事件监听绑定，组件或作用域销毁时 100% 自动解绑                                                           | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **异步请求**   | 请求状态机        | `useRequest(service, options?)`             | `(Service, Options) -> UseRequestResult`      | 提供 loading/data/error 只读状态机、防抖/节流/轮询、响应式依赖自动刷新 (`refreshDeps`) 与本地乐观更新 (`mutate`) | [useRequest.test.ts](./test/useRequest.test.ts) / [RequestDemo.vue](../../apps/sample-vue/src/components/RequestDemo.vue)                   |
-| **契约分页**   | 分页调度状态机    | `usePagination(service, options?)`          | `(Service, Options) -> UsePaginationResult`   | 双向绑定 PageQuery/PageResult，五维原子动作（翻页/改条数/搜索/排序/重置）、依赖刷新与空数组保底防御              | [usePagination.test.ts](./test/usePagination.test.ts) / [PaginationDemo.vue](../../apps/sample-vue/src/components/PaginationDemo.vue)       |
-| **跨页多选**   | 多选状态机        | `useSelection(options?)`                    | `(Options) -> UseSelectionResult<T>`          | 响应式跨页多选状态机，支持 `selectedKeys`/`selectedRows`/`selectedCount`，雪花 Long ID 大数字符串安全归一化      | [useSelection.test.ts](./test/useSelection.test.ts) / [SelectionDemo.vue](../../apps/sample-vue/src/components/SelectionDemo.vue)           |
-| **时序竞态**   | 异步竞态双重防御  | `useLatest(asyncFn, options?)`              | `(AsyncFn, Options) -> UseLatestResult`       | “物理中断 (`AbortController`) + 逻辑过期丢弃”双重协同防御，彻底根绝高频操作时序倒挂脏写                          | [useLatest.test.ts](./test/useLatest.test.ts) / [LatestDemo.vue](../../apps/sample-vue/src/components/LatestDemo.vue)                       |
-| **防刷防重**   | 提交幂等互斥锁    | `useIdempotent(actionFn, options?)`         | `(Action, Options) -> UseIdempotentResult`    | 按钮快速连打拦截、执行中互斥加锁与超时自动防死锁解除                                                             | [useIdempotent.test.ts](./test/useIdempotent.test.ts) / [IdempotentDemo.vue](../../apps/sample-vue/src/components/IdempotentDemo.vue)       |
-| **鉴权状态**   | 响应式鉴权门面    | `useAuth(options?)`                         | `(Options) -> UseAuthResult`                  | 登录态双轨 Token 存取、401 自动清理广播与细粒度权限/角色通配匹配                                                 | [useAuthAndTenant.test.ts](./test/useAuthAndTenant.test.ts) / [AuthTenantDemo.vue](../../apps/sample-vue/src/components/AuthTenantDemo.vue) |
-| **多租户隔离** | 响应式租户切片    | `useTenant(options?)`                       | `(Options) -> UseTenantResult`                | 动态多租户切片读取与切换，全应用响应式联动与请求头注入                                                           | [useAuthAndTenant.test.ts](./test/useAuthAndTenant.test.ts) / [AuthTenantDemo.vue](../../apps/sample-vue/src/components/AuthTenantDemo.vue) |
-| **Excel 驱动** | 流式导出批注回写  | `useExcel(options?)`                        | `(Options) -> UseExcelResult`                 | 结合 Fesod 协议，流式导出、RFC 5987 文件名解析、Blob-JSON 双态拦截与内存确定性回收                               | [useExcel.test.ts](./test/useExcel.test.ts) / [ExcelDemo.vue](../../apps/sample-vue/src/components/ExcelDemo.vue)                           |
-| **文件上传**   | 大文件分片并发    | `useUpload(options)`                        | `(Options) -> UseUploadResult`                | 纯原生切片计算、受控并发调度 (默认 3)、单调递增加权进度、断点续传与作用域注销自动取消                            | [useUpload.test.ts](./test/useUpload.test.ts) / [UploadDemo.vue](../../apps/sample-vue/src/components/UploadDemo.vue)                       |
-| **流式打字机** | SSE 大模型流式    | `useStream(url, options?)`                  | `(Url, Options) -> UseStreamResult`           | 增量累积打字机流式文本、W3C SSE 增量解析、自动断连与作用域确定性注销                                             | [useStream.test.ts](./test/useStream.test.ts) / [StreamDemo.vue](../../apps/sample-vue/src/components/StreamDemo.vue)                       |
-| **全双工长连** | WebSocket 状态机  | `useWebSocket(url, options?)`               | `(Url, Options) -> UseWebSocketResult`        | 四态状态机、双向心跳保活、假死超时判定、指数退避重连与受控离线发送缓冲队列                                       | [useWebSocket.test.ts](./test/useWebSocket.test.ts) / [WebSocketDemo.vue](../../apps/sample-vue/src/components/WebSocketDemo.vue)           |
-| **加载防抖**   | 防闪烁时序状态机  | `useAntiFlicker(source, options?)`          | `(Source, Options) -> Readonly<Ref<boolean>>` | 150ms 静默延迟保护（极速 0ms 视觉打扰）+ 300ms 最小展示期（平滑淡出，彻底根绝 1 帧闪现“鬼影”）                   | [useAntiFlicker.test.ts](./test/useAntiFlicker.test.ts) / [AntiFlickerDemo.vue](../../apps/sample-vue/src/components/AntiFlickerDemo.vue)   |
-| **框架导航**   | 多标签导航状态机  | `useTabsNav(options?)`                      | `(Options) -> UseTabsNavReturn`               | 多标签页纯算法无头响应式状态机，负责标签增删查改、FIFO 超限淘汰、Affix 保护、KeepAlive 缓存名单计算与刷新调度    | [useTabsNav.test.ts](./test/useTabsNav.test.ts) / [TabsNavDemo.vue](../../apps/sample-vue/src/components/TabsNavDemo.vue)                   |
+| 特性分类       | 特性名称          | 核心门面 / 方法 / Hook                      | 关键参数 / 返回类型                                         | 核心行为说明                                                                                                     | 锚定验证源头 (*Test / Sample)                                                                                                               |
+| :------------- | :---------------- | :------------------------------------------ | :---------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| **基础导出**   | 基线版本标识      | `VERSION`                                   | `string`                                                    | 导出当前模块编译版本基线                                                                                         | [index.test.ts](./test/index.test.ts)                                                                                                       |
+| **全局上下文** | 插件安装器        | `createAtengVue(options?)`                  | `AtengVueOptions -> Plugin`                                 | 向 Vue 应用实例全局注入默认配置上下文（默认分页大小、HTTP 实例等）                                               | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
+| **全局上下文** | 局部配置覆盖      | `provideAtengConfig(options)`               | `AtengVueOptions -> void`                                   | 在组件子树层级局部覆盖上下文配置（Provider 依赖注入）                                                            | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
+| **全局上下文** | 配置解析 Hook     | `useAtengConfig()`                          | `() -> AtengVueContext`                                     | 响应式获取当前生效的配置上下文，自动回退安全默认值与全局单例                                                     | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
+| **全局上下文** | 非 Setup 配置解析 | `resolveAtengConfig(provides?)`             | `(provides?) -> AtengVueContext`                            | 从组件实例或 `AppContext.provides` 解析生效配置，支持自定义指令等无注入上下文场景                                | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
+| **生命周期**   | 安全作用域销毁    | `tryOnScopeDispose(fn)`                     | `(() -> void) -> boolean`                                   | 在活跃 effectScope 内安全挂载注销清理钩子，非作用域环境安全降级                                                  | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **受管微工具** | 原生防抖包装      | `useDebounceFn(fn, wait)`                   | `(fn, number) -> DebouncedFn`                               | 具备 cancel 与 flush 能力的原生防抖函数，在作用域注销时确定性清理                                                | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **受管微工具** | 原生节流包装      | `useThrottleFn(fn, interval)`               | `(fn, number) -> ThrottledFn`                               | 具备 cancel 能力的原生节流函数，在作用域注销时确定性回收定时器                                                   | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **受管微工具** | 全局事件监听      | `useEventListener(target, event, listener)` | `(Target, Event, Listener) -> void`                         | 宿主安全事件监听绑定，组件或作用域销毁时 100% 自动解绑                                                           | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **异步请求**   | 请求状态机        | `useRequest(service, options?)`             | `(Service, Options) -> UseRequestResult`                    | 提供 loading/data/error 只读状态机、防抖/节流/轮询、响应式依赖自动刷新 (`refreshDeps`) 与本地乐观更新 (`mutate`) | [useRequest.test.ts](./test/useRequest.test.ts) / [RequestDemo.vue](../../apps/sample-vue/src/components/RequestDemo.vue)                   |
+| **契约分页**   | 分页调度状态机    | `usePagination(service, options?)`          | `(Service, Options) -> UsePaginationResult`                 | 双向绑定 PageQuery/PageResult，五维原子动作（翻页/改条数/搜索/排序/重置）、依赖刷新与空数组保底防御              | [usePagination.test.ts](./test/usePagination.test.ts) / [PaginationDemo.vue](../../apps/sample-vue/src/components/PaginationDemo.vue)       |
+| **跨页多选**   | 多选状态机        | `useSelection(options?)`                    | `(Options) -> UseSelectionResult<T>`                        | 响应式跨页多选状态机，支持 `selectedKeys`/`selectedRows`/`selectedCount`，雪花 Long ID 大数字符串安全归一化      | [useSelection.test.ts](./test/useSelection.test.ts) / [SelectionDemo.vue](../../apps/sample-vue/src/components/SelectionDemo.vue)           |
+| **时序竞态**   | 异步竞态双重防御  | `useLatest(asyncFn, options?)`              | `(AsyncFn, Options) -> UseLatestResult`                     | “物理中断 (`AbortController`) + 逻辑过期丢弃”双重协同防御，彻底根绝高频操作时序倒挂脏写                          | [useLatest.test.ts](./test/useLatest.test.ts) / [LatestDemo.vue](../../apps/sample-vue/src/components/LatestDemo.vue)                       |
+| **防刷防重**   | 提交幂等互斥锁    | `useIdempotent(actionFn, options?)`         | `(Action, Options) -> UseIdempotentResult`                  | 按钮快速连打拦截、执行中互斥加锁与超时自动防死锁解除                                                             | [useIdempotent.test.ts](./test/useIdempotent.test.ts) / [IdempotentDemo.vue](../../apps/sample-vue/src/components/IdempotentDemo.vue)       |
+| **鉴权状态**   | 响应式鉴权门面    | `useAuth(options?)`                         | `(Options) -> UseAuthResult`                                | 登录态双轨 Token 存取、401 自动清理广播与细粒度权限/角色通配匹配                                                 | [useAuthAndTenant.test.ts](./test/useAuthAndTenant.test.ts) / [AuthTenantDemo.vue](../../apps/sample-vue/src/components/AuthTenantDemo.vue) |
+| **多租户隔离** | 响应式租户切片    | `useTenant(options?)`                       | `(Options) -> UseTenantResult`                              | 动态多租户切片读取与切换，全应用响应式联动与请求头注入                                                           | [useAuthAndTenant.test.ts](./test/useAuthAndTenant.test.ts) / [AuthTenantDemo.vue](../../apps/sample-vue/src/components/AuthTenantDemo.vue) |
+| **Excel 驱动** | 流式导出批注回写  | `useExcel(options?)`                        | `(Options) -> UseExcelResult`                               | 结合 Fesod 协议，流式导出、RFC 5987 文件名解析、Blob-JSON 双态拦截与内存确定性回收                               | [useExcel.test.ts](./test/useExcel.test.ts) / [ExcelDemo.vue](../../apps/sample-vue/src/components/ExcelDemo.vue)                           |
+| **文件上传**   | 大文件分片并发    | `useUpload(options)`                        | `(Options) -> UseUploadResult`                              | 纯原生切片计算、受控并发调度 (默认 3)、单调递增加权进度、断点续传与作用域注销自动取消                            | [useUpload.test.ts](./test/useUpload.test.ts) / [UploadDemo.vue](../../apps/sample-vue/src/components/UploadDemo.vue)                       |
+| **流式打字机** | SSE 大模型流式    | `useStream(url, options?)`                  | `(Url, Options) -> UseStreamResult`                         | 增量累积打字机流式文本、W3C SSE 增量解析、自动断连与作用域确定性注销                                             | [useStream.test.ts](./test/useStream.test.ts) / [StreamDemo.vue](../../apps/sample-vue/src/components/StreamDemo.vue)                       |
+| **全双工长连** | WebSocket 状态机  | `useWebSocket(url, options?)`               | `(Url \| OptionsWithClient, Options) -> UseWebSocketResult` | 四态状态机、全局认证/租户注入、共享连接作用域隔离、双向心跳、抖动重连、rAF 批刷与确定性销毁                      | [useWebSocket.test.ts](./test/useWebSocket.test.ts) / [WebSocketDemo.vue](../../apps/sample-vue/src/components/WebSocketDemo.vue)           |
+| **加载防抖**   | 防闪烁时序状态机  | `useAntiFlicker(source, options?)`          | `(Source, Options) -> Readonly<Ref<boolean>>`               | 150ms 静默延迟保护（极速 0ms 视觉打扰）+ 300ms 最小展示期（平滑淡出，彻底根绝 1 帧闪现“鬼影”）                   | [useAntiFlicker.test.ts](./test/useAntiFlicker.test.ts) / [AntiFlickerDemo.vue](../../apps/sample-vue/src/components/AntiFlickerDemo.vue)   |
+| **框架导航**   | 多标签导航状态机  | `useTabsNav(options?)`                      | `(Options) -> UseTabsNavReturn`                             | 多标签页纯算法无头响应式状态机，负责标签增删查改、FIFO 超限淘汰、Affix 保护、KeepAlive 缓存名单计算与刷新调度    | [useTabsNav.test.ts](./test/useTabsNav.test.ts) / [TabsNavDemo.vue](../../apps/sample-vue/src/components/TabsNavDemo.vue)                   |
 
 ---
 
@@ -1049,24 +1049,41 @@ const { streaming, text, start, stop } = useStream('/api/ai/diagnose/stream', {
 
 ### 9.2 全双工 WebSocket 长连接与双向心跳重连状态机 (useWebSocket)
 
-基于纯原生 WebSocket API，提供四态状态机（Connecting, Open, Closing, Closed）、定时 Ping/Pong 心跳保活、假死超时判定、指数退避重连与离线缓冲队列。
+基于纯原生 WebSocket API，提供四态状态机（`CONNECTING` / `OPEN` / `CLOSING` / `CLOSED`）、`useAtengConfig()` 认证与多租户上下文自动注入、共享连接作用域隔离、定时 Ping/Pong 心跳保活、抖动指数退避重连、rAF 批刷与离线缓冲队列。
 
 #### 专属 TypeScript 契约片段
 
 ```ts
-export interface UseWebSocketOptions {
-  autoConnect?: boolean; // @default true
-  heartbeat?: WebSocketHeartbeatOptions; // Ping/Pong 保活
-  reconnect?: WebSocketReconnectOptions; // 指数退避断网重连
+export interface UseWebSocketOptions<T = unknown> {
+  client?: WebSocketClient; // 复用外部共享连接实例（默认 autoDestroy: false）
+  autoDestroy?: boolean; // 作用域卸载时是否彻底销毁实例（自建默认 true）
+  autoConnect?: boolean; // @default false
+  authManager?: AuthManager | null | false; // 默认读取 useAtengConfig()，传 null/false 可禁用
+  tenantManager?: TenantManager | null | false; // 默认读取 useAtengConfig()，传 null/false 可禁用
+  eventField?: WebSocketEventField; // 默认 ['event', 'type']
+  subscription?: WebSocketSubscriptionOptions; // 受管通道复订协议适配器
+  batching?: boolean | WebSocketBatchingOptions; // 高频帧 rAF 批刷/合流选项
+  heartbeat?: boolean | WebSocketHeartbeatOptions; // Ping/Pong 保活
+  reconnect?: boolean | WebSocketReconnectOptions; // 抖动指数退避断网重连
   protocols?: string | string[];
 }
 
-export interface UseWebSocketResult {
-  status: Readonly<Ref<WebSocketStatus>>;
-  latestMessage: Readonly<Ref<string | null>>;
-  connect: () => void;
-  disconnect: () => void;
-  send: (data: string | ArrayBufferLike | Blob | ArrayBufferView) => boolean;
+export interface UseWebSocketResult<T = unknown> {
+  status: DeepReadonly<Ref<WebSocketStatus>>;
+  data: DeepReadonly<Ref<T | undefined>>;
+  isOpen: DeepReadonly<Ref<boolean>>;
+  isClosed: DeepReadonly<Ref<boolean>>;
+  open: () => Promise<void>;
+  connect: () => Promise<void>;
+  close: (code?: number, reason?: string) => void;
+  disconnect: (code?: number, reason?: string) => void;
+  send: (data: WebSocketSendPayload) => boolean;
+  subscribe: <TPayload = unknown>(
+    topic: string,
+    handler: (payload: TPayload, envelope?: Record<string, unknown>) => void,
+  ) => () => void;
+  subscribeChannel: (channel: string, options?: WebSocketChannelOptions) => () => void;
+  client: WebSocketClient;
 }
 ```
 
@@ -1076,8 +1093,8 @@ export interface UseWebSocketResult {
 <script setup lang="ts">
 import { useWebSocket } from '@atengk/vue';
 
-const { status, latestMessage, connect, disconnect, send } = useWebSocket(
-  'wss://api.example.com/ws',
+const { status, data, connect, disconnect, send, subscribe, subscribeChannel } = useWebSocket(
+  async ctx => (ctx?.isReconnect ? await fetchRefreshTicketUrl() : 'wss://api.example.com/ws'),
   {
     autoConnect: true,
     heartbeat: {
@@ -1090,9 +1107,16 @@ const { status, latestMessage, connect, disconnect, send } = useWebSocket(
       maxRetries: 10,
       baseDelay: 1000,
       maxDelay: 30000,
+      jitterRatio: 0.2,
     },
+    batching: { mode: 'coalesce' },
   },
 );
+
+subscribeChannel('alerts:ops');
+subscribe<{ level: string; message: string }>('alert.push', alert => {
+  console.log(`[${alert.level}] ${alert.message}`);
+});
 </script>
 
 <template>
@@ -1100,16 +1124,17 @@ const { status, latestMessage, connect, disconnect, send } = useWebSocket(
     <span>连接状态: {{ status }}</span>
     <button @click="connect">连接</button>
     <button @click="disconnect">断开</button>
-    <button @click="send('手动发送运维告警查询')">发送数据</button>
-    <p>最新接收推送: {{ latestMessage }}</p>
+    <button @click="send({ event: 'alert.query' })">发送数据</button>
+    <p>最新接收推送: {{ data }}</p>
   </div>
 </template>
 ```
 
 #### 核心机制与生产边界说明
 
-- **假死超时主动断线**：若服务端因网络分区未按时回复 Pong，心跳状态机判定为死连接，主动关闭底层物理连接并触发指数退避重连。
-- **离线缓冲队列**：在网络重连恢复期间发送的消息会自动进入 FIFO 离线队列，就绪后自动顺序 Flush。
+- **上下文注入与外部链接豁免**：自动从 `useAtengConfig()` 读取 `authManager` 与 `tenantManager` 注入握手 Query；连接第三方公开 WebSocket 时可传 `authManager: false, tenantManager: null` 防止站内凭据泄露。
+- **作用域彻底销毁与共享连接保护**：组件自建实例在 `tryOnScopeDispose` 时默认调用 `client.destroy()` 彻底释放底层连接、定时器、批刷队列与所有订阅；通过 `options.client` 传入共享实例时则仅注销本 Hook 挂载的监听与 `subscribe` / `subscribeChannel` 订阅，不误杀共享通道。
+- **假死超时与离线缓冲**：若服务端未按时回复 Pong，心跳状态机同步直通判定为死连接并触发抖动退避重连；重连期间上行消息自动暂存 FIFO 队列并在就绪后 Flush。
 
 ---
 

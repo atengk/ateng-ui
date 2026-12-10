@@ -49,3 +49,17 @@ Accepted (已接受)
   - 只读状态与双重竞态防线将中后台最常见的时序脏数据与空指针崩溃彻底消除在框架底层。
 - **代价**：
   - 调用方若需本地直接修改数据，必须适应显式调用 `mutate()` 范式，略增加数行学习成本，但换取了确定性的可维护性。
+
+---
+
+## 增量演进决策：`useWebSocket` 上下文集成与共享连接作用域治理（Issue #397）
+
+针对 `useWebSocket` 在生产联调中暴露的上下文缺失与作用域销毁偏差，确立以下增量契约：
+
+1. **全局上下文凭据注入与外部端点显式豁免**：
+   - `useWebSocket` 通过 `useAtengConfig()` 自动读取默认 `authManager` 与 `tenantManager`，使 `tokenParamName` / `tenantParamName` 开箱生效；
+   - `UseWebSocketOptions` 支持显式覆盖自定义管理器实例，或传入 `null` / `false` 主动关闭注入（防止连接第三方公共 WebSocket 端点时意外将站内凭据拼接至 Query）；
+   - 为维持既有组件向后兼容，`autoConnect` 继续保持默认 `false`（不主动受 `DEFAULT_OPTIONS.autoConnectWebSocket: true` 隐式开启）。
+2. **共享连接支持与作用域确定性销毁边界**：
+   - 支持通过 `options.client` 注入外部共享 `WebSocketClient` 实例（并支持省略 `url` 的共享模式重载），初始连接状态从 `client.getStatus()` 同步映射；
+   - `autoDestroy` 对 Hook 自建实例默认 `true`，在 `tryOnScopeDispose` 时直接调用 `client.destroy()`（彻底断开连接并清空全部缓冲、批刷队列、监听器与受管通道）；对外部共享 `client` 默认 `false`，销毁作用域时仅注销本 Hook 挂载的监听与通过返回值 `subscribe` / `subscribeChannel` 注册的作用域受管订阅，绝不误杀共享长连接。
