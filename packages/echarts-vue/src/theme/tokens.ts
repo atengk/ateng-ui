@@ -45,6 +45,31 @@ export const AtengChartColors = {
     tooltipBorder: '#414243',
     tooltipText: '#e5eaf3',
   },
+  screenDarkPalette: [
+    '#00e5ff',
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#f43f5e',
+    '#a855f7',
+    '#2dd4bf',
+    '#eab308',
+    '#38bdf8',
+    '#ec4899',
+  ],
+  screenDark: {
+    backgroundColor: 'transparent',
+    textColor: '#e2e8f0',
+    subtextColor: '#94a3b8',
+    axisLineColor: 'rgba(148, 163, 184, 0.24)',
+    splitLineColor: 'rgba(148, 163, 184, 0.12)',
+    tooltipBackground: 'rgba(9, 17, 32, 0.92)',
+    tooltipBorder: 'rgba(0, 229, 255, 0.35)',
+    tooltipText: '#f1f5f9',
+    legendInactiveColor: '#475569',
+    dataZoomFiller: 'rgba(0, 229, 255, 0.16)',
+    dataZoomBorder: 'rgba(56, 189, 248, 0.3)',
+  },
 } as const;
 
 /**
@@ -128,5 +153,64 @@ export const atengDarkTheme: Record<string, unknown> = {
     borderWidth: 1,
     textStyle: { color: AtengChartColors.dark.tooltipText },
     extraCssText: 'box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); border-radius: 6px;',
+  },
+};
+
+/**
+ * 大屏深色指挥中心透明主题配置对象（`ateng-screen-dark`）。
+ *
+ * 具备全透明画布背景、高对比度霓虹配色色板与克制暗色调网格线/坐标轴令牌，
+ * 开箱适配深色科技风格数据大屏卡片。
+ */
+export const atengScreenDarkTheme: Record<string, unknown> = {
+  color: AtengChartColors.screenDarkPalette,
+  backgroundColor: AtengChartColors.screenDark.backgroundColor,
+  textStyle: {
+    color: AtengChartColors.screenDark.textColor,
+  },
+  title: {
+    textStyle: { color: AtengChartColors.screenDark.textColor },
+    subtextStyle: { color: AtengChartColors.screenDark.subtextColor },
+  },
+  legend: {
+    textStyle: { color: AtengChartColors.screenDark.textColor },
+    inactiveColor: AtengChartColors.screenDark.legendInactiveColor,
+  },
+  line: {
+    itemStyle: { borderWidth: 2 },
+    lineStyle: { width: 2.5 },
+    smooth: true,
+  },
+  bar: {
+    itemStyle: { barBorderRadius: [4, 4, 0, 0] },
+  },
+  categoryAxis: {
+    axisLine: { lineStyle: { color: AtengChartColors.screenDark.axisLineColor } },
+    axisTick: { lineStyle: { color: AtengChartColors.screenDark.axisLineColor } },
+    axisLabel: { color: AtengChartColors.screenDark.subtextColor },
+    splitLine: { show: false, lineStyle: { color: AtengChartColors.screenDark.splitLineColor } },
+  },
+  valueAxis: {
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: { color: AtengChartColors.screenDark.subtextColor },
+    splitLine: {
+      show: true,
+      lineStyle: { color: AtengChartColors.screenDark.splitLineColor, type: 'dashed' },
+    },
+  },
+  dataZoom: {
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    fillerColor: AtengChartColors.screenDark.dataZoomFiller,
+    borderColor: AtengChartColors.screenDark.dataZoomBorder,
+    textStyle: { color: AtengChartColors.screenDark.subtextColor },
+  },
+  tooltip: {
+    backgroundColor: AtengChartColors.screenDark.tooltipBackground,
+    borderColor: AtengChartColors.screenDark.tooltipBorder,
+    borderWidth: 1,
+    textStyle: { color: AtengChartColors.screenDark.tooltipText },
+    extraCssText:
+      'box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 12px rgba(0, 229, 255, 0.14); border-radius: 6px;',
   },
 };

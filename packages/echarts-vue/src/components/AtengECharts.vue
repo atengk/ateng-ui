@@ -37,7 +37,8 @@ const props = withDefaults(defineProps<AtengEChartsProps>(), {
   height: '350px',
   autoResize: true,
   deepWatch: false,
-  notMerge: true,
+  realtime: false,
+  notMerge: undefined,
   lazyUpdate: true,
   loading: false,
   loadingText: '加载中...',
@@ -60,6 +61,7 @@ const chartRef = ref<HTMLDivElement | null>(null);
 const isPageFullscreen = ref(false);
 const isNativeFullscreen = ref(false);
 const isFullscreen = computed(() => isPageFullscreen.value || isNativeFullscreen.value);
+const effectiveNotMerge = computed<boolean>(() => props.notMerge ?? !props.realtime);
 
 // 1. 初始化无头状态机（注入 autoResize 与主题联动）
 const {
@@ -69,6 +71,7 @@ const {
   init,
   dispose,
   setOption,
+  patchOption,
   resize,
   showLoading,
   hideLoading,
@@ -79,6 +82,7 @@ const {
   theme: () => props.theme,
   initOptions: () => props.initOptions,
   autoResize: () => props.autoResize,
+  realtime: () => props.realtime,
   onThemeChange: theme => {
     emit('theme-change', theme);
   },
@@ -177,7 +181,12 @@ const exportImage = (opts?: ChartExportOptions): boolean => {
   const mergedOpts: ChartExportOptions = {
     type: 'png',
     pixelRatio: 2,
-    backgroundColor: currentTheme.value.includes('dark') ? '#141414' : '#ffffff',
+    backgroundColor:
+      currentTheme.value === 'ateng-screen-dark'
+        ? '#091120'
+        : currentTheme.value.includes('dark')
+          ? '#141414'
+          : '#ffffff',
     ...props.exportOptions,
     ...opts,
   };
@@ -260,14 +269,14 @@ onMounted(() => {
   const chart = init();
   if (chart) {
     if (props.option) {
-      setOption(props.option, props.notMerge, props.lazyUpdate);
+      setOption(props.option, effectiveNotMerge.value, props.lazyUpdate);
     }
     if (props.loading && props.nativeLoading) {
       showLoading();
     }
   } else if (props.option) {
     // 若初始处于零尺寸状态，暂存配置待尺寸自愈后应用
-    setOption(props.option, props.notMerge, props.lazyUpdate);
+    setOption(props.option, effectiveNotMerge.value, props.lazyUpdate);
   }
 });
 
@@ -282,12 +291,12 @@ onUnmounted(() => {
   }
 });
 
-// 4. 声明式 Option 全量同步（支持 deepWatch 切换）
+// 4. 声明式 Option 同步（支持 deepWatch 与 realtime 增量预设切换）
 watch(
   () => props.option,
   newOption => {
     if (newOption) {
-      setOption(newOption, props.notMerge, props.lazyUpdate);
+      setOption(newOption, effectiveNotMerge.value, props.lazyUpdate);
     }
   },
   { deep: props.deepWatch },
@@ -315,6 +324,7 @@ defineExpose({
   init,
   dispose,
   setOption,
+  patchOption,
   resize,
   showLoading,
   hideLoading,
@@ -331,7 +341,11 @@ defineExpose({
   <div
     ref="rootRef"
     class="at-echarts"
-    :class="{ 'is-page-fullscreen': isPageFullscreen, 'is-fullscreen': isFullscreen }"
+    :class="{
+      'is-page-fullscreen': isPageFullscreen,
+      'is-fullscreen': isFullscreen,
+      'is-screen-dark': currentTheme === 'ateng-screen-dark',
+    }"
     :style="containerStyle"
   >
     <!-- 专属 ECharts 画布挂载节点，与 Vue DOM 遮罩层严格分离 -->
@@ -503,6 +517,22 @@ defineExpose({
   --at-echarts-empty-icon-border: #4c4d4f;
   --at-echarts-empty-icon-fill: #1d1e1f;
   --at-echarts-btn-text: #ffffff;
+}
+
+.at-echarts.is-screen-dark {
+  --at-echarts-bg: #091120;
+  --at-echarts-primary: #00e5ff;
+  --at-echarts-primary-hover: #38bdf8;
+  --at-echarts-text-regular: #e2e8f0;
+  --at-echarts-text-secondary: #94a3b8;
+  --at-echarts-border-color: rgba(148, 163, 184, 0.24);
+  --at-echarts-overlay-bg: rgba(9, 17, 32, 0.85);
+  --at-echarts-toolbar-bg: rgba(15, 23, 42, 0.85);
+  --at-echarts-toolbar-border: rgba(0, 229, 255, 0.25);
+  --at-echarts-toolbar-btn-hover-bg: rgba(0, 229, 255, 0.12);
+  --at-echarts-empty-icon-bg: #0f172a;
+  --at-echarts-empty-icon-border: #334155;
+  --at-echarts-empty-icon-fill: #1e293b;
 }
 
 /* 页面级脱壳全屏 */

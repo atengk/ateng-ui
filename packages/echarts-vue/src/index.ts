@@ -42,6 +42,7 @@ export {
   AtengChartColors,
   atengLightTheme,
   atengDarkTheme,
+  atengScreenDarkTheme,
 } from './theme';
 export {
   generateChartFilename,
@@ -51,6 +52,8 @@ export {
   isElementInNativeFullscreen,
   requestNativeFullscreen,
   exitNativeFullscreen,
+  createStreamingWindow,
+  useStreamingWindow,
 } from './utils';
 
 /**
@@ -86,6 +89,9 @@ export type {
   AtengEChartsSlots,
   ChartExportOptions,
   ChartExportPayload,
+  StreamingWindowOptions,
+  StreamingWindow,
+  UseStreamingWindowReturn,
   TrendDimension,
   TrendDimensionConfig,
   TrendMetric,

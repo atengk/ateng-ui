@@ -51,6 +51,13 @@ export interface UseEChartsOptions {
   onResize?: () => void;
 
   /**
+   * 是否启用高频实时增量刷新模式（Opt-in）。
+   * 开启后默认以 `notMerge: false, lazyUpdate: true` 进行局部增量合并更新，保留 dataZoom 缩放选区、图例勾选状态与连续过渡动画。
+   * @default false
+   */
+  realtime?: MaybeRefOrGetter<boolean | undefined>;
+
+  /**
    * 是否禁用自动销毁。默认在组件卸载时自动调用 dispose()。
    * @default false
    */
@@ -94,6 +101,11 @@ export interface UseEChartsReturn {
     notMergeOrOpts?: boolean | SetOptionOpts,
     lazyUpdate?: boolean,
   ) => void;
+
+  /**
+   * 增量补丁更新图表局部配置（强制使用 `notMerge: false` 与帧合流 `lazyUpdate`，保留 dataZoom 缩放与图例勾选态）。
+   */
+  patchOption: (partialOption: EChartsOption, lazyUpdate?: boolean) => void;
 
   /**
    * 触发图表尺寸自适应重绘。
@@ -176,7 +188,14 @@ export interface AtengEChartsProps {
   deepWatch?: boolean;
 
   /**
-   * 是否在更新 option 时不与旧配置合并（对齐 Vue 声明式直觉，彻底杜绝 series 脏残留）。
+   * 是否开启高频实时增量刷新预设（Opt-in）。
+   * 开启后当未显式传入 `notMerge` 时自动采用 `notMerge: false, lazyUpdate: true`，保留 dataZoom 缩放区间与图例勾选态。
+   * @default false
+   */
+  realtime?: boolean;
+
+  /**
+   * 是否在更新 option 时不与旧配置合并（对齐 Vue 声明式直觉，彻底杜绝 series 脏残留；开启 `realtime` 且未显式指定时默认 `false`）。
    * @default true
    */
   notMerge?: boolean;
@@ -476,3 +495,9 @@ export type {
   AtengMapChartEmits,
   AtengMapChartSlots,
 } from '../presets/types';
+
+export type {
+  StreamingWindowOptions,
+  StreamingWindow,
+  UseStreamingWindowReturn,
+} from '../utils/streaming';

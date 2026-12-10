@@ -7,3 +7,4 @@
 
 export * from './export';
 export * from './fullscreen';
+export * from './streaming';

@@ -6,7 +6,7 @@
  */
 
 import * as echarts from 'echarts';
-import { atengLightTheme, atengDarkTheme } from './tokens';
+import { atengLightTheme, atengDarkTheme, atengScreenDarkTheme } from './tokens';
 
 export * from './tokens';
 
@@ -19,6 +19,7 @@ export function ensureBuiltinThemes(): void {
   if (!registered) {
     echarts.registerTheme('ateng-light', atengLightTheme);
     echarts.registerTheme('ateng-dark', atengDarkTheme);
+    echarts.registerTheme('ateng-screen-dark', atengScreenDarkTheme);
     registered = true;
   }
 }

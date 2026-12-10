@@ -13,7 +13,7 @@
 ## 表现容器与协同组件
 
 **AtengECharts**:
-通用 ECharts 表现容器组件。内置保底高度与 BEM 独立样式隔离，集成 ResizeObserver 尺寸变化自感知自愈与零尺寸挂起机制；支持声明式 Option 全量同步（`notMerge` 彻底消除旧 series 残留），提供 Loading/Empty/Error 三态 DOM 级遮罩、暗黑模式无损热切换与通用事件透传；右上角标配轻量浮动操作胶囊并提供 `#toolbar` 深度定制插槽。
+通用 ECharts 表现容器组件。内置保底高度与 BEM 独立样式隔离，集成 ResizeObserver 尺寸变化自感知自愈与零尺寸挂起机制；支持声明式 Option 全量同步（默认 `notMerge: true` 消除旧 series 残留）及高频实时增量刷新预设（`realtime` 开关与 `patchOption` 方法），提供 Loading/Empty/Error 三态 DOM 级遮罩、暗黑模式无损热切换与通用事件透传；右上角标配轻量浮动操作胶囊并提供 `#toolbar` 深度定制插槽。
 _Avoid_: EChartsContainer, VChart, AtengChartBox, EchartsView
 
 **AtengTrendChart**:
@@ -96,9 +96,13 @@ _Avoid_: makeUrlGeoLoader, DefaultGeoProvider
 对齐企业级设计系统与 Element Plus 品牌色系的高级图表调色盘矩阵。提供 10 色标准序列色系、功能色（成功/告警/危险/信息）与语义化渐变预设。
 _Avoid_: DefaultColors, ChartPalettes, ColorSet
 
-**atengLightTheme / atengDarkTheme**:
-工业级原生明亮与暗黑主题规范对象。预先定义文本对比度、坐标轴分割线、网格背景、Tooltip 毛玻璃质感与 Legend 样式，通过 `registerTheme` 注入 ECharts 运行时。
-_Avoid_: LightThemeConfig, DarkThemeConfig
+**atengLightTheme / atengDarkTheme / atengScreenDarkTheme**:
+工业级原生明亮、暗黑与大屏深色指挥中心透明（`ateng-screen-dark`）主题规范对象。预先定义文本对比度、高对比度霓虹配色、透明大屏画布背景、克制暗色调网格线、Tooltip 毛玻璃质感与 Legend/DataZoom 样式，通过 `registerTheme` 注入 ECharts 运行时。
+_Avoid_: LightThemeConfig, DarkThemeConfig, ScreenTheme
+
+**createStreamingWindow / useStreamingWindow**:
+面向实时监控大屏的固定容量时序滑窗缓冲器与 Vue 响应式状态机，支持 `maxPoints` 自动队首淘汰、高频推流 `requestAnimationFrame` 合流批刷与组件卸载自动清理。
+_Avoid_: RingBufferHelper, TimeSeriesQueue, LiveWindowBuffer
 
 **exportChartImage**:
 图表高清图片报表导出驱动函数。支持 2x/3x 高分辨率像素比放大与深浅背景色适配，将 Canvas 画面转化为二进制 Blob 并由 `@atengk/core` 的 `saveBlobAsFile` 触发安全下载与内存确定性回收。

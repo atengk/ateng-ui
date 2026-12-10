@@ -256,7 +256,15 @@ export function useECharts(
     notMergeOrOpts?: boolean | SetOptionOpts,
     lazyUpdate?: boolean,
   ): void => {
-    pendingOption.value = option;
+    const isRealtime = Boolean(toValue(options?.realtime));
+
+    if (notMergeOrOpts === false && pendingOption.value) {
+      pendingOption.value = { ...pendingOption.value, ...option };
+    } else if (notMergeOrOpts === undefined && isRealtime && pendingOption.value) {
+      pendingOption.value = { ...pendingOption.value, ...option };
+    } else {
+      pendingOption.value = option;
+    }
 
     const el = toValue(elRef);
     if (el && checkZeroDimension(el)) {
@@ -274,10 +282,19 @@ export function useECharts(
         instance.value.setOption(option, notMergeOrOpts, lazyUpdate);
       } else if (notMergeOrOpts) {
         instance.value.setOption(option, notMergeOrOpts);
+      } else if (isRealtime) {
+        instance.value.setOption(option, false, lazyUpdate ?? true);
       } else {
         instance.value.setOption(option);
       }
     }
+  };
+
+  /**
+   * 命令式局部增量补丁更新（强制使用 notMerge: false 与帧合流 lazyUpdate: true）。
+   */
+  const patchOption = (partialOption: EChartsOption, lazyUpdate = true): void => {
+    setOption(partialOption, false, lazyUpdate);
   };
 
   /**
@@ -479,6 +496,7 @@ export function useECharts(
     init,
     dispose,
     setOption,
+    patchOption,
     resize,
     showLoading,
     hideLoading,
