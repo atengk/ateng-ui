@@ -86,6 +86,7 @@ const resizeCallbacks = new Set<(size: { width: number; height: number }) => voi
 
 let itemResizeObserver: ResizeObserver | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let mountedEl: HTMLElement | null = null;
 
 const onResize = (cb: (size: { width: number; height: number }) => void): (() => void) => {
   resizeCallbacks.add(cb);
@@ -125,6 +126,7 @@ watch(
 );
 
 onMounted(() => {
+  mountedEl = elRef.value;
   if (gridLayoutContext?.gridInstance.value && elRef.value) {
     const grid = gridLayoutContext.gridInstance.value;
     const node = (elRef.value as unknown as { gridstackNode?: unknown }).gridstackNode;
@@ -174,11 +176,13 @@ onUnmounted(() => {
   }
   resizeCallbacks.clear();
 
-  if (gridLayoutContext?.gridInstance.value && elRef.value) {
+  const targetEl = elRef.value ?? mountedEl;
+  mountedEl = null;
+  if (gridLayoutContext?.gridInstance.value && targetEl) {
     const grid = gridLayoutContext.gridInstance.value;
-    const node = (elRef.value as unknown as { gridstackNode?: unknown }).gridstackNode;
+    const node = (targetEl as unknown as { gridstackNode?: unknown }).gridstackNode;
     if (node) {
-      grid.removeWidget(elRef.value, false, false);
+      grid.removeWidget(targetEl, false, false);
     }
   }
 });

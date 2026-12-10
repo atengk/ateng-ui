@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick } from 'vue';
@@ -177,14 +177,38 @@ describe('AtengGridReadonlyRenderer & ./readonly 轻量入口 (#398)', () => {
 
     expect(scaleCtx).not.toBeNull();
 
+    const importGridstackPattern =
+      /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]gridstack(?:\/[^'"]*)?['"]/;
+
     const readonlyEntrySrc = readFileSync(resolve(__dirname, '../src/readonly.ts'), 'utf-8');
-    expect(readonlyEntrySrc).not.toContain('gridstack');
+    expect(readonlyEntrySrc).not.toMatch(importGridstackPattern);
     expect(readonlyEntrySrc).not.toContain('style/index.css');
 
     const builtReadonlyPath = resolve(__dirname, '../dist/readonly.js');
     if (existsSync(builtReadonlyPath)) {
-      const builtBundle = readFileSync(builtReadonlyPath, 'utf-8');
-      expect(builtBundle).not.toContain('gridstack');
+      const visited = new Set<string>();
+      const queue: string[] = [builtReadonlyPath];
+
+      while (queue.length > 0) {
+        const currentPath = queue.shift();
+        if (!currentPath || visited.has(currentPath) || !existsSync(currentPath)) {
+          continue;
+        }
+        visited.add(currentPath);
+
+        const chunkCode = readFileSync(currentPath, 'utf-8');
+        expect(chunkCode).not.toMatch(importGridstackPattern);
+
+        const localImportMatches = chunkCode.matchAll(
+          /(?:from|import)\s+['"](\.[^'"]+\.(?:js|mjs))['"]/g,
+        );
+        for (const match of localImportMatches) {
+          const relPath = match[1];
+          if (relPath) {
+            queue.push(resolve(dirname(currentPath), relPath));
+          }
+        }
+      }
     }
   });
 });

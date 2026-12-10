@@ -460,6 +460,13 @@ watch(
 
       grid.batchUpdate(true);
       try {
+        for (const existingNode of [...grid.engine.nodes]) {
+          const nodeId = existingNode.id;
+          if (nodeId !== undefined && !activeIds.has(String(nodeId)) && existingNode.el) {
+            grid.removeWidget(existingNode.el, false, false);
+          }
+        }
+
         for (const item of incomingList) {
           const strId = String(item.id);
           const escapedId =
