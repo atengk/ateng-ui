@@ -2,8 +2,8 @@
  * `@atengk/element-plus` 类型声明产物与泛型契约回归门禁测试。
  *
  * 验证：
- * 1. `dist/` 目录为 39 个公开 SFC 组件与 9 个内部子组件生成完整 `.vue.d.ts` 文件（共 48 个）；
- * 2. `dist/index.d.ts` 导出 `./global`，且 `dist/global.d.ts` 注册全部 39 组 `Ateng*` + `At*`（78 个）全局组件声明，同时排除内部子组件；
+ * 1. `dist/` 目录为 40 个公开 SFC 组件与 9 个内部子组件生成完整 `.vue.d.ts` 文件（共 49 个）；
+ * 2. `dist/index.d.ts` 导出 `./global`，且 `dist/global.d.ts` 注册全部 40 组 `Ateng*` + `At*`（80 个）全局组件声明，同时排除内部子组件；
  * 3. `AtengTable`、`AtengQueryForm`、`AtengDescriptions` 维持 `T extends object` 泛型约束与无 `slots: any` / `& any` 退化；
  * 4. 全部 `.d.ts` 产物不包含 `.pnpm/` 不可移植路径（防 TS2742）；
  * 5. 通过 TypeScript 编译器验证下游消费端在无索引签名 `interface`、`UsePaginationResult<Row, Query>`、`QueryFormPagination<T>`、`ProMenuRawItem` 与 `GlobalComponents` 场景下零诊断错误。
@@ -21,7 +21,7 @@ import ts from 'typescript';
 const PKG_ROOT = path.resolve(__dirname, '../..');
 const DIST_DIR = path.join(PKG_ROOT, 'dist');
 
-/** 39 个公开 SFC 组件及其相对于 dist/ 的声明路径 */
+/** 40 个公开 SFC 组件及其相对于 dist/ 的声明路径 */
 const PUBLIC_COMPONENT_DTS: ReadonlyArray<{
   atengName: string;
   atName: string;
@@ -151,6 +151,11 @@ const PUBLIC_COMPONENT_DTS: ReadonlyArray<{
     relPath: 'components/captcha/AtengCaptcha.vue.d.ts',
   },
   {
+    atengName: 'AtengOtpInput',
+    atName: 'AtOtpInput',
+    relPath: 'components/otp-input/AtengOtpInput.vue.d.ts',
+  },
+  {
     atengName: 'AtengFilePreview',
     atName: 'AtFilePreview',
     relPath: 'components/file-preview/AtengFilePreview.vue.d.ts',
@@ -227,7 +232,7 @@ function collectDtsFiles(dir: string): string[] {
 }
 
 describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
-  it('dist/ 产出全部 48 个 .vue.d.ts 声明文件', () => {
+  it('dist/ 产出全部 49 个 .vue.d.ts 声明文件', () => {
     expect(fs.existsSync(DIST_DIR)).toBe(true);
 
     for (const item of PUBLIC_COMPONENT_DTS) {
@@ -241,10 +246,10 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
     }
 
     const vueDtsCount = collectDtsFiles(DIST_DIR).filter(file => file.endsWith('.vue.d.ts')).length;
-    expect(vueDtsCount).toBe(48);
+    expect(vueDtsCount).toBe(49);
   });
 
-  it('dist/index.d.ts 导出 global 且 GlobalComponents 覆盖 39 组 78 个组件并排除内部子组件', () => {
+  it('dist/index.d.ts 导出 global 且 GlobalComponents 覆盖 40 组 80 个组件并排除内部子组件', () => {
     const indexDts = fs.readFileSync(path.join(DIST_DIR, 'index.d.ts'), 'utf-8');
     expect(indexDts).toContain("export * from './global';");
 
@@ -334,6 +339,8 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
         AtQueryForm,
         AtengDescriptions,
         AtDescriptions,
+        AtengOtpInput,
+        AtOtpInput,
         AtengProLayout,
         type AtengTableProps,
         type AtengTableInstance,
@@ -366,11 +373,15 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
       type CheckGlobalAtTable = GlobalComponents['AtTable'];
       type CheckGlobalAtQueryForm = GlobalComponents['AtQueryForm'];
       type CheckGlobalAtDescriptions = GlobalComponents['AtDescriptions'];
+      type CheckGlobalAtengOtpInput = GlobalComponents['AtengOtpInput'];
+      type CheckGlobalAtOtpInput = GlobalComponents['AtOtpInput'];
       type CheckGlobalAtLoading = GlobalComponents['AtLoading'];
       const _verifyTableAlias: CheckGlobalAtengTable = AtengTable;
       const _verifyAtTableAlias: CheckGlobalAtTable = AtTable;
       const _verifyQueryFormAlias: CheckGlobalAtQueryForm = AtQueryForm;
       const _verifyDescAlias: CheckGlobalAtDescriptions = AtDescriptions;
+      const _verifyOtpAlias: CheckGlobalAtengOtpInput = AtengOtpInput;
+      const _verifyAtOtpAlias: CheckGlobalAtOtpInput = AtOtpInput;
 
       // 2. 实例契约验证（非泛型 SFC InstanceType 与泛型 SFC Instance 接口）
       type DialogInst = InstanceType<typeof AtengDialog>;
@@ -419,6 +430,8 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
         _verifyAtTableAlias,
         _verifyQueryFormAlias,
         _verifyDescAlias,
+        _verifyOtpAlias,
+        _verifyAtOtpAlias,
         _tableProps,
         _queryFormProps,
         _descProps,

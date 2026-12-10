@@ -136,6 +136,10 @@ _Avoid_: CodeMirrorWrapper, HighlightBox, PreCode, JsonViewer
 具备 60 秒防刷新倒计时状态机、前置校验钩子与防刷互斥锁的验证码输入组件。
 _Avoid_: VerifyCode, SafeInput, PwdMeter, CaptchaInput
 
+**AtengOtpInput**:
+具备纯受控分段格输入、单格自动跳格、空态 Backspace 回退、整串粘贴清洗填充、`numeric`/`alphanumeric` 校验、掩码脱敏 `mask` 与 `autocomplete="one-time-code"` 支持的 MFA/OTP 验证码输入组件。
+_Avoid_: PinInput, OtpBox, CodeInput, VerifyCodeInput, SegmentedInput
+
 **AtengFilePreview**:
 具备图片灯箱、原生 PDF 内嵌、多媒体播放与异常降级下载的多格式轻量文件预览弹窗组件。
 _Avoid_: FileViewer, DocPreview, QuickPreview, MediaModal
@@ -301,7 +305,7 @@ _Avoid_: GrayOverlay, HeavyMask, BlurBackdrop
 ## 插件入口与导出契约
 
 **`At*` 组件短别名 (Component Short Aliases)**:
-全量插件 `installer` 与子包顶层入口为 39 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
+全量插件 `installer` 与子包顶层入口为 40 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
 _Avoid_: AliasOnlyNaming, UnsyncedShortName
 
 **`installer` / `install` / `VERSION`**:

@@ -41,6 +41,7 @@ import AtengElementPlus, {
   AtengCodeView,
   AtengIconSelect,
   AtengCaptcha,
+  AtengOtpInput,
   AtengFilePreview,
   // 便捷 At* 别名
   AtDialog,
@@ -63,6 +64,7 @@ import AtengElementPlus, {
   AtCodeView,
   AtIconSelect,
   AtCaptcha,
+  AtOtpInput,
   AtFilePreview,
   // 核心类型导出验证
   type DictItem,
@@ -86,6 +88,8 @@ import AtengElementPlus, {
   type AtengDrawerFooterScope,
   type AtengCaptchaProps,
   type AtengCaptchaInstance,
+  type AtengOtpInputProps,
+  type AtengOtpInputInstance,
   type AtengFilePreviewProps,
   type AtengFilePreviewInstance,
   type DescriptionsItemConfig,
@@ -142,6 +146,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtengCodeView).toBeDefined();
     expect(AtengIconSelect).toBeDefined();
     expect(AtengCaptcha).toBeDefined();
+    expect(AtengOtpInput).toBeDefined();
     expect(AtengFilePreview).toBeDefined();
   });
 
@@ -166,10 +171,11 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtCodeView).toBe(AtengCodeView);
     expect(AtIconSelect).toBe(AtengIconSelect);
     expect(AtCaptcha).toBe(AtengCaptcha);
+    expect(AtOtpInput).toBe(AtengOtpInput);
     expect(AtFilePreview).toBe(AtengFilePreview);
   });
 
-  it('全量导出 39 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
+  it('全量导出 40 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
     const expectedPairs: Array<[keyof typeof EntryModule, keyof typeof EntryModule]> = [
       ['AtengDialog', 'AtDialog'],
       ['AtengDrawer', 'AtDrawer'],
@@ -198,6 +204,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       ['AtengCodeView', 'AtCodeView'],
       ['AtengIconSelect', 'AtIconSelect'],
       ['AtengCaptcha', 'AtCaptcha'],
+      ['AtengOtpInput', 'AtOtpInput'],
       ['AtengFilePreview', 'AtFilePreview'],
       ['AtengWatermark', 'AtWatermark'],
       ['AtengGrid', 'AtGrid'],
@@ -212,7 +219,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       ['AtengLoading', 'AtLoading'],
     ];
 
-    expect(expectedPairs).toHaveLength(39);
+    expect(expectedPairs).toHaveLength(40);
     for (const [fullName, aliasName] of expectedPairs) {
       expect(EntryModule[fullName]).toBeDefined();
       expect(EntryModule[aliasName]).toBe(EntryModule[fullName]);
@@ -316,6 +323,21 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       refreshImage: vi.fn(),
     };
     expect(mockCaptchaInstance.start).toBeDefined();
+
+    const mockOtpInputProps: AtengOtpInputProps = {
+      length: 6,
+      type: 'numeric',
+      mask: false,
+    };
+    expect(mockOtpInputProps.length).toBe(6);
+
+    const mockOtpInputInstance: Partial<AtengOtpInputInstance> = {
+      focus: vi.fn(),
+      blur: vi.fn(),
+      clear: vi.fn(),
+      select: vi.fn(),
+    };
+    expect(mockOtpInputInstance.clear).toBeDefined();
 
     const mockFilePreviewProps: AtengFilePreviewProps = {
       url: 'https://example.com/test.pdf',
