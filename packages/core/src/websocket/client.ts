@@ -21,6 +21,7 @@ import type {
   WebSocketReconnectOptions,
   WebSocketSendPayload,
   WebSocketStatus,
+  WebSocketSubscribeOptions,
 } from './types';
 import { resolveWebSocketUrl } from './url';
 
@@ -52,7 +53,7 @@ export class WebSocketClient {
   private sendBuffer: WebSocketSendPayload[] = [];
   private topicSubscribers = new Map<
     string,
-    Set<(payload: unknown, envelope?: Record<string, unknown>) => void>
+    Map<(payload: unknown, envelope?: Record<string, unknown>) => void, boolean>
   >();
   private channelRegistry = new ManagedChannelRegistry();
   private batchScheduler = new MessageBatchScheduler();
@@ -141,30 +142,34 @@ export class WebSocketClient {
   /**
    * 订阅指定本地业务事件/主题（Topic）的下行消息推送。
    * 默认按载荷中 `['event', 'type']` 字段顺序（或自定义 eventField）精准分发，并向后兼容 `{ type, data }` 格式。
+   * 当回调形参少于 2 个且未显式传入 `{ includeEnvelope: true }` 时，仅传入业务载荷 `payload` 以兼容单参监听与测试桩。
    *
    * @param topic 目标事件名或主题标识（如 'chat', 'metric.cpu', 'notice'）
    * @param handler 接收业务载荷与可选完整信封对象的回调函数
+   * @param options 主题订阅扩展配置（支持控制是否透传完整信封对象）
    * @returns 用于注销当前本地订阅的闭包函数
    */
   subscribe<T = unknown>(
     topic: string,
     handler: (payload: T, envelope?: Record<string, unknown>) => void,
+    options?: WebSocketSubscribeOptions,
   ): () => void {
-    let set = this.topicSubscribers.get(topic);
-    if (!set) {
-      set = new Set();
-      this.topicSubscribers.set(topic, set);
+    let map = this.topicSubscribers.get(topic);
+    if (!map) {
+      map = new Map();
+      this.topicSubscribers.set(topic, map);
     }
 
     const genericHandler = handler as (
       payload: unknown,
       envelope?: Record<string, unknown>,
     ) => void;
-    set.add(genericHandler);
+    const includeEnvelope = options?.includeEnvelope ?? genericHandler.length >= 2;
+    map.set(genericHandler, includeEnvelope);
 
     return () => {
-      set.delete(genericHandler);
-      if (set.size === 0) {
+      map.delete(genericHandler);
+      if (map.size === 0) {
         this.topicSubscribers.delete(topic);
       }
     };
@@ -922,9 +927,13 @@ export class WebSocketClient {
     }
 
     const payload = 'data' in record ? record['data'] : record;
-    for (const subscriber of subscribers) {
+    for (const [subscriber, includeEnvelope] of subscribers) {
       try {
-        subscriber(payload, record);
+        if (includeEnvelope) {
+          subscriber(payload, record);
+        } else {
+          subscriber(payload);
+        }
       } catch (err) {
         console.error(`[WebSocketClient] 主题 ${topic} 订阅处理函数执行异常:`, err);
       }

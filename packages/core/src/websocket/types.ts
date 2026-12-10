@@ -58,6 +58,17 @@ export type WebSocketSendPayload = string | ArrayBufferLike | Blob | ArrayBuffer
 export type WebSocketEventField = 'event' | 'type' | (string & {}) | readonly string[];
 
 /**
+ * 本地事件/主题订阅配置选项。
+ */
+export interface WebSocketSubscribeOptions {
+  /**
+   * 是否显式将完整消息信封对象作为第 2 参数透传给订阅回调。
+   * 未设置时，仅当回调形参声明不少于 2 个参数（handler.length >= 2）时自动透传，保持单参回调与测试 Spy 100% 向后兼容。
+   */
+  includeEnvelope?: boolean;
+}
+
+/**
  * WebSocket 底层生命周期与数据事件处理函数映射表。
  */
 export interface WebSocketEventMap {

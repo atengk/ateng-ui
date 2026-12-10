@@ -304,9 +304,9 @@ describe('WebSocketClient (核心长连接状态机、编解码与凭据透传)'
       expect(client.getStatus()).toBe('CLOSING');
 
       // 等待 Mock socket 触发 close 事件
-      await new Promise(resolve => setTimeout(resolve, 10));
-
-      expect(client.getStatus()).toBe('CLOSED');
+      await vi.waitFor(() => {
+        expect(client.getStatus()).toBe('CLOSED');
+      });
       expect(closeSpy).toHaveBeenCalledTimes(1);
     });
   });
@@ -1029,8 +1029,8 @@ describe('WebSocketClient (核心长连接状态机、编解码与凭据透传)'
         const chatSpy = vi.fn();
         const envelopeSpy = vi.fn();
 
-        client.subscribe('metric.cpu', metricSpy);
-        client.subscribe('chat', chatSpy);
+        client.subscribe('metric.cpu', metricSpy, { includeEnvelope: true });
+        client.subscribe('chat', (payload, envelope) => chatSpy(payload, envelope));
         client.subscribe('order.paid', envelopeSpy);
 
         const connectPromise = client.connect();
@@ -1064,6 +1064,8 @@ describe('WebSocketClient (核心长连接状态机、编解码与凭据透传)'
           }),
         );
         expect(envelopeSpy).toHaveBeenCalledTimes(1);
+        expect(envelopeSpy).toHaveBeenCalledWith({ orderNo: 'ORD-01' });
+        expect(envelopeSpy.mock.calls[0]).toHaveLength(1);
         expect(chatSpy).toHaveBeenCalledTimes(1);
       });
 
@@ -1076,8 +1078,8 @@ describe('WebSocketClient (核心长连接状态机、编解码与凭据透传)'
         const kindSpy = vi.fn();
         const eventSpy = vi.fn();
 
-        client.subscribe('sync', actionSpy);
-        client.subscribe('fallback', kindSpy);
+        client.subscribe('sync', actionSpy, { includeEnvelope: true });
+        client.subscribe('fallback', (payload, envelope) => kindSpy(payload, envelope));
         client.subscribe('ignored', eventSpy);
 
         const connectPromise = client.connect();
