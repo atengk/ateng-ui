@@ -18,6 +18,14 @@ _Avoid_: GridCard, WidgetWrapper, LayoutBlock, GridCell, DashboardItem
 外部物料拖拽图元辅助包装组件，用于从侧边栏物料库或抽屉向 `<AtengGridLayout />` 拖入新卡片，携带预设的宽高跨度与业务自定义载荷。
 _Avoid_: ExternalDragItem, StencilItem, PaletteWidget, DragSource
 
+**AtengScaleBox**:
+固定设计分辨率视口等比缩放容器组件，支持 `fit` / `width` / `fill` 缩放模式并向下游广播实时缩放上下文。
+_Avoid_: ZoomWrapper, ViewportScaler, ScreenAdapter
+
+**AtengGridReadonlyRenderer**:
+零 `gridstack` 依赖的纯原生 CSS Grid 只读布局渲染器，消费同构 `GridLayoutItem` 契约并保持与编辑态像素级对齐。
+_Avoid_: StaticGrid, PreviewGrid, GridReadonlyView
+
 **vGridDragIn**:
 外部物料拖拽指令，用于将任意原生 DOM 元素声明为可拖入网格的源物料节点，与 `<AtengGridPaletteItem />` 具备完全等价的底层驱动管道。
 _Avoid_: v-drag-widget, v-palette-item, v-external-drag
@@ -35,6 +43,14 @@ _Avoid_: useItemContext, useGridItemContext, useWidgetInfo
 **GridItemContext**:
 `<AtengGridItem />` 向其子树提供的依赖注入契约接口，包含当前项的几何尺寸响应式引用、拖拽/缩放活跃态标记、最大化切换与高度折叠方法广播。
 _Avoid_: ItemScope, WidgetContext, CellState
+
+**ScaleBoxContext**:
+`AtengScaleBox` 向子树提供的缩放倍率与视口几何注入契约接口。
+_Avoid_: ScaleContext, ViewportScaleInfo
+
+**useScaleBox**:
+消费 `ScaleBoxContext` 实时缩放状态与刷新动作的无头响应式 Composable。
+_Avoid_: useScale, useViewportScale
 
 **LayoutHistoryStack**:
 基于原生 `structuredClone` 的纯内存不可变快照历史栈，负责管理网格布局的变更记录，提供撤销（Undo）、重做（Redo）及快照上限防爆内存保护。

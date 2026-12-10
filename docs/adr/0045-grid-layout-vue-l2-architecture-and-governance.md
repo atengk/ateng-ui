@@ -228,3 +228,21 @@ export interface GridLayoutItem<T = Record<string, unknown>> {
 2. **单向洋葱拓扑**：本子包仅依赖 L0 (`@atengk/core`)、L1 (`@atengk/vue`) 与第三方核心 `gridstack`，严禁物理硬编码依赖 L3 (`@atengk/element-plus`)；
 3. **确定性销毁**：`grid.destroy(false)` 守卫生命周期，无内存泄漏与孤儿监听器；
 4. **零 any 与双模构建**：全接口采用强类型与泛型设计，构建输出 ESM + CJS + DTS。
+
+---
+
+## 增量演进决策：外部布局同步、大屏等比缩放矫正与零 GridStack 只读渲染（Issue #398）
+
+针对多端大屏设计器与只读运行态同源消费场景暴露的三项核心缺口，补充确立以下增量契约与工程边界：
+
+1. **外部 `props.layout` 异步替换的受控同步契约**：
+   - `AtengGridLayout` 基于轻量几何指纹侦听 `props.layout` 变更（过滤无实质变化刷新并忽略 `isInternalUpdating` 锁激活期间的自身回流）；
+   - 先 `await nextTick()` 等待 Vue 完成 `<AtengGridItem>` 增删节点 DOM 变更，再在 `isInternalUpdating` 锁与 `grid.batchUpdate(true/false)` 保护下对存量节点逐一 `grid.update(el, ...)` 精确同步几何坐标与约束（严禁调用会破坏 Vue DOM 生命周期的 `grid.load(..., true)`，亦不强制触发 `compact()` 破坏模板预设留白）；
+   - 自动清理已从新布局移除卡片的失效 `maximizedId` / `collapsedIds` 状态，并在未传递外部 `controller` 时同步刷新 `internalController.layout`；整个外部同步过程静默执行，不反向触发 `emit('update:layout')` 或 `emit('change')`。
+2. **`AtengScaleBox` 与 `scaleRatio` 实例级坐标系矫正**：
+   - 新增 `<AtengScaleBox />` 固定分辨率等比缩放容器（默认 `1920x1080`），支持 `'fit'`（居中留边）、`'width'`（宽铺满且占位高度动态映射 `Math.max(height, stageScrollHeight) * scale` 支撑垂直滚动）、`'fill'`（双向 `scale(scaleX, scaleY)` 铺满）三模，通过 `ResizeObserver`（降级 `window.resize`）与绝对定位矩阵 `translate(...) scale(...)`（容器 `0x0` 隐藏态保底 `scale = 1`）实现零溢出裁剪，支持 `minScale`/`maxScale`/`disabled` 与 `@scale-change`，并通过 `SCALE_BOX_KEY` 与 `useScaleBox()` 向下透出只读缩放上下文；
+   - `AtengGridLayout` 新增 `scaleRatio?: number | { x: number; y: number }` Prop（未显式传入时自动 `inject(SCALE_BOX_KEY)` 消费父级 `{ scaleX, scaleY }`）；为避免全局静态污染，仅在实例与卡片级拦截 `grid.dragTransform`、`ddDraggable.dragTransform` 与 `ddResizable.rectScale`（保留 CSS `transform` 居中原点的 `xOffset`/`yOffset` 并兼容无 `transform` 或 `happy-dom` 零尺寸环境），同时校正外部物料拖入（`dragIn`）的落格坐标计算。
+3. **零 `gridstack` 依赖只读渲染器与 `@atengk/grid-layout-vue/readonly` 轻量入口**：
+   - 新增 `<AtengGridReadonlyRenderer />`，直接消费同构 `GridLayoutItem<T>[]`（经纯 TS `sanitizeLayout` 与 `resolveResponsiveColumns` 清洗寻空），内部 100% 基于原生 CSS Grid 渲染并通过 `#default` / `#item`（及空态 `#empty`）透出 `{ item, index, pixelWidth, pixelHeight }`，同时向每个单元子树 `provide(GRID_ITEM_KEY, ...)` 使既有 `useGridItem()` 图表卡片无改造成本直接复用；
+   - 默认提供 `alignMode: 'gridstack' | 'css-grid'`（默认 `'gridstack'` 按外边距 `m`、间距 `2m`、行轨 `cellHeight - 2m` 实现与编辑态子像素级对齐；`'css-grid'` 按原生 `gap` 与行高渲染），主 Props 同构 `column`/`cellHeight`/`margin` 并兼容 `columns`/`rowHeight`/`gap` 可选别名；
+   - 新增独立子路径出口 `@atengk/grid-layout-vue/readonly`（`src/readonly.ts`），仅导出 `AtengGridReadonlyRenderer`、`AtengScaleBox`、`useScaleBox`、`useGridItem`、纯 TS 算法工具与类型，**物理零引入 `gridstack` JS 与 `style/index.css`**，并通过 `:style` 内联结构布局使只读消费端无需引入主样式表即可开箱使用（主入口 `@atengk/grid-layout-vue` 亦同步重导出并在插件安装器注册）。
