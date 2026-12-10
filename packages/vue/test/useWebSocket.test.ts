@@ -417,7 +417,7 @@ describe('useWebSocket', () => {
 
       scopeB.run(() => {
         handleB = useWebSocket({ client: sharedClient });
-        handleB.subscribe('notice', spyB);
+        handleB.subscribe('notice', spyB, { includeEnvelope: true });
         handleB.subscribeChannel('room:1');
       });
 

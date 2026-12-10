@@ -18,6 +18,7 @@ import type {
   WebSocketReconnectOptions,
   WebSocketSendPayload,
   WebSocketStatus,
+  WebSocketSubscribeOptions,
   WebSocketSubscriptionOptions,
 } from '@atengk/core';
 
@@ -240,11 +241,13 @@ export interface UseWebSocketResult<T = unknown> {
    *
    * @param topic 目标事件名或主题标识
    * @param handler 接收业务载荷与可选完整信封对象的回调
+   * @param options 订阅选项（可显式开启 includeEnvelope）
    * @returns 手动提前注销函数
    */
   subscribe: <TPayload = unknown>(
     topic: string,
     handler: (payload: TPayload, envelope?: Record<string, unknown>) => void,
+    options?: WebSocketSubscribeOptions,
   ) => () => void;
 
   /**

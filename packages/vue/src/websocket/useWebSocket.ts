@@ -25,6 +25,7 @@ import {
   type WebSocketConnectContext,
   type WebSocketSendPayload,
   type WebSocketStatus,
+  type WebSocketSubscribeOptions,
   type WebSocketUrlResolver,
 } from '@atengk/core';
 import { useAtengConfig } from '../context';
@@ -194,7 +195,9 @@ export function useWebSocket<T = unknown>(
   const subscribe = <TPayload = unknown>(
     topic: string,
     handler: (payload: TPayload, envelope?: Record<string, unknown>) => void,
-  ): (() => void) => registerScopedDisposer(client.subscribe<TPayload>(topic, handler));
+    subscribeOptions?: WebSocketSubscribeOptions,
+  ): (() => void) =>
+    registerScopedDisposer(client.subscribe<TPayload>(topic, handler, subscribeOptions));
 
   /**
    * 注册受当前组件作用域托管的服务端受管通道订阅。

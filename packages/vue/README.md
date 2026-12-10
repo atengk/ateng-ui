@@ -1081,6 +1081,7 @@ export interface UseWebSocketResult<T = unknown> {
   subscribe: <TPayload = unknown>(
     topic: string,
     handler: (payload: TPayload, envelope?: Record<string, unknown>) => void,
+    options?: WebSocketSubscribeOptions,
   ) => () => void;
   subscribeChannel: (channel: string, options?: WebSocketChannelOptions) => () => void;
   client: WebSocketClient;
