@@ -1,6 +1,6 @@
 # BarcodeVue
 
-面向现代 Web 应用、仓储物流（WMS/TMS）、零售收银、智能制造与标签单据套打的工业级条码、艺术二维码与动态扫码扩展基础设施，纯 Vue 3 驱动，基于 jsbarcode、qr-code-styling、html5-qrcode 懒加载与多模式硬件扫描无头状态机封装，归属于四层洋葱拓扑之 L2 专用能力/领域扩展层。
+面向现代 Web 应用、仓储物流（WMS/TMS）、零售收银、智能制造与标签单据套打的工业级条码、艺术二维码与动态扫码扩展基础设施，纯 Vue 3 驱动，基于 jsbarcode、qr-code-styling、html5-qrcode 懒加载与多模式硬件扫描无头状态机封装，归属于四层洋葱拓扑之 L2 专用能力/领域扩展层；提供独立轻量纯二维码子路径 `@atengk/barcode-vue/qrcode`（物理剥离 `jsbarcode` 与 `html5-qrcode` 可选对等依赖，仅依赖 `qr-code-styling`）。
 
 ## Language
 

@@ -9,18 +9,54 @@
 
 import './style/index.css';
 
-// 核心组件
+// 二维码核心能力统一自 ./qrcode 子路径复用导出（100% 向后兼容全量导出）
+export {
+  AtengQRCode,
+  useQRCode,
+  QR_CODE_PRESETS,
+  resolveQRCodePreset,
+  exportQRCodeAsImage,
+  downloadQRCodeImage,
+  elevateErrorCorrectionLevel,
+  clampLogoSize,
+  loadSafeImage,
+} from './qrcode';
+export type {
+  UseQRCodeOptions,
+  QRCodePreset,
+  QRCodeExportFormat,
+  QRCodeDotsOptions,
+  QRCodeCornersSquareOptions,
+  QRCodeCornersDotOptions,
+  QRCodeBackgroundOptions,
+  QRCodeImageOptions,
+  QRCodeEncodingOptions,
+  QRCodeOptions,
+  ExportQRCodeOptions,
+  DownloadQRCodeOptions,
+  UseQRCodeReturn,
+  SafeImageResult,
+  DotType,
+  CornerDotType,
+  CornerSquareType,
+  FileExtension,
+  GradientType,
+  DrawType,
+  ShapeType,
+  ErrorCorrectionLevel,
+  Mode,
+  TypeNumber,
+  Gradient,
+} from './qrcode';
+
+// 核心组件（条码与扫码）
 export { default as AtengBarcode } from './components/AtengBarcode.vue';
-export { default as AtengQRCode } from './components/AtengQRCode.vue';
 export { default as AtengCodeScanner } from './components/AtengCodeScanner.vue';
 export { default as AtengCodeScannerModal } from './components/AtengCodeScannerModal.vue';
 
-// 无头状态机 Hooks
+// 无头状态机 Hooks（条码与扫码）
 export { useBarcode } from './composables/useBarcode';
 export type { UseBarcodeReturn } from './composables/useBarcode';
-
-export { useQRCode } from './composables/useQRCode';
-export type { UseQRCodeOptions } from './composables/useQRCode';
 
 export { useCodeScanner } from './composables/useCodeScanner';
 export type { UseCodeScannerOptions } from './composables/useCodeScanner';
@@ -44,13 +80,6 @@ export { formatEan13, formatItf14, formatCode128Grouped, formatIsbn } from './ut
 
 export { exportBarcodeAsImage, downloadBarcodeImage } from './utils/export';
 export type { BarcodeExportFormat, BarcodeExportOptions } from './utils/export';
-
-// 二维码主题预设与导出工具
-export { QR_CODE_PRESETS, resolveQRCodePreset } from './constants/presets';
-export { exportQRCodeAsImage, downloadQRCodeImage } from './utils/exportQRCode';
-
-// 二维码 Logo 容错提升与 CORS 跨域防污损守卫
-export { elevateErrorCorrectionLevel, clampLogoSize, loadSafeImage } from './utils/corsGuard';
 
 // 扫码引擎动态懒加载器与长宽比构型工具
 export {
@@ -101,30 +130,3 @@ export type {
   UseHardwareScannerReturn,
   HardwareScannerReceiverDirective,
 } from './types/hardware';
-
-export type {
-  QRCodePreset,
-  QRCodeExportFormat,
-  QRCodeDotsOptions,
-  QRCodeCornersSquareOptions,
-  QRCodeCornersDotOptions,
-  QRCodeBackgroundOptions,
-  QRCodeImageOptions,
-  QRCodeEncodingOptions,
-  QRCodeOptions,
-  ExportQRCodeOptions,
-  DownloadQRCodeOptions,
-  UseQRCodeReturn,
-  SafeImageResult,
-  DotType,
-  CornerDotType,
-  CornerSquareType,
-  FileExtension,
-  GradientType,
-  DrawType,
-  ShapeType,
-  ErrorCorrectionLevel,
-  Mode,
-  TypeNumber,
-  Gradient,
-} from './types/qrcode';

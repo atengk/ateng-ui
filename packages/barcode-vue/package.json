@@ -12,6 +12,11 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./qrcode": {
+      "types": "./dist/qrcode.d.ts",
+      "import": "./dist/qrcode.js",
+      "require": "./dist/qrcode.cjs"
+    },
     "./style.css": "./dist/index.css"
   },
   "files": [
@@ -29,18 +34,28 @@
     "test:watch": "vitest"
   },
   "peerDependencies": {
+    "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.11.6",
     "vue": ">=3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "html5-qrcode": {
+      "optional": true
+    },
+    "jsbarcode": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@atengk/core": "workspace:*",
     "@atengk/vue": "workspace:*",
-    "html5-qrcode": "^2.3.8",
-    "jsbarcode": "^3.11.6",
     "qr-code-styling": "^1.9.2"
   },
   "devDependencies": {
     "@types/jsbarcode": "^3.11.4",
     "@vitejs/plugin-vue": "^5.2.1",
+    "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.11.6",
     "typescript": "^5.6.3",
     "vite": "^6.0.0",
     "vite-plugin-dts": "^4.3.0",
