@@ -39,6 +39,7 @@ import { AtengCodeView } from './components/code-view';
 import { AtengIconSelect } from './components/icon-select';
 import { AtengCaptcha } from './components/captcha';
 import { AtengOtpInput } from './components/otp-input';
+import { AtengTemplateEditor } from './components/template-editor';
 import { AtengFilePreview } from './components/file-preview';
 import { AtengWatermark } from './components/watermark';
 import { AtengGrid } from './components/grid';
@@ -104,6 +105,7 @@ const components: Record<string, Component> = {
   AtengIconSelect,
   AtengCaptcha,
   AtengOtpInput,
+  AtengTemplateEditor,
   AtengFilePreview,
   AtengWatermark,
   AtengGrid,

@@ -52,6 +52,7 @@ export {
   AtengIconSelect as AtIconSelect,
   AtengCaptcha as AtCaptcha,
   AtengOtpInput as AtOtpInput,
+  AtengTemplateEditor as AtTemplateEditor,
   AtengFilePreview as AtFilePreview,
   AtengWatermark as AtWatermark,
   AtengGrid as AtGrid,

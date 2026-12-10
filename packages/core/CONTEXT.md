@@ -101,3 +101,9 @@ _Avoid_: BlobError, FileErrorCheck, FakeFileDetector, BinaryExceptionHandler
 **UploadCoordinator**:
 大文件分片受控并发上传协调器，支持切片切分、并发度限制、总进度汇报与单片重试。
 _Avoid_: Uploader, UploadManager, SliceHelper, BigFileWorker
+
+## 模板变量原语
+
+**TemplateVariables**:
+无框架纯 TS 模板变量占位符解析、声明一致性校验与光标选区插入工具域（`parseTemplateVariables`、`validateTemplateVariables`、`insertVariableAtCursor`、`formatTemplatePlaceholder`），默认采用扁平 `${var}` 占位符并禁止 `.` 嵌套反射路径注入。
+_Avoid_: MustacheParser, RichTemplateEngine, EvalTemplate

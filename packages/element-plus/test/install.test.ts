@@ -30,6 +30,7 @@ import AtengElementPlus, {
   AtengExcelFeedback,
   AtengUpload,
   AtengOtpInput,
+  AtengTemplateEditor,
   DictManager,
   AtengGrid,
   AtengLayout,
@@ -60,6 +61,7 @@ import AtengElementPlus, {
   AtExcelFeedback,
   AtUpload,
   AtOtpInput,
+  AtTemplateEditor,
   vPermission,
   vRole,
   vIdempotent,
@@ -112,6 +114,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtengExcelFeedback).toBeDefined();
     expect(AtengUpload).toBeDefined();
     expect(AtengOtpInput).toBeDefined();
+    expect(AtengTemplateEditor).toBeDefined();
     expect(DictManager).toBeDefined();
 
     // 验证便捷 At* 别名导出
@@ -138,6 +141,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtExcelFeedback).toBe(AtengExcelFeedback);
     expect(AtUpload).toBe(AtengUpload);
     expect(AtOtpInput).toBe(AtengOtpInput);
+    expect(AtTemplateEditor).toBe(AtengTemplateEditor);
 
     // 验证指令导出
     expect(vPermission).toBeDefined();
@@ -174,6 +178,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(dummyApp.component('AtengExcelFeedback')).toBeDefined();
     expect(dummyApp.component('AtengUpload')).toBeDefined();
     expect(dummyApp.component('AtengOtpInput')).toBeDefined();
+    expect(dummyApp.component('AtengTemplateEditor')).toBeDefined();
 
     // 3. 验证便捷 At* 别名注册
     expect(dummyApp.component('AtDialog')).toBeDefined();
@@ -195,6 +200,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(dummyApp.component('AtExcelFeedback')).toBeDefined();
     expect(dummyApp.component('AtUpload')).toBeDefined();
     expect(dummyApp.component('AtOtpInput')).toBeDefined();
+    expect(dummyApp.component('AtTemplateEditor')).toBeDefined();
 
     // 4. 验证严格拒绝非标 kebab-case 别名
     expect(dummyApp.component('ateng-dialog')).toBeUndefined();

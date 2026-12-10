@@ -24,3 +24,4 @@ export * from './retry';
 export * from './security';
 export * from './stream';
 export * from './websocket';
+export * from './template';

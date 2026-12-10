@@ -28,6 +28,7 @@ export * from './code-view';
 export * from './icon-select';
 export * from './captcha';
 export * from './otp-input';
+export * from './template-editor';
 export * from './file-preview';
 export * from './watermark';
 export * from './grid';

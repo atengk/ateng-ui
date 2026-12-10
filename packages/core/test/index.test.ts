@@ -151,4 +151,14 @@ describe('@atengk/core baseline', () => {
     expect(core.resolveWebSocketUrl).toBeDefined();
     expect(core.appendQueryParams).toBeDefined();
   });
+
+  it('should export template variable utilities from root index', async () => {
+    const core = await import('../src/index');
+    expect(core.parseTemplateVariables).toBeDefined();
+    expect(core.validateTemplateVariables).toBeDefined();
+    expect(core.insertVariableAtCursor).toBeDefined();
+    expect(core.formatTemplatePlaceholder).toBeDefined();
+    expect(core.findNestedTemplatePaths).toBeDefined();
+    expect(core.resolveTemplateSyntax).toBeDefined();
+  });
 });
