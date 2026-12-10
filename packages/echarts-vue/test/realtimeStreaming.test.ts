@@ -27,42 +27,55 @@ describe('高频实时增量刷新预设、时序滑窗与 ateng-screen-dark 主
   beforeEach(() => {
     originalGetContext = HTMLCanvasElement.prototype.getContext;
 
+    const noop = (): void => {};
+    const gradientStub = { addColorStop: noop };
     const mockContext = {
       canvas: {},
       dpr: 1,
-      fillRect: vi.fn(),
-      clearRect: vi.fn(),
-      getImageData: vi.fn(),
-      putImageData: vi.fn(),
-      createImageData: vi.fn(),
-      setTransform: vi.fn(),
-      drawImage: vi.fn(),
-      save: vi.fn(),
-      fillText: vi.fn(),
-      strokeText: vi.fn(),
-      restore: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      closePath: vi.fn(),
-      stroke: vi.fn(),
-      translate: vi.fn(),
-      scale: vi.fn(),
-      rotate: vi.fn(),
-      arc: vi.fn(),
-      fill: vi.fn(),
-      measureText: vi.fn().mockReturnValue({ width: 0 }),
-      transform: vi.fn(),
-      rect: vi.fn(),
-      clip: vi.fn(),
+      fillRect: noop,
+      strokeRect: noop,
+      clearRect: noop,
+      getImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+      putImageData: noop,
+      createImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+      setTransform: noop,
+      resetTransform: noop,
+      drawImage: noop,
+      save: noop,
+      fillText: noop,
+      strokeText: noop,
+      restore: noop,
+      beginPath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      bezierCurveTo: noop,
+      quadraticCurveTo: noop,
+      arcTo: noop,
+      ellipse: noop,
+      closePath: noop,
+      stroke: noop,
+      translate: noop,
+      scale: noop,
+      rotate: noop,
+      arc: noop,
+      fill: noop,
+      measureText: () => ({ width: 0 }),
+      transform: noop,
+      rect: noop,
+      clip: noop,
+      setLineDash: noop,
+      getLineDash: () => [] as number[],
+      createLinearGradient: () => gradientStub,
+      createRadialGradient: () => gradientStub,
+      createPattern: () => ({}),
+      isPointInPath: () => false,
+      isPointInStroke: () => false,
     };
 
-    HTMLCanvasElement.prototype.getContext = vi.fn().mockImplementation(function (
-      this: HTMLCanvasElement,
-    ) {
+    HTMLCanvasElement.prototype.getContext = function getMockContext(this: HTMLCanvasElement) {
       mockContext.canvas = this;
-      return mockContext;
-    });
+      return mockContext as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
 
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
@@ -122,6 +135,8 @@ describe('高频实时增量刷新预设、时序滑窗与 ateng-screen-dark 主
     // 显式传入 notMerge: true 时优先尊重显式属性
     await wrapper.setProps({ notMerge: true });
     const resetOption: EChartsOption = {
+      xAxis: { type: 'category', data: ['10:01', '10:02', '10:03'] },
+      yAxis: { type: 'value' },
       series: [{ id: 'mem', name: 'MEM', type: 'line', data: [40, 42, 45] }],
     };
     await wrapper.setProps({ option: resetOption });
