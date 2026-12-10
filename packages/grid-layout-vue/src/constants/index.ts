@@ -6,7 +6,7 @@
  */
 
 import type { InjectionKey } from 'vue';
-import type { GridItemContext, UseGridLayoutReturn } from '../types';
+import type { GridItemContext, ScaleBoxContext, UseGridLayoutReturn } from '../types';
 
 /**
  * 网格布局全局控制器依赖注入键。
@@ -19,6 +19,11 @@ export const GRID_LAYOUT_KEY: InjectionKey<UseGridLayoutReturn<Record<string, un
  */
 export const GRID_ITEM_KEY: InjectionKey<GridItemContext<Record<string, unknown>>> =
   Symbol('ATENG_GRID_ITEM');
+
+/**
+ * 大屏等比缩放容器（AtengScaleBox）依赖注入键。
+ */
+export const SCALE_BOX_KEY: InjectionKey<ScaleBoxContext> = Symbol('ATENG_SCALE_BOX');
 
 /**
  * 默认断点配置。

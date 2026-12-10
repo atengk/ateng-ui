@@ -8,11 +8,32 @@
  * @since 2026-11-09
  */
 
-import { computed, nextTick, onActivated, onMounted, onUnmounted, provide, ref, watch } from 'vue';
+import {
+  computed,
+  inject,
+  nextTick,
+  onActivated,
+  onMounted,
+  onUnmounted,
+  provide,
+  ref,
+  watch,
+} from 'vue';
 import { GridStack, type DDDragInOpt, type GridStackNode, type GridStackOptions } from 'gridstack';
-import { GRID_LAYOUT_KEY, resolveResponsiveColumns } from '../constants';
+import { GRID_LAYOUT_KEY, SCALE_BOX_KEY, resolveResponsiveColumns } from '../constants';
 import { useGridLayout } from '../composables/useGridLayout';
-import type { GridLayoutItem, GridResponsiveBreakpoints, UseGridLayoutReturn } from '../types';
+import type {
+  GridLayoutItem,
+  GridResponsiveBreakpoints,
+  ScaleRatioValue,
+  UseGridLayoutReturn,
+} from '../types';
+import {
+  buildLayoutSyncSignature,
+  patchGridScaleTransform,
+  patchWidgetScaleTransform,
+  resolveEffectiveScale,
+} from '../utils/scaleTransform';
 
 const props = withDefaults(
   defineProps<{
@@ -44,6 +65,8 @@ const props = withDefaults(
     draggableEntireItem?: boolean;
     /** 外部自定义控制器 (可选，双向驱动) */
     controller?: UseGridLayoutReturn<T>;
+    /** 缩放容器中网格坐标系修正比例（默认自动消费父级 AtengScaleBox 注入的缩放比） */
+    scaleRatio?: ScaleRatioValue;
     /** 底层透传的原生 GridStack 选项 */
     gridOptions?: GridStackOptions;
   }>(),
@@ -66,6 +89,7 @@ const props = withDefaults(
     }),
     draggableEntireItem: false,
     controller: undefined,
+    scaleRatio: undefined,
     gridOptions: () => ({}),
   },
 );
@@ -104,8 +128,14 @@ const isInternalUpdating = internalController.isInternalUpdating;
 const currentColumn = internalController.currentColumn;
 const currentCellHeight = internalController.cellHeight;
 
+const scaleBoxContext = inject(SCALE_BOX_KEY, null);
+const effectiveScale = computed(() => resolveEffectiveScale(props.scaleRatio, scaleBoxContext));
+const getEffectiveScale = () => effectiveScale.value;
+
 let resizeObserver: ResizeObserver | null = null;
 let lastContainerWidth = 0;
+let lastSyncedSignature = buildLayoutSyncSignature(props.layout);
+let attachedPointerContainer: HTMLElement | null = null;
 
 /**
  * 手动唤醒网格尺寸自愈 (特别用于隐藏 Tab 重新显示或弹窗展开)。
@@ -224,12 +254,23 @@ onMounted(() => {
 
   const grid = GridStack.init(options, containerRef.value);
   gridInstance.value = grid;
+  patchGridScaleTransform(grid, getEffectiveScale);
 
   if (props.dragIn && typeof GridStack.setupDragIn === 'function') {
     GridStack.setupDragIn(props.dragIn, props.dragInOptions);
   }
 
   setupResizeObserver();
+
+  grid.on('added', (_event: Event, items: GridStackNode[]) => {
+    if (Array.isArray(items)) {
+      for (const node of items) {
+        if (node.el) {
+          patchWidgetScaleTransform(node.el, getEffectiveScale);
+        }
+      }
+    }
+  });
 
   grid.on('change', (event: Event, items: GridStackNode[]) => {
     handleGridChange(event, items);
@@ -318,7 +359,15 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', handleKeyDown);
   }
+  attachedPointerContainer = containerRef.value;
+  attachedPointerContainer.addEventListener('mousedown', handleContainerPointerDown, true);
 });
+
+const handleContainerPointerDown = (): void => {
+  if (gridInstance.value) {
+    patchGridScaleTransform(gridInstance.value, getEffectiveScale);
+  }
+};
 
 const handleKeyDown = (e: KeyboardEvent): void => {
   if (!props.editable) {
@@ -348,6 +397,8 @@ const handleKeyDown = (e: KeyboardEvent): void => {
 };
 
 onUnmounted(() => {
+  attachedPointerContainer?.removeEventListener('mousedown', handleContainerPointerDown, true);
+  attachedPointerContainer = null;
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleKeyDown);
   }
@@ -359,6 +410,101 @@ onUnmounted(() => {
     // 依据 ADR-0045，严格保留 DOM 节点让 Vue 自行安全卸载，杜绝 double-unmount 崩溃
     gridInstance.value.destroy(false);
     gridInstance.value = null;
+  }
+});
+
+// 监听外部 props.layout 异步替换或几何变更并静默增量重对齐 GridStack
+watch(
+  () => buildLayoutSyncSignature(props.layout),
+  async newSignature => {
+    if (isInternalUpdating.value || newSignature === lastSyncedSignature) {
+      lastSyncedSignature = newSignature;
+      return;
+    }
+    lastSyncedSignature = newSignature;
+
+    const incomingList = Array.isArray(props.layout) ? props.layout : [];
+    if (!props.controller) {
+      internalController.setLayout(incomingList);
+    }
+
+    const activeIds = new Set(incomingList.map(item => String(item.id)));
+    if (internalController.maximizedId.value !== null) {
+      const maxIdStr = String(internalController.maximizedId.value);
+      if (!activeIds.has(maxIdStr)) {
+        internalController.maximizedId.value = null;
+      } else {
+        const matched = incomingList.find(item => String(item.id) === maxIdStr);
+        if (matched && (matched.x !== 0 || matched.y !== 0 || matched.w !== currentColumn.value)) {
+          internalController.maximizedId.value = null;
+        }
+      }
+    }
+
+    for (const collapsedId of Array.from(internalController.collapsedIds.value)) {
+      if (!activeIds.has(String(collapsedId))) {
+        const nextSet = new Set(internalController.collapsedIds.value);
+        nextSet.delete(String(collapsedId));
+        internalController.collapsedIds.value = nextSet;
+      }
+    }
+
+    isInternalUpdating.value = true;
+    try {
+      await nextTick();
+      const grid = gridInstance.value;
+      const containerEl = containerRef.value;
+      if (!grid || !containerEl) {
+        return;
+      }
+
+      grid.batchUpdate(true);
+      try {
+        for (const item of incomingList) {
+          const strId = String(item.id);
+          const escapedId =
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+              ? CSS.escape(strId)
+              : strId.replace(/"/g, '\\"');
+          const el = containerEl.querySelector(`[gs-id="${escapedId}"]`) as HTMLElement | null;
+          if (!el) {
+            continue;
+          }
+
+          const node = (el as unknown as { gridstackNode?: GridStackNode }).gridstackNode;
+          if (!node) {
+            grid.makeWidget(el);
+          }
+
+          grid.update(el, {
+            x: item.x,
+            y: item.y,
+            w: item.w ?? 1,
+            h: item.h ?? 1,
+            minW: item.minW,
+            minH: item.minH,
+            maxW: item.maxW,
+            maxH: item.maxH,
+            locked: Boolean(item.locked || item.static),
+            noResize: Boolean(item.noResize),
+            noMove: Boolean(item.noMove),
+          });
+          patchWidgetScaleTransform(el, getEffectiveScale);
+        }
+      } finally {
+        grid.batchUpdate(false);
+      }
+    } finally {
+      await nextTick();
+      isInternalUpdating.value = false;
+    }
+  },
+);
+
+// 监听缩放比变更并实时刷新网格及节点坐标系矫正
+watch(effectiveScale, () => {
+  if (gridInstance.value) {
+    patchGridScaleTransform(gridInstance.value, getEffectiveScale);
   }
 });
 
@@ -447,6 +593,7 @@ defineExpose({
   container: containerRef,
   currentColumn,
   cellHeight: currentCellHeight,
+  effectiveScale,
   maximizedId: internalController.maximizedId,
   collapsedIds: internalController.collapsedIds,
   maximize: internalController.maximize,

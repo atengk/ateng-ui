@@ -11,13 +11,21 @@ import type { App, Plugin } from 'vue';
 import AtengGridLayout from './components/AtengGridLayout.vue';
 import AtengGridItem from './components/AtengGridItem.vue';
 import AtengGridPaletteItem from './components/AtengGridPaletteItem.vue';
+import AtengScaleBox from './components/AtengScaleBox.vue';
+import AtengGridReadonlyRenderer from './components/AtengGridReadonlyRenderer.vue';
 import { vGridDragIn } from './directives/vGridDragIn';
 
 // 样式引入
 import './style/index.css';
 
 // 导出组件
-export { AtengGridLayout, AtengGridItem, AtengGridPaletteItem };
+export {
+  AtengGridLayout,
+  AtengGridItem,
+  AtengGridPaletteItem,
+  AtengScaleBox,
+  AtengGridReadonlyRenderer,
+};
 
 // 导出指令
 export { vGridDragIn };
@@ -29,11 +37,13 @@ export { sanitizeLayout } from './utils/sanitizer';
 // 导出无头状态机
 export { useGridLayout } from './composables/useGridLayout';
 export { useGridItem } from './composables/useGridItem';
+export { useScaleBox } from './composables/useScaleBox';
 
 // 导出常量与注入键
 export {
   GRID_LAYOUT_KEY,
   GRID_ITEM_KEY,
+  SCALE_BOX_KEY,
   DEFAULT_BREAKPOINTS,
   DEFAULT_RESPONSIVE_COLUMNS,
   resolveResponsiveColumns,
@@ -44,6 +54,11 @@ export {
 export type {
   GridLayoutItem,
   GridResponsiveBreakpoints,
+  GridReadonlyAlignMode,
+  ScaleBoxMode,
+  ScaleRatioValue,
+  ScaleBoxChangePayload,
+  ScaleBoxContext,
   UseGridLayoutOptions,
   UseGridLayoutReturn,
   GridItemContext,
@@ -57,6 +72,8 @@ export const AtengGridLayoutPlugin: Plugin = {
     app.component('AtengGridLayout', AtengGridLayout);
     app.component('AtengGridItem', AtengGridItem);
     app.component('AtengGridPaletteItem', AtengGridPaletteItem);
+    app.component('AtengScaleBox', AtengScaleBox);
+    app.component('AtengGridReadonlyRenderer', AtengGridReadonlyRenderer);
     app.directive('grid-drag-in', vGridDragIn);
     app.directive('gridDragIn', vGridDragIn);
   },
