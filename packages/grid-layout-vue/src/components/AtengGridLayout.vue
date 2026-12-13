@@ -28,6 +28,7 @@ import type {
   ScaleRatioValue,
   UseGridLayoutReturn,
 } from '../types';
+import { ensureGridColumnStyles } from '../utils/columnStyles';
 import {
   buildLayoutSyncSignature,
   patchGridScaleTransform,
@@ -252,6 +253,7 @@ onMounted(() => {
     ...props.gridOptions,
   };
 
+  ensureGridColumnStyles(currentColumn.value);
   const grid = GridStack.init(options, containerRef.value);
   gridInstance.value = grid;
   patchGridScaleTransform(grid, getEffectiveScale);
@@ -549,7 +551,15 @@ watch(
   },
 );
 
-// 监听列数切换
+// 监听列数切换并幂等补齐非 12 列（如 24 列）CSS 规则
+watch(
+  currentColumn,
+  col => {
+    ensureGridColumnStyles(col);
+  },
+  { immediate: true },
+);
+
 watch(
   () => props.column,
   val => {

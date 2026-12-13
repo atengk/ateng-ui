@@ -135,5 +135,38 @@ describe('@atengk/grid-layout-vue 基础网格契约', () => {
         wrapper = null;
       }).not.toThrow();
     });
+
+    it('支持 24 列及动态切换非 12 列时幂等注入 .gs-<column> CSS 列宽与水平偏移规则', async () => {
+      document.head.querySelector('style[data-at-grid-columns]')?.remove();
+
+      wrapper = mount(AtengGridLayout, {
+        props: {
+          column: 24,
+          layout: [
+            { id: 'kpi-1', x: 0, y: 0, w: 6, h: 4 },
+            { id: 'chart-1', x: 6, y: 0, w: 12, h: 8 },
+          ],
+        },
+      });
+
+      await nextTick();
+
+      const styleEl = document.head.querySelector('style[data-at-grid-columns]');
+      expect(styleEl).not.toBeNull();
+      expect(styleEl?.textContent).toContain('.gs-24 > .grid-stack-item { width: 4.166667%; }');
+      expect(styleEl?.textContent).toContain('.gs-24 > .grid-stack-item[gs-w="6"] { width: 25%; }');
+      expect(styleEl?.textContent).toContain(
+        '.gs-24 > .grid-stack-item[gs-w="12"] { width: 50%; }',
+      );
+      expect(styleEl?.textContent).toContain(
+        '.gs-24 > .grid-stack-item[gs-w="24"] { width: 100%; }',
+      );
+      expect(styleEl?.textContent).toContain('.gs-24 > .grid-stack-item[gs-x="6"] { left: 25%; }');
+
+      await wrapper.setProps({ column: 8 });
+      await nextTick();
+      expect(styleEl?.textContent).toContain('.gs-8 > .grid-stack-item[gs-w="4"] { width: 50%; }');
+      expect(styleEl?.textContent).toContain('.gs-8 > .grid-stack-item[gs-x="4"] { left: 50%; }');
+    });
   });
 });
