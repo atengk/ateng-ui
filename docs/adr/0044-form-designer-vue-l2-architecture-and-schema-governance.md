@@ -231,6 +231,14 @@ flowchart TD
 - 设计器左侧提供物料面板与 **【图层大纲树（Outline Tree）】** 双 Tab，树状展现深层父子结构，支持折叠、深层精准选中、重命名与拖拽调序；
 - 通过 `FormWidgetAdapter` SPI 预置桥接声明，开箱支持将 `@atengk/editor-vue`（富文本）、`@atengk/code-editor-vue`（Monaco 代码）、`@atengk/element-plus`（手写签名 `<AtengSignature />`、切片上传 `<AtengUpload />`）作为表单物料无缝拖拽装配。
 
+### 18. 控件短名别名归一化、只读脱壳、子表列级权限、上传契约与 `./renderer` 轻量子路径治理（2026-12-14 增量修订 / Issue #407）
+
+- **`FormWidgetRegistry` 一等别名机制与选项路径收敛 (`WidgetTypeAlias`)**：保留 15+4 规范适配器计数契约不变，新增 `aliases` 映射且遵循“后注册别名优先命中”解析，覆盖全量无前缀短名（含 `input-number` / `switch` / `date-picker` / `time-picker` / `rate` / `slider` / `checkbox-group` 等）；`elCheckboxAdapter` 对齐原生单布尔/多选选项组双态；全链路统一 `'subform'` 规范名并向下兼容历史 `'sub-form'`；统一以 `widget.props.options` 作为唯一标准写入位置，通过 `getWidgetOptions(widget)` 兼容历史顶层 `widget.options`，并将 EP 动态选项缓存由易泄漏模块级字典重构为组件实例级响应式状态 + `AbortController` 卸载清理；
+- **Element Plus 与生态适配器 `readonly` 脱壳可读双轨**：彻底解耦 `ctx.readonly` 与 `ctx.disabled`；`readonly=true` 渲染无置灰遮罩、支持选中复制与 `dataSource` 选项 `label` 反查的脱壳可读视图（长内容具备 `--at-form-readonly-max-height` / `240px` 受控滚动容器），`disabled=true` 保持 Element Plus 禁用交互并补全 `elTransferAdapter` `disabled` 绑定；同步完善 `elDatePickerAdapter` 全日期/时间区间（`daterange` / `datetimerange` / `month` / `year` / `monthrange`）及只读区间格式化；
+- **`AtengSubForm` 二级列级权限与单列校验闭环 (`ColumnPermissionKey`)**：`FieldPermissionMatrix` 支持 `subformKey.childKey` 与可选 `subformKey[rowIndex].childKey`，遵循 `父表 hidden > 行级 > 二级列 > 父表权限 > 全局 readonly` 仲裁（父表 `readonly` 时锁定增删行并放行显式 `editable` / `required` 列）；`table` 单元格变更/失焦精准触发 `validateField`，`dialog-list` 弹窗保存前执行行级校验并拦截失败，删行时自动清理重算受影响子表行错误，同时保持 `AtengSubForm` 脱离渲染器单独挂载的向后兼容；
+- **`ElUpload` 直传契约与属性面板可视化编辑 (`UploadFileMetadata`)**：确立 `FormUploadFileItem` 标准元数据数组契约（兼容历史 `string[]`、ADR-0010 `Result<T>` 自动解包、`maxSizeMb` 拦截与可取消 `onRemove`），采用“应用级预设默认注入 + 单控件 `widget.props` 局部覆写”双层注入机制；在纯原生 L2 `AtengFormPropertyPanel` 的 `专用扩展` 内置静/动态选项数据源编辑器并新增 `校验规则` Tab（不丢失代码注入的自定义 `validator` / `asyncValidator`）；
+- **运行态纯渲染轻量子路径拆包 (`RendererSubpath`)**：新增 `@atengk/form-designer-vue/renderer` 多入口出口，与 `@atengk/form-designer-vue/presets/element-plus` 共享同一 `defaultWidgetRegistry` 单例，彻底剥离 `sortablejs`、`CodeGenerator`、`FormHistoryStack`、`useFormDesigner`、`element-plus` 及全部设计态组件（根入口 `.` 保持 100% 向后兼容）。
+
 ---
 
 ## 1:1 自验展厅与测试基线 (Q12)

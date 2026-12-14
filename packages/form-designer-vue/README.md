@@ -6,30 +6,32 @@
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 模块分类         | 导出符号 / 组件名称          | 核心职责与能力声明                                                          | 源码直达                                                                         |
-| :--------------- | :--------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
-| **运行态组件**   | `<AtengFormRenderer />`      | 解析三段式 AST，提供双向数据绑定、动态规则计算与流程权限覆盖                | [`AtengFormRenderer.vue`](./src/components/AtengFormRenderer.vue)                |
-| **设计态组件**   | `<AtengFormDesigner />`      | 顶层设计器容器，统领物料库、画板、大纲树、属性自举面板与导出抽屉            | [`AtengFormDesigner.vue`](./src/components/AtengFormDesigner.vue)                |
-| **画板组件**     | `<AtengFormCanvas />`        | 中央拖拽放置画板，支持 PC / Pad / Mobile 手机壳仿真与单列自适应流动         | [`AtengFormCanvas.vue`](./src/components/AtengFormCanvas.vue)                    |
-| **物料库组件**   | `<AtengFormStencil />`       | 按基础、高级、布局、集合四大类呈现物料，支持 SortableJS 拖拽源              | [`AtengFormStencil.vue`](./src/components/AtengFormStencil.vue)                  |
-| **大纲树组件**   | `<AtengFormOutlineTree />`   | 树形呈现整棵表单 AST 图层，支持快速寻址、重命名、复制与删除                 | [`AtengFormOutlineTree.vue`](./src/components/AtengFormOutlineTree.vue)          |
-| **属性面板**     | `<AtengFormPropertyPanel />` | 属性自举配置面板，通过自身渲染器动态生成选中控件的属性配置表单              | [`AtengFormPropertyPanel.vue`](./src/components/AtengFormPropertyPanel.vue)      |
-| **导出抽屉**     | `<AtengFormCodeDrawer />`    | 四目标 Tab 预览（SFC / AST / JSON Schema / Mock）、一键复制代码与 Blob 导出 | [`AtengFormCodeDrawer.vue`](./src/components/AtengFormCodeDrawer.vue)            |
-| **排版容器**     | `<AtengFormGrid />`          | 栅格排版容器（LayoutContainer），内部子字段平铺绑定至根表单数据             | [`AtengFormGrid.vue`](./src/containers/AtengFormGrid.vue)                        |
-| **卡片容器**     | `<AtengFormCard />`          | 卡片分组容器（LayoutContainer），提供边框卡片折叠视觉包裹                   | [`AtengFormCard.vue`](./src/containers/AtengFormCard.vue)                        |
-| **明细容器**     | `<AtengSubForm />`           | 动态明细子表单容器（DataContainer），产生独立数组分支与行作用域数据         | [`AtengSubForm.vue`](./src/containers/AtengSubForm.vue)                          |
-| **电子签名**     | `<AtengSignature />`         | 原生 Canvas 手写电子签名板，支持画笔线宽颜色、撤销笔迹与清除                | [`AtengSignature.vue`](./src/presets/element-plus/components/AtengSignature.vue) |
-| **无头 Hooks**   | `useFormRenderer`            | 运行态响应式状态机，编排校验、可见性计算与数据存取                          | [`useFormRenderer.ts`](./src/composables/useFormRenderer.ts)                     |
-| **无头 Hooks**   | `useFormDesigner`            | 设计态响应式状态机，管理选区、画布节点增删移改与视口切换                    | [`useFormDesigner.ts`](./src/composables/useFormDesigner.ts)                     |
-| **校验引擎**     | `AsyncValidatorEngine`       | 基于 async-validator 扩展，注入 `AbortSignal` 根除异步网络校验竞态          | [`AsyncValidatorEngine.ts`](./src/validator/AsyncValidatorEngine.ts)             |
-| **动态规则**     | `DynamicRuleEngine`          | 零 `eval` 安全沙箱，驱动字段间显隐、禁用、必填与取值联动                    | [`DynamicRuleEngine.ts`](./src/rules/DynamicRuleEngine.ts)                       |
-| **算术引擎**     | `SafeMathEvaluator`          | 纯数学 AST 表达式解释器，支持加减乘除括号取模等四则公式安全计算             | [`SafeMathEvaluator.ts`](./src/rules/SafeMathEvaluator.ts)                       |
-| **历史栈**       | `FormHistoryStack`           | 不可变快照历史栈，支持 300ms 连续输入防抖合并与最大 30 步撤销重做           | [`FormHistoryStack.ts`](./src/history/FormHistoryStack.ts)                       |
-| **容灾存储**     | `DraftManager`               | 本地草稿箱管理器，500ms 静默防抖落盘，LocalStorage 异常自动降级内存         | [`DraftManager.ts`](./src/storage/DraftManager.ts)                               |
-| **代码编译器**   | `CodeGenerator`              | 表单多协议编译器，提供 Vue 3 SFC、JSON Schema Draft-07 与 Mock 合成         | [`CodeGenerator.ts`](./src/generator/CodeGenerator.ts)                           |
-| **数据源协调**   | `DataSourceResolver`         | 远程动态字典解析器，支持 `{{ variable }}` 模板变量插值与级联重拉            | [`DataSourceResolver.ts`](./src/datasource/DataSourceResolver.ts)                |
-| **官方适配套件** | `registerElementPlusWidgets` | 注册 15 种 Element Plus 官方高频表单控件适配器（次级导出）                  | [`presets/element-plus`](./src/presets/element-plus/index.ts)                    |
-| **生态物料装配** | `registerEcosystemWidgets`   | 注册富文本、代码编辑器、手写签名、切片上传四大兄弟生态扩展                  | [`ecosystem.ts`](./src/presets/element-plus/ecosystem.ts)                        |
+| 模块分类           | 导出符号 / 组件名称                    | 核心职责与能力声明                                                          | 源码直达                                                                         |
+| :----------------- | :------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
+| **运行态组件**     | `<AtengFormRenderer />`                | 解析三段式 AST，提供双向数据绑定、动态规则计算与流程权限覆盖                | [`AtengFormRenderer.vue`](./src/components/AtengFormRenderer.vue)                |
+| **设计态组件**     | `<AtengFormDesigner />`                | 顶层设计器容器，统领物料库、画板、大纲树、属性自举面板与导出抽屉            | [`AtengFormDesigner.vue`](./src/components/AtengFormDesigner.vue)                |
+| **画板组件**       | `<AtengFormCanvas />`                  | 中央拖拽放置画板，支持 PC / Pad / Mobile 手机壳仿真与单列自适应流动         | [`AtengFormCanvas.vue`](./src/components/AtengFormCanvas.vue)                    |
+| **物料库组件**     | `<AtengFormStencil />`                 | 按基础、高级、布局、集合四大类呈现物料，支持 SortableJS 拖拽源              | [`AtengFormStencil.vue`](./src/components/AtengFormStencil.vue)                  |
+| **大纲树组件**     | `<AtengFormOutlineTree />`             | 树形呈现整棵表单 AST 图层，支持快速寻址、重命名、复制与删除                 | [`AtengFormOutlineTree.vue`](./src/components/AtengFormOutlineTree.vue)          |
+| **属性面板**       | `<AtengFormPropertyPanel />`           | 属性自举配置面板，通过自身渲染器动态生成选中控件的属性配置表单              | [`AtengFormPropertyPanel.vue`](./src/components/AtengFormPropertyPanel.vue)      |
+| **导出抽屉**       | `<AtengFormCodeDrawer />`              | 四目标 Tab 预览（SFC / AST / JSON Schema / Mock）、一键复制代码与 Blob 导出 | [`AtengFormCodeDrawer.vue`](./src/components/AtengFormCodeDrawer.vue)            |
+| **排版容器**       | `<AtengFormGrid />`                    | 栅格排版容器（LayoutContainer），内部子字段平铺绑定至根表单数据             | [`AtengFormGrid.vue`](./src/containers/AtengFormGrid.vue)                        |
+| **卡片容器**       | `<AtengFormCard />`                    | 卡片分组容器（LayoutContainer），提供边框卡片折叠视觉包裹                   | [`AtengFormCard.vue`](./src/containers/AtengFormCard.vue)                        |
+| **明细容器**       | `<AtengSubForm />`                     | 动态明细子表单容器（DataContainer），产生独立数组分支与行作用域数据         | [`AtengSubForm.vue`](./src/containers/AtengSubForm.vue)                          |
+| **电子签名**       | `<AtengSignature />`                   | 原生 Canvas 手写电子签名板，支持画笔线宽颜色、撤销笔迹与清除                | [`AtengSignature.vue`](./src/presets/element-plus/components/AtengSignature.vue) |
+| **无头 Hooks**     | `useFormRenderer`                      | 运行态响应式状态机，编排校验、可见性计算与数据存取                          | [`useFormRenderer.ts`](./src/composables/useFormRenderer.ts)                     |
+| **无头 Hooks**     | `useFormDesigner`                      | 设计态响应式状态机，管理选区、画布节点增删移改与视口切换                    | [`useFormDesigner.ts`](./src/composables/useFormDesigner.ts)                     |
+| **校验引擎**       | `AsyncValidatorEngine`                 | 基于 async-validator 扩展，注入 `AbortSignal` 根除异步网络校验竞态          | [`AsyncValidatorEngine.ts`](./src/validator/AsyncValidatorEngine.ts)             |
+| **动态规则**       | `DynamicRuleEngine`                    | 零 `eval` 安全沙箱，驱动字段间显隐、禁用、必填与取值联动                    | [`DynamicRuleEngine.ts`](./src/rules/DynamicRuleEngine.ts)                       |
+| **算术引擎**       | `SafeMathEvaluator`                    | 纯数学 AST 表达式解释器，支持加减乘除括号取模等四则公式安全计算             | [`SafeMathEvaluator.ts`](./src/rules/SafeMathEvaluator.ts)                       |
+| **历史栈**         | `FormHistoryStack`                     | 不可变快照历史栈，支持 300ms 连续输入防抖合并与最大 30 步撤销重做           | [`FormHistoryStack.ts`](./src/history/FormHistoryStack.ts)                       |
+| **容灾存储**       | `DraftManager`                         | 本地草稿箱管理器，500ms 静默防抖落盘，LocalStorage 异常自动降级内存         | [`DraftManager.ts`](./src/storage/DraftManager.ts)                               |
+| **代码编译器**     | `CodeGenerator`                        | 表单多协议编译器，提供 Vue 3 SFC、JSON Schema Draft-07 与 Mock 合成         | [`CodeGenerator.ts`](./src/generator/CodeGenerator.ts)                           |
+| **数据源协调**     | `DataSourceResolver`                   | 远程动态字典解析器，支持 `{{ variable }}` 模板变量插值与级联重拉            | [`DataSourceResolver.ts`](./src/datasource/DataSourceResolver.ts)                |
+| **轻量渲染入口**   | `./renderer`                           | 纯运行态渲染子路径，剔除设计器、SortableJS 与代码编译器                     | [`renderer.ts`](./src/renderer.ts)                                               |
+| **控件与选项辅助** | `getWidgetOptions` / `isSubFormWidget` | 统一读写 `props.options`（兼容顶层选项）并识别 `subform`/`sub-form` 容器    | [`widget.ts`](./src/utils/widget.ts)                                             |
+| **官方适配套件**   | `registerElementPlusWidgets`           | 注册 15 种 Element Plus 官方高频表单控件适配器（含短名别名）                | [`presets/element-plus`](./src/presets/element-plus/index.ts)                    |
+| **生态物料装配**   | `registerEcosystemWidgets`             | 注册富文本、代码编辑器、手写签名、切片上传四大兄弟生态扩展                  | [`ecosystem.ts`](./src/presets/element-plus/ecosystem.ts)                        |
 
 ---
 
@@ -40,6 +42,17 @@
 ```bash
 pnpm add @atengk/form-designer-vue
 ```
+
+### 子路径导出选型矩阵
+
+| 子路径引入                                       | 核心包含内容                                                                                                                                    | 适用场景                           |
+| :----------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
+| `@atengk/form-designer-vue`                      | 设计器全套组件、运行态渲染器、代码编译器 (`CodeGenerator`) 与历史快照栈                                                                         | 后台低代码表单设计工作台           |
+| `@atengk/form-designer-vue/renderer`             | 仅保留 `AtengFormRenderer`、`AtengSubForm`、`useFormRenderer`、校验/规则/数据源引擎与注册表，**剔除设计器、SortableJS、CodeGenerator 与历史栈** | 生产表单填报端、流程审批轻量渲染页 |
+| `@atengk/form-designer-vue/presets/element-plus` | 15 种 Element Plus 控件适配器（自动挂接短名别名）、4 大生态物料（含 `ElUpload` 直传钩子）与 `AtengSignature`                                    | 搭配 Element Plus 渲染真实交互控件 |
+
+> [!TIP]
+> `./renderer` 与 `./presets/element-plus` 共享同一 `defaultWidgetRegistry` 单例实例；纯渲染端可搭配 `@atengk/form-designer-vue/renderer` + `@atengk/form-designer-vue/presets/element-plus` 使用以获得最小产物体积。
 
 ### Peer Dependencies 依赖矩阵
 
@@ -227,7 +240,8 @@ const handleSubmit = async () => {
 export type FieldPermission = 'editable' | 'readonly' | 'hidden' | 'required';
 
 /**
- * 流程协同字段权限矩阵。键为字段的 modelKey。
+ * 流程协同字段权限矩阵。支持顶层字段 (applicant)、子表单整表 (items)、
+ * 子表二级列权限 (items.remark) 与行级精确定位 (items[0].remark)。
  */
 export type FieldPermissionMatrix = Record<string, FieldPermission>;
 ```
@@ -237,8 +251,8 @@ export type FieldPermissionMatrix = Record<string, FieldPermission>;
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { AtengFormRenderer } from '@atengk/form-designer-vue';
-import type { FormSchema, FieldPermissionMatrix } from '@atengk/form-designer-vue';
+import { AtengFormRenderer } from '@atengk/form-designer-vue/renderer';
+import type { FormSchema, FieldPermissionMatrix } from '@atengk/form-designer-vue/renderer';
 
 const schema: FormSchema = {
   version: '1.0',
@@ -250,11 +264,13 @@ const schema: FormSchema = {
   ],
 };
 
-// 模拟“部门主管审核”节点：申请人只读，财务意见隐藏，本节点意见必填
+// 模拟“部门主管审核”节点：申请人只读，财务意见隐藏，本节点意见必填；子表可精细控列
 const currentRolePermissions = ref<FieldPermissionMatrix>({
   applicant: 'readonly',
   deptAudit: 'required',
   financeAudit: 'hidden',
+  items: 'readonly', // 锁定明细表增删行
+  'items.remark': 'required', // 放行特定备注列允许编辑且必填
 });
 </script>
 
@@ -266,6 +282,7 @@ const currentRolePermissions = ref<FieldPermissionMatrix>({
 ### 4.3 架构机制与生产边界
 
 - **非破坏性权限叠加**：流程节点权限仅作用于视图渲染流水线，完全不污染底层的 `FormSchema` AST 定义；
+- **子表二级列权限仲裁优先级**：`父级 hidden (整表隐藏豁免)` > `行级 (items[0].col)` > `列级 (items.col)` > `父级 (items)` > `全局 readonly`；当父级处于 `readonly` 但显式开放列级 `editable`/`required` 时，锁定行增删按钮同时放行该列交互与校验；
 - **前端状态真明文与脱敏**：严禁在权限控制中将受保护属性篡改为 `***` 字符串污染数据模型，所有掩码逻辑收敛于只读格式化管道。
 
 ---
@@ -387,7 +404,8 @@ const formData = reactive({
 
 ### 6.3 架构机制与生产边界
 
-- **行作用域隔离**：子表单每一行生成独立行索引上下文，行内字段路径自动编码为 `orderItems[0].price`，在更新与校验时实现精准行列寻址。
+- **行作用域隔离与删行纠偏**：子表单每一行生成独立行索引上下文，行内字段路径自动编码为 `orderItems[0].price`；删除某一行后自动清理失效行错误并前移重映射后续行错误索引，`dialog-list` 弹窗保存前会自动校验所有可见可编辑列并拦截非法草稿。
+- **规范命名与兼容**：官方标准类型为 `'subform'`，同时通过 `isSubFormWidget` 向下兼容读取旧版 `'sub-form'`。
 
 ---
 
@@ -438,7 +456,7 @@ const handleExport = () => {
 
 ### 7.3 架构机制与生产边界
 
-- **属性自举机制**：属性面板内部通过 `AtengFormRenderer` 自身来渲染被选中控件的配置 Schema，实现了“用表单渲染器配置表单渲染器”的高阶自举模式；
+- **属性自举与可视化选项/规则编辑器**：属性面板内部通过 `AtengFormRenderer` 自举渲染专有配置；对于选项类控件（`select`/`radio`/`checkbox`/`cascader`/`transfer`），在 `专用扩展` Tab 内置静态选项（统一写入 `widget.props.options` 并清理顶层旧 `options`）、字典编码与远程接口编辑器；`校验规则` Tab 提供必填、格式类型（`email`/`url`/`number`/`integer`）、区间、正则及触发时机可视化配置，并自动保留通过代码注入的自定义 `validator`/`asyncValidator` 函数规则；
 - **拖拽类型守卫**：内置 `validateDropTarget` 强校验，严禁子表单内嵌套子表单、容器拖入自身或非法递归。
 
 ---
@@ -488,11 +506,20 @@ const jsonSchema = CodeGenerator.toStandardJsonSchema(schema);
 ### 9.1 专属 TypeScript 契约
 
 ```ts
-import type { FormWidgetRegistry } from '@atengk/form-designer-vue';
+import type { FormWidgetRegistry, UploadWidgetOptions } from '@atengk/form-designer-vue/renderer';
 
 /**
  * 次级导出路径：@atengk/form-designer-vue/presets/element-plus
  */
+export interface EcosystemWidgetsOptions {
+  editorComponent?: Component;
+  codeEditorComponent?: Component;
+  signatureComponent?: Component;
+  uploadComponent?: Component;
+  /** 全局默认文件上传直传与钩子配置（可被单个控件 widget.props 覆盖） */
+  uploadOptions?: UploadWidgetOptions;
+}
+
 export declare function registerElementPlusWidgets(
   registry?: FormWidgetRegistry,
 ): FormWidgetRegistry;
@@ -511,23 +538,45 @@ export declare function installElementPlusPreset(
 ```vue
 <script setup lang="ts">
 import { reactive } from 'vue';
-import { AtengFormRenderer, FormWidgetRegistry } from '@atengk/form-designer-vue';
+import { AtengFormRenderer, FormWidgetRegistry } from '@atengk/form-designer-vue/renderer';
 import { installElementPlusPreset } from '@atengk/form-designer-vue/presets/element-plus';
 
-// 初始化并一键注册 Element Plus 15 种官方控件与生态物料
-const registry = installElementPlusPreset(new FormWidgetRegistry());
+// 一键安装 EP 控件与生态物料（自动挂接 input/select/checkbox/upload 等短名别名）
+const registry = installElementPlusPreset(new FormWidgetRegistry(), {
+  uploadOptions: {
+    maxSizeMb: 20,
+    headers: () => ({ Authorization: 'Bearer token' }),
+    httpRequest: async opt => {
+      // 可自定义直传逻辑，支持直接返回 FormUploadFileItem 或 ADR-0010 Result<FormUploadFileItem>
+      return { fileName: opt.file.name, fileUrl: 'https://cdn.example.com/demo.pdf' };
+    },
+  },
+});
 
 const schema = {
   version: '1.0' as const,
   formConfig: { layout: 'vertical' as const },
   widgetList: [
-    { id: 'w1', type: 'el-input', modelKey: 'title', label: '申请标题' },
+    // 短名与 el-* 前缀均可自动解析到对应 EP 控件
+    { id: 'w1', type: 'input', modelKey: 'title', label: '申请标题' },
     { id: 'w2', type: 'el-switch', modelKey: 'urgent', label: '加急状态' },
-    { id: 'w3', type: 'signature', modelKey: 'signImg', label: '手写签名' },
+    {
+      id: 'w3',
+      type: 'date-picker',
+      modelKey: 'period',
+      label: '周期',
+      props: { dateType: 'daterange' },
+    },
+    { id: 'w4', type: 'signature', modelKey: 'signImg', label: '手写签名' },
   ],
 };
 
-const formData = reactive({ title: '', urgent: false, signImg: '' });
+const formData = reactive({
+  title: '',
+  urgent: false,
+  period: ['2026-12-01', '2026-12-14'],
+  signImg: '',
+});
 </script>
 
 <template>
@@ -537,7 +586,11 @@ const formData = reactive({ title: '', urgent: false, signImg: '' });
 
 ### 9.3 架构机制与生产边界
 
-- **动态变量插值与级联重拉**：`DataSourceConfig` 支持 `url: '/api/cities?provinceId={{ provinceId }}'`，当下游检测到上游 `provinceId` 变更时，自动取消未决请求（`AbortController`）并重新发起拉取，同时自动清空下级脏数据。
+- **短名别名透明接管**：`installElementPlusPreset` 在注册 `el-*`（及 `chunk-upload`）时会自动注册 `input`/`textarea`/`input-number`/`select`/`radio`/`checkbox`/`checkbox-group`/`switch`/`date-picker`/`time-picker`/`rate`/`slider`/`color-picker`/`cascader`/`transfer`/`upload` 短名别名，`getAll()` 保持返回 19 条规范适配器，不产生重复菜单；
+- **只读脱壳双轨（`readonly` vs `disabled`）**：`readonly: true` 时全面渲染去禁用灰蒙层的可选中脱壳视图（单行文本格式化、多行滚动展示、选项编码转中文标签、日期区间拼接、开关文本、颜色色块、`code-editor` 只读可复制与 `ElUpload` 纯文件列表）；`disabled: true` 则保留真实控件并禁能（含 `el-transfer` 全项禁选）；
+- **选项单一写入口规范**：设计器写入选项统一收口于 `widget.props.options`，运行时与代码生成器统一通过 `getWidgetOptions(widget)` 优先读取 `props.options` 并兼容回退旧版顶层 `widget.options`；
+- **组件实例级数据源取消**：远程级联请求与 `AbortController` 严格绑定在组件实例作用域内，依赖变化立即中止旧请求并在 `onUnmounted` 确定性清理，避免跨表单缓存泄漏；
+- **动态变量插值与级联重拉**：`DataSourceConfig` 支持 `url: '/api/cities?provinceId={{ provinceId }}'`，当下游检测到上游 `provinceId` 变更时自动重拉，且在 `readonly` 模式下依然保留选项拉取能力以保障编码转标签正确回显。
 
 ---
 
@@ -584,5 +637,6 @@ const formData = reactive({ title: '', urgent: false, signImg: '' });
   --at-form-label-color: var(--el-text-color-regular, #334155);
   --at-form-danger-color: var(--el-color-danger, #ef4444);
   --at-form-info-color: var(--el-color-primary, #3b82f6);
+  --at-form-readonly-max-height: 240px;
 }
 ```

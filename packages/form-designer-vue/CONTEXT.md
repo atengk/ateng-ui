@@ -14,6 +14,10 @@ _Avoid_: FormBuilder, FormEditor, FormCreator, SchemaDesigner
 轻量级无头动态表单运行态渲染高阶容器组件，负责解析 Schema 协议、双向数据绑定、动态联动与表单校验。
 _Avoid_: FormViewer, DynamicForm, FormParser, SchemaRenderer
 
+**RendererSubpath**:
+`@atengk/form-designer-vue/renderer` 运行态纯渲染轻量子路径入口，独立分发 `AtengFormRenderer`、`useFormRenderer`、流程字段权限、规则/校验/数据源引擎与原生保底控件，完全剥离 `sortablejs`、`CodeGenerator`、设计态组件与 `element-plus`。
+_Avoid_: LightRenderer, RuntimeBundle, FormOnlyEntry
+
 **FormCanvas**:
 设计态中央拖拽画板容器，承载控件树的嵌套放置、实时高亮、快速选中与多层级拖拽交互。
 _Avoid_: DesignWorkspace, FormBoard, DragCanvas, FormStage
@@ -82,9 +86,17 @@ _Avoid_: ComponentWrapper, WidgetBridge, FormPlugin, ElementAdapter
 全局或局部控件注册中心，负责维护已注册的控件类型、物料分组索引与适配器实例。
 _Avoid_: ComponentPool, WidgetManager, WidgetFactory
 
+**WidgetTypeAlias**:
+`FormWidgetRegistry` 内置的标准控件无前缀短名与 UI 预设前缀名别名映射机制（如 `input` ↔ `el-input`、`subform` ↔ `sub-form`），确保设计器物料、渲染器与多套 UI 预设无缝互认。
+_Avoid_: TypeMapping, LegacyName, ShortKey
+
 **DataSourceConfig**:
 表单动态数据源标准化配置规约，支持静态选项、全局数据字典与远程异步 API 请求，具备变量插值与下级级联清空重拉能力。
 _Avoid_: OptionLoader, RemoteFetchConfig, ApiSource
+
+**UploadFileMetadata**:
+表单上传控件与表单数据模型双向同步的标准化文件元数据数组契约（`FormUploadFileItem`），包含 `fileName`、`fileUrl`、`objectKey`、`fileId`、`size` 与 `contentType`。
+_Avoid_: FileObject, AttachmentItem, UploadRecord
 
 ### Logic & Governance
 
@@ -95,6 +107,10 @@ _Avoid_: RuleEvaluator, ExpressionRunner, LogicEngine, ScriptSandbox
 **FieldPermissionMatrix**:
 流程协同契约中审批节点对表单各字段的控制矩阵，包含 `editable`、`readonly`、`hidden` 与 `required` 四态且具备最高覆盖优先级。
 _Avoid_: NodePermissions, FieldAuthMap, FlowRuleTable
+
+**ColumnPermissionKey**:
+`FieldPermissionMatrix` 中面向 `DataContainer` 二级明细列（`subformKey.childKey`）及可选行级单元格（`subformKey[rowIndex].childKey`）的细粒度权限控制键规范。
+_Avoid_: CellAuth, SubFieldPerm, TableColumnRule
 
 **AsyncValidatorEngine**:
 对齐 `async-validator` 规范并内置防抖与 `useLatest` 抗竞态防御的表单校验引擎。

@@ -4,7 +4,7 @@
  *
  * 遵循 ADR-0044 规约与容器二分法：
  * 1. LayoutContainer (Grid, Card): 纯排版布局，递归分发子控件，内部字段平铺绑定至根 formData；
- * 2. DataContainer (SubForm): 动态明细子表单，生成独立数组分支与行作用域；
+ * 2. DataContainer (SubForm): 动态明细子表单，透传二级列权限与单元格精细校验；
  * 3. 基础原子控件：标准标签、控件适配器渲染、校验中指示与校验错误提示。
  *
  * @author Ateng
@@ -14,12 +14,14 @@
 import { computed } from 'vue';
 import type { FormWidget } from '../types';
 import type { FormWidgetRegistry } from '../registry';
+import { isSubFormWidget } from '../utils/widget';
 import AtengFormGrid from '../containers/AtengFormGrid.vue';
 import AtengFormCard from '../containers/AtengFormCard.vue';
 import AtengSubForm from '../containers/AtengSubForm.vue';
 
 interface Props {
   widget: FormWidget;
+  formData?: Record<string, unknown>;
   errors?: Record<string, string>;
   validatingFields?: Record<string, boolean>;
   registry: FormWidgetRegistry;
@@ -31,6 +33,10 @@ interface Props {
   isFieldDisabled: (w: FormWidget) => boolean;
   isFieldReadonly: (w: FormWidget) => boolean;
   isFieldRequired: (w: FormWidget) => boolean;
+  isSubFormColumnVisible?: (subFormKey: string, child: FormWidget, rowIndex?: number) => boolean;
+  isSubFormColumnReadonly?: (subFormKey: string, child: FormWidget, rowIndex?: number) => boolean;
+  isSubFormColumnRequired?: (subFormKey: string, child: FormWidget, rowIndex?: number) => boolean;
+  clearSubFormRowErrors?: (subFormKey: string, rowIndex: number) => void;
   getFieldValue: (path: string) => unknown;
   setFieldValue: (path: string, val: unknown) => void;
   validateField: (
@@ -40,17 +46,22 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  formData: () => ({}),
   errors: () => ({}),
   validatingFields: () => ({}),
   effectiveLabelPosition: 'top',
   effectiveLabelWidth: '100px',
   effectiveSize: 'default',
   colon: true,
+  isSubFormColumnVisible: undefined,
+  isSubFormColumnReadonly: undefined,
+  isSubFormColumnRequired: undefined,
+  clearSubFormRowErrors: undefined,
 });
 
 const isGrid = computed(() => props.widget.type === 'grid');
 const isCard = computed(() => props.widget.type === 'card');
-const isSubForm = computed(() => props.widget.type === 'subform' || props.widget.isCollection);
+const isSubForm = computed(() => isSubFormWidget(props.widget));
 
 const modelValue = computed(() => {
   return props.widget.modelKey ? props.getFieldValue(props.widget.modelKey) : undefined;
@@ -82,6 +93,49 @@ const handleBlur = (): void => {
     props.validateField(props.widget.modelKey, 'blur');
   }
 };
+
+// 子表单整表数组更新与单元格精细校验接线
+const handleSubFormRowsUpdate = (rows: Array<Record<string, unknown>>): void => {
+  if (props.widget.modelKey) {
+    props.setFieldValue(props.widget.modelKey, rows);
+  }
+};
+
+const handleSubFormCellValidate = (
+  rowIndex: number,
+  childKey: string,
+  trigger: 'change' | 'blur',
+): void => {
+  if (!props.widget.modelKey || !childKey) return;
+  props.validateField(`${props.widget.modelKey}[${rowIndex}].${childKey}`, trigger);
+};
+
+const handleSubFormRowDelete = (_row: Record<string, unknown>, rowIndex: number): void => {
+  if (props.widget.modelKey && props.clearSubFormRowErrors) {
+    props.clearSubFormRowErrors(props.widget.modelKey, rowIndex);
+  }
+};
+
+const subFormColumnVisible = (child: FormWidget, rowIndex?: number): boolean => {
+  if (props.widget.modelKey && props.isSubFormColumnVisible) {
+    return props.isSubFormColumnVisible(props.widget.modelKey, child, rowIndex);
+  }
+  return child.props?.visible !== false;
+};
+
+const subFormColumnReadonly = (child: FormWidget, rowIndex?: number): boolean => {
+  if (props.widget.modelKey && props.isSubFormColumnReadonly) {
+    return props.isSubFormColumnReadonly(props.widget.modelKey, child, rowIndex);
+  }
+  return isReadonly.value;
+};
+
+const subFormColumnRequired = (child: FormWidget, rowIndex?: number): boolean => {
+  if (props.widget.modelKey && props.isSubFormColumnRequired) {
+    return props.isSubFormColumnRequired(props.widget.modelKey, child, rowIndex);
+  }
+  return Boolean(child.rules?.some(r => r.required));
+};
 </script>
 
 <template>
@@ -92,6 +146,7 @@ const handleBlur = (): void => {
         v-for="child in widget.children"
         :key="child.id"
         :widget="child"
+        :form-data="formData"
         :errors="errors"
         :validating-fields="validatingFields"
         :registry="registry"
@@ -103,6 +158,10 @@ const handleBlur = (): void => {
         :is-field-disabled="isFieldDisabled"
         :is-field-readonly="isFieldReadonly"
         :is-field-required="isFieldRequired"
+        :is-sub-form-column-visible="isSubFormColumnVisible"
+        :is-sub-form-column-readonly="isSubFormColumnReadonly"
+        :is-sub-form-column-required="isSubFormColumnRequired"
+        :clear-sub-form-row-errors="clearSubFormRowErrors"
         :get-field-value="getFieldValue"
         :set-field-value="setFieldValue"
         :validate-field="validateField"
@@ -120,6 +179,7 @@ const handleBlur = (): void => {
         v-for="child in widget.children"
         :key="child.id"
         :widget="child"
+        :form-data="formData"
         :errors="errors"
         :validating-fields="validatingFields"
         :registry="registry"
@@ -131,6 +191,10 @@ const handleBlur = (): void => {
         :is-field-disabled="isFieldDisabled"
         :is-field-readonly="isFieldReadonly"
         :is-field-required="isFieldRequired"
+        :is-sub-form-column-visible="isSubFormColumnVisible"
+        :is-sub-form-column-readonly="isSubFormColumnReadonly"
+        :is-sub-form-column-required="isSubFormColumnRequired"
+        :clear-sub-form-row-errors="clearSubFormRowErrors"
         :get-field-value="getFieldValue"
         :set-field-value="setFieldValue"
         :validate-field="validateField"
@@ -142,11 +206,18 @@ const handleBlur = (): void => {
       v-else-if="isSubForm"
       :widget="widget"
       :model-value="Array.isArray(modelValue) ? (modelValue as Array<Record<string, unknown>>) : []"
+      :form-data="formData"
       :disabled="isDisabled"
       :readonly="isReadonly"
       :errors="errors"
       :registry="registry"
-      @update:model-value="handleValueUpdate"
+      :is-column-visible="subFormColumnVisible"
+      :is-column-readonly="subFormColumnReadonly"
+      :is-column-required="subFormColumnRequired"
+      @update:model-value="handleSubFormRowsUpdate"
+      @cell-change="(rowIdx, childKey) => handleSubFormCellValidate(rowIdx, childKey, 'change')"
+      @cell-blur="(rowIdx, childKey) => handleSubFormCellValidate(rowIdx, childKey, 'blur')"
+      @row-delete="handleSubFormRowDelete"
     />
 
     <!-- 4. 原子基础表单项 (Atomic Widget) -->
@@ -160,7 +231,6 @@ const handleBlur = (): void => {
         'is-readonly': isReadonly,
       }"
     >
-      <!-- 标签区 -->
       <label
         v-if="widget.label"
         class="at-form-item-label"
@@ -173,13 +243,13 @@ const handleBlur = (): void => {
         <span v-if="colon" class="at-colon">:</span>
       </label>
 
-      <!-- 控件渲染区 -->
       <div class="at-form-item-content">
         <component
           :is="registry.get(widget.type)?.component"
           v-if="registry.get(widget.type)"
           :widget="widget"
           :model-value="modelValue"
+          :form-data="formData"
           :disabled="isDisabled"
           :readonly="isReadonly"
           :size="effectiveSize"
@@ -188,13 +258,11 @@ const handleBlur = (): void => {
         />
         <div v-else class="at-widget-missing-fallback">未注册的控件类型: {{ widget.type }}</div>
 
-        <!-- 异步校验中提示 -->
         <div v-if="isValidating" class="at-form-item-validating">
           <span class="at-validating-dot"></span>
           <span>正在校验中...</span>
         </div>
 
-        <!-- 错误校验提示 -->
         <transition name="at-fade">
           <div v-if="hasError && !isValidating" class="at-form-item-error">
             {{ errorMsg }}
@@ -227,7 +295,7 @@ const handleBlur = (): void => {
 }
 
 .at-required-asterisk {
-  color: #ef4444;
+  color: var(--el-color-danger, #ef4444);
   margin-right: 4px;
   font-weight: 700;
 }
@@ -273,7 +341,7 @@ const handleBlur = (): void => {
 }
 
 .at-form-item-error {
-  color: #ef4444;
+  color: var(--el-color-danger, #ef4444);
   font-size: 12px;
   line-height: 1.4;
   margin-top: 4px;

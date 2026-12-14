@@ -26,6 +26,7 @@ import { defaultWidgetRegistry } from '../registry';
 import type { FormWidgetRegistry } from '../registry';
 import { useFormDesigner } from '../composables/useFormDesigner';
 import { createDefaultWidget, findWidgetNode } from '../utils/designer';
+import { isSubFormWidget } from '../utils/widget';
 import AtengFormStencil from './AtengFormStencil.vue';
 import AtengFormOutlineTree from './AtengFormOutlineTree.vue';
 import AtengFormCanvas from './AtengFormCanvas.vue';
@@ -122,10 +123,9 @@ const handleAddFromStencil = (item: {
   const targetParentId =
     activeWidget.value &&
     (activeWidget.value.isContainer ||
-      activeWidget.value.isCollection ||
       activeWidget.value.type === 'grid' ||
       activeWidget.value.type === 'card' ||
-      activeWidget.value.type === 'subform')
+      isSubFormWidget(activeWidget.value))
       ? activeWidget.value.id
       : null;
 

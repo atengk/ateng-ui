@@ -192,7 +192,11 @@ export interface FormWidget {
   isCollection?: boolean;
   /** 容器下属的子控件节点列表 */
   children?: FormWidget[];
-  /** 选项列表 (Select / Radio / Checkbox 静态选项) */
+  /**
+   * 选项列表 (旧版顶层静态选项兼容字段，新 Schema 请统一读写 `widget.props.options`)
+   *
+   * @deprecated 请使用 `widget.props.options` 或 `getWidgetOptions(widget)` 读取
+   */
   options?: Array<{ label: string; value: unknown; disabled?: boolean }>;
 }
 
@@ -253,6 +257,8 @@ export interface WidgetRenderContext {
   modelValue: unknown;
   /** 更新当前字段值的回调 */
   'onUpdate:modelValue': (val: unknown) => void;
+  /** 控件失焦通知回调（用于触发 blur 级字段校验） */
+  onBlur?: () => void;
   /** 完整表单数据只读快照 */
   formData: Record<string, unknown>;
   /** 最终生效的禁用状态 */
@@ -269,6 +275,8 @@ export interface WidgetRenderContext {
 export interface FormWidgetAdapter {
   /** 控件唯一类型标识 */
   type: string;
+  /** 兼容短名或旧版别名列表 (如 ['input'] 映射到 'el-input') */
+  aliases?: string[];
   /** 控件中文展示名称 */
   label: string;
   /** 控件图标 (SVG 字符或类名) */
@@ -311,7 +319,10 @@ export interface FormRendererInstance {
   /** 触发表单全量校验，返回是否通过及错误集 */
   validate: () => Promise<{ valid: boolean; errors: FormValidationErrors }>;
   /** 触发指定字段校验 */
-  validateField: (path: string) => Promise<{ valid: boolean; error?: string }>;
+  validateField: (
+    path: string,
+    trigger?: 'blur' | 'change',
+  ) => Promise<{ valid: boolean; error?: string }>;
   /** 清除全量或特定字段的校验错误状态 */
   clearValidate: (path?: string) => void;
   /** 重置表单所有字段至初始默认值并清除校验状态 */
@@ -576,4 +587,83 @@ export interface StandardJsonSchema {
   properties: Record<string, StandardJsonSchemaProperty>;
   /** 顶层必填属性集合 */
   required?: string[];
+}
+
+/**
+ * 表单上传文件持久化元数据契约（纯 TS，兼容直传返回与 ADR-0010 Result<T> 解包）。
+ */
+export interface FormUploadFileItem {
+  /** 原始文件展示名 */
+  fileName: string;
+  /** 上传后的可访问或下载 URL */
+  fileUrl: string;
+  /** 对象存储键名（可选，如 MinIO / OSS objectKey） */
+  objectKey?: string;
+  /** 文件唯一业务 ID（可选） */
+  fileId?: string;
+  /** 文件大小（字节，可选） */
+  size?: number;
+  /** 文件 MIME 类型（可选） */
+  contentType?: string;
+}
+
+/**
+ * 表单上传控件自定义直传请求上下文。
+ */
+export interface FormUploadRequestOptions {
+  /** 待上传的原始 File 对象 */
+  file: File;
+  /** 表单字段名 */
+  filename: string;
+  /** 目标上传接口地址 */
+  action: string;
+  /** 请求头键值对 */
+  headers?: Record<string, string>;
+  /** 附加表单参数 */
+  data?: Record<string, unknown>;
+  /** 是否携带凭据 */
+  withCredentials?: boolean;
+  /** 请求方法 */
+  method?: string;
+  /** 上传进度通知回调 */
+  onProgress?: (evt: { percent: number }) => void;
+  /** 上传成功回调 */
+  onSuccess?: (response: unknown) => void;
+  /** 上传失败回调 */
+  onError?: (err: Error) => void;
+}
+
+/**
+ * 上传控件全局及字段级配置选项（遵循 ADR-0009，纯 TS 定义不耦合第三方 UI 库类型）。
+ */
+export interface UploadWidgetOptions {
+  /** 自定义文件直传函数（如调用 OSS / MinIO 预签名或自研接口） */
+  httpRequest?: (options: FormUploadRequestOptions) => Promise<unknown> | unknown;
+  /** 自定义请求头或动态请求头工厂（如注入 Authorization Token） */
+  headers?: Record<string, string> | (() => Record<string, string>);
+  /** 默认上传接口 URL */
+  action?: string;
+  /** 点击已上传文件列表项时的预览回调 */
+  onPreview?: (file: FormUploadFileItem) => void;
+  /** 移除文件前的拦截或清理回调，返回 false 或 rejected Promise 可取消移除 */
+  onRemove?: (
+    file: FormUploadFileItem,
+    fileList: FormUploadFileItem[],
+  ) => boolean | void | Promise<boolean | void>;
+  /** 上传或校验异常回调 */
+  onError?: (error: Error, file: File) => void;
+  /** 单文件大小超限回调 */
+  onExceedSize?: (file: File, maxSizeMb: number) => void;
+  /** 单文件最大体积限制（MB） */
+  maxSizeMb?: number;
+  /** 允许接收的文件 MIME 或扩展名列表 (如 '.pdf,.docx,image/*') */
+  accept?: string;
+  /** 最大允许上传文件数量 */
+  limit?: number;
+  /** 是否允许多选 */
+  multiple?: boolean;
+  /** 是否启用拖拽区域外观 */
+  drag?: boolean;
+  /** 是否选择文件后立即自动上传 */
+  autoUpload?: boolean;
 }

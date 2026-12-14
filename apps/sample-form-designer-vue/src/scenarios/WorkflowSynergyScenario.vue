@@ -14,12 +14,12 @@
 
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
-import { AtengFormRenderer } from '@atengk/form-designer-vue';
+import { AtengFormRenderer } from '@atengk/form-designer-vue/renderer';
 import type {
   FormSchema,
   FieldPermissionMatrix,
   FormRendererInstance,
-} from '@atengk/form-designer-vue';
+} from '@atengk/form-designer-vue/renderer';
 
 const formRef = ref<FormRendererInstance | null>(null);
 
@@ -73,11 +73,13 @@ const schema: FormSchema = {
       modelKey: 'department',
       label: '归属部门',
       defaultValue: 'rd',
-      options: [
-        { label: '研发基础设施 (R&D)', value: 'rd' },
-        { label: 'AI 算法工程院 (AI Lab)', value: 'ai' },
-        { label: '产品用户体验 (Design)', value: 'design' },
-      ],
+      props: {
+        options: [
+          { label: '研发基础设施 (R&D)', value: 'rd' },
+          { label: 'AI 算法工程院 (AI Lab)', value: 'ai' },
+          { label: '产品用户体验 (Design)', value: 'design' },
+        ],
+      },
       rules: [{ required: true, message: '请选择归属部门' }],
     },
     {
@@ -224,8 +226,8 @@ function handleReset() {
   <div class="workflow-synergy-scenario">
     <div class="scenario-banner">
       <div class="banner-title">
-        <h3>BPMN 流程协同与节点权限矩阵 (FieldPermissionMatrix) 看板</h3>
-        <el-tag type="primary" effect="dark">流程权限最高优先级 (Node Overrides Schema)</el-tag>
+        <h3>BPMN 流程协同与节点权限矩阵 (./renderer 轻量入口)</h3>
+        <el-tag type="primary" effect="dark">Node Overrides Schema · ./renderer</el-tag>
       </div>
       <p class="banner-desc">
         深度对接 BPMN 流程引擎协同契约：在审批节点流转中无缝切换 editable / readonly / hidden /

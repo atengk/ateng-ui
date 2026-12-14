@@ -24,6 +24,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(__dirname, 'src/index.ts'),
+        renderer: resolve(__dirname, 'src/renderer.ts'),
         'presets/element-plus': resolve(__dirname, 'src/presets/element-plus/index.ts'),
       },
       name: 'AtengFormDesignerVue',

@@ -8,6 +8,7 @@
 
 import { computed } from 'vue';
 import type { FormWidget } from '../../types';
+import { getWidgetOptions } from '../../utils/widget';
 
 interface Props {
   widget: FormWidget;
@@ -30,7 +31,7 @@ const emit = defineEmits<{
 }>();
 
 const options = computed(() => {
-  return props.widget.options || [];
+  return getWidgetOptions(props.widget);
 });
 
 const isSingleCheckbox = computed(() => {

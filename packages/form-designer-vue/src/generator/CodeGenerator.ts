@@ -14,6 +14,7 @@ import type {
   StandardJsonSchemaProperty,
   VueSfcGenOptions,
 } from '../types';
+import { getWidgetOptions, isSubFormWidget, normalizeWidgetShortType } from '../utils/widget';
 
 /**
  * 代码生成器类。
@@ -42,7 +43,7 @@ export class CodeGenerator {
         if (!widget) continue;
 
         // 子表单明细容器
-        if (widget.type === 'sub-form' || widget.containerType === 'data') {
+        if (isSubFormWidget(widget)) {
           if (!widget.modelKey) continue;
           const subProps: Record<string, StandardJsonSchemaProperty> = {};
           const subRequired: string[] = [];
@@ -84,10 +85,9 @@ export class CodeGenerator {
           propDef.default = widget.defaultValue;
         }
 
-        // 提取候选枚举
-        const options = widget.props?.options as
-          Array<{ label: string; value: unknown }> | undefined;
-        if (Array.isArray(options) && options.length > 0) {
+        // 提取候选枚举（统一兼容 props.options 与顶层 options）
+        const options = getWidgetOptions(widget);
+        if (options.length > 0) {
           propDef.enum = options.map(opt => opt.value);
         }
 
@@ -176,7 +176,7 @@ export class CodeGenerator {
 
           result.push({
             id: `widget_${key}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            type: 'sub-form',
+            type: 'subform',
             label: prop.title || key,
             modelKey: key,
             isContainer: true,
@@ -252,7 +252,7 @@ export class CodeGenerator {
         if (!widget) continue;
 
         // 子表单明细：生成 2 条带字段的明细数组
-        if (widget.type === 'sub-form' || widget.containerType === 'data') {
+        if (isSubFormWidget(widget)) {
           if (!widget.modelKey) continue;
           const row1: Record<string, unknown> = {};
           const row2: Record<string, unknown> = {};
@@ -328,7 +328,7 @@ export class CodeGenerator {
       const span = w.layout?.span ?? 24;
       const key = w.modelKey || '';
 
-      if (w.type === 'sub-form' || w.containerType === 'data') {
+      if (isSubFormWidget(w)) {
         return `${indent}<el-col :span="${span}">
 ${indent}  <el-divider content-position="left">${w.label}</el-divider>
 ${indent}  <el-table :data="formData.${key}" border style="width: 100%; margin-bottom: 16px;">
@@ -351,21 +351,26 @@ ${indent}  </el-card>
 ${indent}</el-col>`;
       }
 
-      let innerTag = `<el-input v-model="formData.${key}" placeholder="${(w.props?.placeholder as string) || ''}" />`;
-      if (w.type === 'textarea') {
+      const shortType = normalizeWidgetShortType(w.type);
+      let innerTag = `<el-input v-model="formData.${key}" placeholder="${(w.props?.placeholder as string) || w.placeholder || ''}" />`;
+      if (shortType === 'textarea') {
         innerTag = `<el-input v-model="formData.${key}" type="textarea" :rows="3" />`;
-      } else if (w.type === 'input-number') {
+      } else if (shortType === 'input-number') {
         innerTag = `<el-input-number v-model="formData.${key}" />`;
-      } else if (w.type === 'switch') {
+      } else if (shortType === 'switch') {
         innerTag = `<el-switch v-model="formData.${key}" />`;
-      } else if (w.type === 'rate') {
+      } else if (shortType === 'rate') {
         innerTag = `<el-rate v-model="formData.${key}" />`;
-      } else if (w.type === 'slider') {
+      } else if (shortType === 'slider') {
         innerTag = `<el-slider v-model="formData.${key}" />`;
-      } else if (w.type === 'date-picker') {
-        innerTag = `<el-date-picker v-model="formData.${key}" type="date" value-format="YYYY-MM-DD" />`;
-      } else if (w.type === 'select') {
-        const opts = (w.props?.options as Array<{ label: string; value: unknown }>) || [];
+      } else if (shortType === 'date-picker') {
+        const dateType = (w.props?.dateType as string) || (w.props?.type as string) || 'date';
+        const valueFormat =
+          (w.props?.valueFormat as string) ||
+          (dateType.includes('datetime') ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD');
+        innerTag = `<el-date-picker v-model="formData.${key}" type="${dateType}" value-format="${valueFormat}" />`;
+      } else if (shortType === 'select') {
+        const opts = getWidgetOptions(w);
         innerTag = `<el-select v-model="formData.${key}" placeholder="请选择">
 ${opts.map(o => `${indent}    <el-option label="${o.label}" :value="${JSON.stringify(o.value)}" />`).join('\n')}
 ${indent}  </el-select>`;
@@ -490,7 +495,7 @@ ${templateItems}
  * 辅助映射：根据控件类型映射 JSON Schema 标准基础类型。
  */
 function mapWidgetTypeToJsonSchemaType(widgetType: string): string {
-  switch (widgetType) {
+  switch (normalizeWidgetShortType(widgetType)) {
     case 'input-number':
     case 'slider':
     case 'rate':
@@ -500,7 +505,7 @@ function mapWidgetTypeToJsonSchemaType(widgetType: string): string {
     case 'checkbox-group':
     case 'transfer':
     case 'cascader':
-    case 'upload':
+    case 'chunk-upload':
       return 'array';
     case 'input':
     case 'textarea':
@@ -549,7 +554,7 @@ function generateMockValue(widget: FormWidget): unknown {
   }
 
   // 2. 根据控件类型生成默认类型契约数据
-  switch (widget.type) {
+  switch (normalizeWidgetShortType(widget.type)) {
     case 'input-number':
     case 'slider':
       return 10;
@@ -563,13 +568,17 @@ function generateMockValue(widget: FormWidget): unknown {
       return '#409eff';
     case 'select':
     case 'radio': {
-      const opts = widget.props?.options as Array<{ value: unknown }> | undefined;
-      return opts && opts.length > 0 ? opts[0]?.value : 'option_1';
+      const opts = getWidgetOptions(widget);
+      return opts.length > 0 ? opts[0]?.value : 'option_1';
+    }
+    case 'checkbox': {
+      const opts = getWidgetOptions(widget);
+      return opts.length > 0 ? [opts[0]?.value] : false;
     }
     case 'checkbox-group':
     case 'transfer': {
-      const opts = widget.props?.options as Array<{ value: unknown }> | undefined;
-      return opts && opts.length > 0 ? [opts[0]?.value] : [];
+      const opts = getWidgetOptions(widget);
+      return opts.length > 0 ? [opts[0]?.value] : [];
     }
     case 'textarea':
       return `${widget.label || '输入项'}测试内容`;

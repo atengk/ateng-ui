@@ -9,6 +9,7 @@
 
 import type { ContainerType, DropValidationResult, FormWidget } from '../types';
 import { safeClone } from './path';
+import { isSubFormWidget, normalizeWidgetShortType } from './widget';
 
 /**
  * 生成控件全局唯一标识 ID。
@@ -62,7 +63,7 @@ export function createDefaultWidget(type: string, overrides: Partial<FormWidget>
       ...overrides.props,
     };
     baseWidget.children = overrides.children ? [...overrides.children] : [];
-  } else if (type === 'subform') {
+  } else if (isSubFormWidget(baseWidget)) {
     baseWidget.isCollection = true;
     baseWidget.containerType = 'data';
     baseWidget.modelKey = overrides.modelKey || `items_${id.slice(-4)}`;
@@ -75,12 +76,32 @@ export function createDefaultWidget(type: string, overrides: Partial<FormWidget>
       ...overrides.props,
     };
     baseWidget.children = overrides.children ? [...overrides.children] : [];
-  } else if (type === 'select' || type === 'radio' || type === 'checkbox') {
-    if (!baseWidget.options) {
-      baseWidget.options = [
-        { label: '选项一', value: '1' },
-        { label: '选项二', value: '2' },
-      ];
+  } else {
+    const shortType = normalizeWidgetShortType(type);
+    if (shortType === 'date-picker') {
+      baseWidget.props = {
+        dateType: 'date',
+        valueFormat: 'YYYY-MM-DD',
+        ...baseWidget.props,
+      };
+    } else if (
+      shortType === 'select' ||
+      shortType === 'radio' ||
+      shortType === 'checkbox' ||
+      shortType === 'checkbox-group' ||
+      shortType === 'transfer'
+    ) {
+      const hasStaticOptions =
+        Array.isArray(baseWidget.props?.options) || Array.isArray(overrides.options);
+      if (!hasStaticOptions) {
+        baseWidget.props = {
+          ...(baseWidget.props || {}),
+          options: [
+            { label: '选项一', value: '1' },
+            { label: '选项二', value: '2' },
+          ],
+        };
+      }
     }
   }
 
@@ -91,25 +112,37 @@ export function createDefaultWidget(type: string, overrides: Partial<FormWidget>
  * 获取控件类型的默认展示标签。
  */
 function getDefaultLabel(type: string): string {
-  switch (type) {
+  switch (normalizeWidgetShortType(type)) {
     case 'input':
       return '单行文本';
     case 'textarea':
       return '多行文本';
+    case 'input-number':
+      return '数字输入';
     case 'select':
       return '下拉选择';
     case 'checkbox':
       return '复选框';
+    case 'checkbox-group':
+      return '多选框组';
     case 'radio':
       return '单选框';
     case 'switch':
       return '开关切换';
     case 'date-picker':
       return '日期选择';
+    case 'time-picker':
+      return '时间选择';
     case 'rate':
       return '评分星级';
     case 'slider':
       return '滑块条';
+    case 'color-picker':
+      return '颜色选择';
+    case 'cascader':
+      return '级联选择';
+    case 'transfer':
+      return '穿梭框';
     case 'rich-editor':
       return '富文本创作器';
     case 'code-editor':
@@ -269,10 +302,9 @@ export function validateDropTarget(
   // 4. 目标节点必须是容器或集合
   const isTargetContainer = Boolean(
     targetParent.isContainer ||
-    targetParent.isCollection ||
     targetParent.type === 'grid' ||
     targetParent.type === 'card' ||
-    targetParent.type === 'subform',
+    isSubFormWidget(targetParent),
   );
 
   if (!isTargetContainer) {
@@ -283,17 +315,11 @@ export function validateDropTarget(
   }
 
   // 5. 针对明细数据容器 (DataContainer: SubForm) 的严格隔离守卫
-  const isTargetDataContainer = Boolean(
-    targetParent.isCollection ||
-    targetParent.containerType === 'data' ||
-    targetParent.type === 'subform',
-  );
+  const isTargetDataContainer = isSubFormWidget(targetParent);
 
   if (isTargetDataContainer) {
     // 5.1 严禁在 SubForm 内嵌套 SubForm
-    const isSourceDataContainer = Boolean(
-      source.isCollection || source.containerType === 'data' || source.type === 'subform',
-    );
+    const isSourceDataContainer = isSubFormWidget(source);
     if (isSourceDataContainer) {
       return {
         allowed: false,

@@ -15,14 +15,39 @@
 
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
-import { AtengFormRenderer } from '@atengk/form-designer-vue';
-import type { FormSchema, FormRendererInstance } from '@atengk/form-designer-vue';
+import { AtengFormRenderer } from '@atengk/form-designer-vue/renderer';
+import type {
+  FormSchema,
+  FormRendererInstance,
+  FieldPermissionMatrix,
+} from '@atengk/form-designer-vue/renderer';
 
 const formRef = ref<FormRendererInstance | null>(null);
 
-// 模式控制
+// 模式与二级列权限控制
 const subFormMode = ref<'table' | 'dialog-list'>('table');
 const isReadonly = ref<boolean>(false);
+const columnRole = ref<'default' | 'approver' | 'finance'>('default');
+
+const columnPermissions = computed<FieldPermissionMatrix>(() => {
+  if (columnRole.value === 'approver') {
+    // 审批视角：整表只读锁定增删行，仅显式放开 spec 备注说明允许补充且必填
+    return {
+      items: 'readonly',
+      'items.spec': 'required',
+    };
+  }
+  if (columnRole.value === 'finance') {
+    // 财务视角：隐藏 spec 规格列，name 只读，price 与 quantity 必填
+    return {
+      'items.name': 'readonly',
+      'items.spec': 'hidden',
+      'items.price': 'required',
+      'items.quantity': 'required',
+    };
+  }
+  return {};
+});
 
 // 表单双向绑定数据
 const formData = ref<Record<string, unknown>>({
@@ -76,11 +101,13 @@ const schema = computed<FormSchema>(() => ({
               type: 'select',
               modelKey: 'dept',
               label: '申请部门',
-              options: [
-                { label: '基础架构部 (Infra)', value: 'rd' },
-                { label: 'AI 智能应用院 (AI Lab)', value: 'ai' },
-                { label: '综合管理运营 (Operation)', value: 'op' },
-              ],
+              props: {
+                options: [
+                  { label: '基础架构部 (Infra)', value: 'rd' },
+                  { label: 'AI 智能应用院 (AI Lab)', value: 'ai' },
+                  { label: '综合管理运营 (Operation)', value: 'op' },
+                ],
+              },
             },
             {
               id: 'widget_date',
@@ -251,6 +278,14 @@ const handleFillMockInvalid = (): void => {
           active-text="只读脱壳态 (readonly)"
           inactive-text="编辑填报态"
         />
+
+        <el-divider direction="vertical" />
+
+        <el-radio-group v-model="columnRole" size="small">
+          <el-radio-button value="default">全列可编辑</el-radio-button>
+          <el-radio-button value="approver">表只读+规格列放行</el-radio-button>
+          <el-radio-button value="finance">隐藏规格+必填单价</el-radio-button>
+        </el-radio-group>
       </div>
 
       <div class="toolbar-right">
@@ -286,6 +321,7 @@ const handleFillMockInvalid = (): void => {
           ref="formRef"
           :schema="schema"
           :form-data="formData"
+          :permissions="columnPermissions"
           :readonly="isReadonly"
           @update:form-data="val => (formData = val)"
         />

@@ -206,7 +206,7 @@ describe('CodeGenerator 多协议与代码生成编译器', () => {
     // 查找还原的 SubForm
     const subFormWidget = restoredAst.widgetList.find(w => w.modelKey === 'items');
     expect(subFormWidget).toBeDefined();
-    expect(subFormWidget?.type).toBe('sub-form');
+    expect(subFormWidget?.type).toBe('subform');
     expect(subFormWidget?.isContainer).toBe(true);
     expect(subFormWidget?.containerType).toBe('data');
     expect(subFormWidget?.children?.length).toBe(3);
@@ -253,5 +253,48 @@ describe('CodeGenerator 多协议与代码生成编译器', () => {
     expect(sfcCode).toContain('prop="userName"');
     expect(sfcCode).toContain('<el-table :data="formData.items"');
     expect(sfcCode).toContain('<el-switch v-model="formData.isUrgent"');
+  });
+
+  it('同时兼容规范 subform 与旧版 sub-form 及顶层 widget.options 读取', () => {
+    const compatSchema: FormSchema = {
+      version: '1.0',
+      title: '兼容验证表单',
+      formConfig: { layout: 'vertical' },
+      widgetList: [
+        {
+          id: 'w_legacy_select',
+          type: 'el-select',
+          label: '渠道来源',
+          modelKey: 'channel',
+          options: [{ label: '官网', value: 'web' }],
+          props: {
+            options: [{ label: '移动端优先', value: 'app' }],
+          },
+        },
+        {
+          id: 'w_canonical_subform',
+          type: 'subform',
+          label: '费用明细',
+          modelKey: 'details',
+          children: [
+            {
+              id: 'w_fee',
+              type: 'el-input-number',
+              label: '费用金额',
+              modelKey: 'fee',
+            },
+          ],
+        },
+      ],
+    };
+
+    const jsonSchema = CodeGenerator.toStandardJsonSchema(compatSchema);
+    expect(jsonSchema.properties.channel?.enum).toEqual(['app']);
+    expect(jsonSchema.properties.details?.type).toBe('array');
+
+    const mock = CodeGenerator.toMockData(compatSchema);
+    expect(mock.channel).toBe('app');
+    expect(Array.isArray(mock.details)).toBe(true);
+    expect((mock.details as Array<Record<string, unknown>>).length).toBe(2);
   });
 });

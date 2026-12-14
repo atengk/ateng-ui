@@ -39,7 +39,7 @@ export function registerEcosystemWidgets(
   registry.register(createEditorWidgetAdapter(options.editorComponent));
   registry.register(createCodeEditorWidgetAdapter(options.codeEditorComponent));
   registry.register(createSignatureWidgetAdapter(options.signatureComponent));
-  registry.register(createUploadWidgetAdapter(options.uploadComponent));
+  registry.register(createUploadWidgetAdapter(options.uploadComponent, options.uploadOptions));
   return registry;
 }
 

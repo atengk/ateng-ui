@@ -4,9 +4,9 @@
  *
  * 遵循 ADR-0044 第 7 条规约：
  * 1. 内部直接调用 <AtengFormRenderer /> 递归自举渲染出当前控件专有 Props 配置面板与全局 FormConfig；
- * 2. 具备“基础属性、专有参数、布局几何”分 Tab 组织；
+ * 2. 具备“基础参数、专用扩展（含静态选项/数据源编辑器）、校验规则、布局几何”四段式 Tab；
  * 3. 暴露 #custom-property 具名插槽，为复杂自定义属性配置提供逃生门；
- * 4. 连续输入集成防抖合并标记，与 FormHistoryStack 无缝咬合。
+ * 4. 连续输入集成防抖合并标记，与 FormHistoryStack 无缝咬合，零 Element Plus 依赖。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -16,8 +16,11 @@ import { ref, computed, watch } from 'vue';
 import type { FormWidget, FormConfig, FormSchema } from '../types';
 import { defaultWidgetRegistry } from '../registry';
 import type { FormWidgetRegistry } from '../registry';
-import AtengFormRenderer from './AtengFormRenderer.vue';
 import { getWidgetPropsConfigSchema, globalFormConfigSchema } from '../utils/propertyPresets';
+import { isOptionWidgetType, isSubFormWidget } from '../utils/widget';
+import AtengFormRenderer from './AtengFormRenderer.vue';
+import PropertyOptionsEditor from './property/PropertyOptionsEditor.vue';
+import PropertyRulesEditor from './property/PropertyRulesEditor.vue';
 
 interface Props {
   /** 当前活动选中的控件实体 */
@@ -39,10 +42,17 @@ const emit = defineEmits<{
   'update-form-config': [patch: Partial<FormConfig>];
 }>();
 
-// 属性面板子 Tab
-const activePropTab = ref<'basic' | 'props' | 'layout'>('basic');
+const activePropTab = ref<'basic' | 'props' | 'rules' | 'layout'>('basic');
 
-// 自举专用 Props Schema
+const isFieldWidget = computed<boolean>(() => {
+  if (!props.activeWidget) return false;
+  return !props.activeWidget.isContainer && !isSubFormWidget(props.activeWidget);
+});
+
+const supportsOptions = computed<boolean>(() => {
+  return Boolean(props.activeWidget && isOptionWidgetType(props.activeWidget.type));
+});
+
 const widgetPropsSchema = computed<FormSchema | null>(() => {
   if (!props.activeWidget) {
     return null;
@@ -54,22 +64,22 @@ const widgetPropsSchema = computed<FormSchema | null>(() => {
   return getWidgetPropsConfigSchema(props.activeWidget);
 });
 
-// 临时响应式数据模型（用于向 AtengFormRenderer 双向绑定）
 const widgetPropsData = ref<Record<string, unknown>>({});
 const formConfigData = ref<Record<string, unknown>>({});
 
-// 监听活动控件切换，同步当前 props
 watch(
   () => props.activeWidget,
   widget => {
     if (widget) {
       widgetPropsData.value = { ...(widget.props || {}) };
+      if (!isFieldWidget.value && activePropTab.value === 'rules') {
+        activePropTab.value = 'basic';
+      }
     }
   },
   { immediate: true, deep: true },
 );
 
-// 监听全局配置切换
 watch(
   () => props.formConfig,
   cfg => {
@@ -78,13 +88,11 @@ watch(
   { immediate: true, deep: true },
 );
 
-// 基础属性字段更新 (防抖)
 const handleBasicFieldInput = (key: string, value: unknown): void => {
   if (!props.activeWidget) return;
   emit('update-widget', { [key]: value }, true);
 };
 
-// 必填状态切换 (立即提交)
 const handleRequiredChange = (checked: boolean): void => {
   if (!props.activeWidget) return;
   const currentRules = props.activeWidget.rules ? [...props.activeWidget.rules] : [];
@@ -96,28 +104,23 @@ const handleRequiredChange = (checked: boolean): void => {
         message: `${props.activeWidget.label || '此项'}不能为空`,
       });
     }
-  } else {
-    if (reqIdx >= 0) {
-      currentRules.splice(reqIdx, 1);
-    }
+  } else if (reqIdx >= 0) {
+    currentRules.splice(reqIdx, 1);
   }
   emit('update-widget', { rules: currentRules }, false);
 };
 
-// 布局几何变更
 const handleLayoutChange = (key: 'span' | 'offset', val: number): void => {
   if (!props.activeWidget) return;
   const newLayout = { ...(props.activeWidget.layout || {}), [key]: val };
   emit('update-widget', { layout: newLayout }, false);
 };
 
-// 专有 Props 自举更新
 const handlePropsFormUpdate = (data: Record<string, unknown>): void => {
   widgetPropsData.value = data;
-  emit('update-widget', { props: { ...data } }, true);
+  emit('update-widget', { props: { ...(props.activeWidget?.props || {}), ...data } }, true);
 };
 
-// 全局 FormConfig 自举更新
 const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
   formConfigData.value = data;
   emit('update-form-config', { ...data });
@@ -126,7 +129,6 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
 
 <template>
   <aside class="at-form-property-panel">
-    <!-- 头部标题与标识 -->
     <div class="at-prop-header">
       <div class="at-prop-header__left">
         <span class="at-prop-header__title">
@@ -139,9 +141,7 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
       </div>
     </div>
 
-    <!-- 1. 选中控件状态 -->
     <div v-if="activeWidget" class="at-prop-content">
-      <!-- 属性三段式子 Tab 栏 -->
       <div class="at-prop-tabs">
         <button
           type="button"
@@ -158,6 +158,15 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
           @click="activePropTab = 'props'"
         >
           专用扩展
+        </button>
+        <button
+          v-if="isFieldWidget"
+          type="button"
+          class="at-prop-tab-btn"
+          :class="{ 'is-active': activePropTab === 'rules' }"
+          @click="activePropTab = 'rules'"
+        >
+          校验规则
         </button>
         <button
           type="button"
@@ -216,9 +225,8 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
         </div>
       </div>
 
-      <!-- Tab 2: 专有属性自举渲染与自定义插槽 -->
+      <!-- Tab 2: 专有属性、选项数据源编辑器与自定义插槽 -->
       <div v-else-if="activePropTab === 'props'" class="at-prop-pane">
-        <!-- 宿主逃生门插槽 -->
         <slot
           name="custom-property"
           :widget="activeWidget"
@@ -228,7 +236,12 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
           "
         />
 
-        <!-- 由 <AtengFormRenderer /> 驱动自举渲染 Schema -->
+        <PropertyOptionsEditor
+          v-if="supportsOptions"
+          :widget="activeWidget"
+          @update-widget="(patch, debounced) => emit('update-widget', patch, debounced)"
+        />
+
         <div v-if="widgetPropsSchema" class="at-prop-bootstrap-form">
           <AtengFormRenderer
             :schema="widgetPropsSchema"
@@ -237,12 +250,20 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
           />
         </div>
 
-        <div v-else class="at-prop-empty-hint">
+        <div v-else-if="!supportsOptions" class="at-prop-empty-hint">
           <span>该控件类型无需额外专有配置</span>
         </div>
       </div>
 
-      <!-- Tab 3: 布局几何排版 -->
+      <!-- Tab 3: 字段校验规则可视化配置 -->
+      <div v-else-if="activePropTab === 'rules' && isFieldWidget" class="at-prop-pane">
+        <PropertyRulesEditor
+          :widget="activeWidget"
+          @update-widget="(patch, debounced) => emit('update-widget', patch, debounced)"
+        />
+      </div>
+
+      <!-- Tab 4: 布局几何排版 -->
       <div v-else-if="activePropTab === 'layout'" class="at-prop-pane">
         <div class="at-prop-field">
           <label class="at-prop-label">24 栅格所占列数 (span: 1~24)</label>
@@ -272,7 +293,6 @@ const handleGlobalConfigFormUpdate = (data: Record<string, unknown>): void => {
       </div>
     </div>
 
-    <!-- 2. 未选中控件：全局表单 FormConfig 自举渲染 -->
     <div v-else class="at-prop-global-wrap">
       <div class="at-prop-global-intro">
         <span class="at-prop-global-title">全局表单排版参数</span>

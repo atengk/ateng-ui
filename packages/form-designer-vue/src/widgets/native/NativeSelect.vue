@@ -8,6 +8,7 @@
 
 import { computed } from 'vue';
 import type { FormWidget } from '../../types';
+import { getWidgetOptions } from '../../utils/widget';
 
 interface Props {
   widget: FormWidget;
@@ -31,12 +32,13 @@ const emit = defineEmits<{
 }>();
 
 const options = computed(() => {
-  return props.widget.options || [];
+  return getWidgetOptions(props.widget);
 });
 
 const selectedLabel = computed(() => {
   const match = options.value.find(opt => opt.value === props.modelValue);
-  return match ? match.label : String(props.modelValue ?? '-');
+  if (match) return match.label;
+  return props.modelValue == null || props.modelValue === '' ? '-' : String(props.modelValue);
 });
 
 const onChange = (e: Event): void => {

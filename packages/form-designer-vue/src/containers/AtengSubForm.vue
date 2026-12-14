@@ -3,35 +3,45 @@
  * @atengk/form-designer-vue 动态明细子表单容器控件 (AtengSubForm)。
  *
  * 遵循 ADR-0044 规约，属于 DataContainer 数据容器：
- * 在数据模型中产生独立数组分支（formData.items = [...]），具有行作用域；
- * 原生支持 table 紧凑表格与 dialog-list 卡片弹窗双模交互，具备行内字段校验精确定位。
+ * 1. 支持 table 紧凑表格与 dialog-list 卡片弹窗双模交互；
+ * 2. 原生支持二级列权限矩阵（items.childKey 的 hidden/readonly/editable/required 仲裁）；
+ * 3. 表格编辑实时发射 cell-change / cell-blur 精细校验，弹窗模式保存前触发草稿字段全校验拦截。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
-import { ref, computed } from 'vue';
-import type { FormWidget } from '../types';
+import { ref, computed, onUnmounted } from 'vue';
+import type { FormRule, FormWidget } from '../types';
 import { defaultWidgetRegistry } from '../registry';
 import type { FormWidgetRegistry } from '../registry';
-import { formatReadonlyValue } from '../utils/format';
-import type { ReadonlyFormatOptions } from '../utils/format';
+import { formatReadonlyValue, type ReadonlyFormatOptions } from '../utils/format';
+import { getWidgetOptions } from '../utils/widget';
+import { AsyncValidatorEngine } from '../validator/AsyncValidatorEngine';
 
 interface Props {
   widget: FormWidget;
   modelValue?: Array<Record<string, unknown>>;
+  formData?: Record<string, unknown>;
   disabled?: boolean;
   readonly?: boolean;
   errors?: Record<string, string>;
   registry?: FormWidgetRegistry;
+  isColumnVisible?: (child: FormWidget, rowIndex?: number) => boolean;
+  isColumnReadonly?: (child: FormWidget, rowIndex?: number) => boolean;
+  isColumnRequired?: (child: FormWidget, rowIndex?: number) => boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   modelValue: () => [],
+  formData: () => ({}),
   disabled: false,
   readonly: false,
   errors: () => ({}),
   registry: () => defaultWidgetRegistry,
+  isColumnVisible: undefined,
+  isColumnReadonly: undefined,
+  isColumnRequired: undefined,
 });
 
 const emit = defineEmits<{
@@ -39,7 +49,14 @@ const emit = defineEmits<{
   change: [rows: Array<Record<string, unknown>>];
   'row-add': [row: Record<string, unknown>, index: number];
   'row-delete': [row: Record<string, unknown>, index: number];
+  'cell-change': [rowIndex: number, childModelKey: string, value: unknown];
+  'cell-blur': [rowIndex: number, childModelKey: string];
 }>();
+
+const modalValidator = new AsyncValidatorEngine();
+onUnmounted(() => {
+  modalValidator.clearAll();
+});
 
 const rows = computed<Array<Record<string, unknown>>>(() => {
   return Array.isArray(props.modelValue) ? props.modelValue : [];
@@ -47,6 +64,42 @@ const rows = computed<Array<Record<string, unknown>>>(() => {
 
 const children = computed<FormWidget[]>(() => {
   return props.widget.children || [];
+});
+
+const resolveColumnVisible = (child: FormWidget, rowIndex?: number): boolean => {
+  if (props.isColumnVisible) {
+    return props.isColumnVisible(child, rowIndex);
+  }
+  return child.props?.visible !== false;
+};
+
+const visibleChildren = computed<FormWidget[]>(() => {
+  return children.value.filter(child => resolveColumnVisible(child));
+});
+
+const resolveColumnReadonly = (child: FormWidget, rowIndex?: number): boolean => {
+  if (props.disabled) {
+    return true;
+  }
+  if (props.isColumnReadonly) {
+    return props.isColumnReadonly(child, rowIndex);
+  }
+  return props.readonly;
+};
+
+const resolveColumnRequired = (child: FormWidget, rowIndex?: number): boolean => {
+  if (resolveColumnReadonly(child, rowIndex) || !resolveColumnVisible(child, rowIndex)) {
+    return false;
+  }
+  if (props.isColumnRequired) {
+    return props.isColumnRequired(child, rowIndex);
+  }
+  return Boolean(child.rules?.some(r => r.required));
+};
+
+const hasAnyEditableColumn = computed<boolean>(() => {
+  if (props.disabled) return false;
+  return visibleChildren.value.some(child => !resolveColumnReadonly(child));
 });
 
 const displayMode = computed<'table' | 'dialog-list'>(() => {
@@ -69,7 +122,28 @@ const allowDelete = computed<boolean>(() => {
   return true;
 });
 
-// 构建新行默认数据
+const formatCellReadonly = (child: FormWidget, value: unknown): string => {
+  const opts = getWidgetOptions(child);
+  if (opts.length > 0) {
+    if (value == null || value === '') return '-';
+    if (Array.isArray(value)) {
+      if (value.length === 0) return '-';
+      return value
+        .map(v => {
+          const hit = opts.find(opt => opt.value === v);
+          return hit ? hit.label : String(v);
+        })
+        .join('，');
+    }
+    const matched = opts.find(opt => opt.value === value);
+    if (matched) return matched.label;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.join(' 至 ') : '-';
+  }
+  return formatReadonlyValue(value, (child.props || {}) as ReadonlyFormatOptions);
+};
+
 const createDefaultRow = (): Record<string, unknown> => {
   const row: Record<string, unknown> = {};
   for (const child of children.value) {
@@ -80,7 +154,6 @@ const createDefaultRow = (): Record<string, unknown> => {
   return row;
 };
 
-// 增加一行
 const handleAddRow = (): void => {
   const newRow = createDefaultRow();
   const nextRows = [...rows.value, newRow];
@@ -89,66 +162,95 @@ const handleAddRow = (): void => {
   emit('row-add', newRow, nextRows.length - 1);
 };
 
-// 删除一行
 const handleDeleteRow = (index: number): void => {
   const deletedRow = rows.value[index] || {};
   const nextRows = rows.value.filter((_, idx) => idx !== index);
-  emit('update:modelValue', nextRows);
-  emit('change', nextRows);
   emit('row-delete', deletedRow, index);
-};
-
-// 更新单元格值
-const handleCellChange = (rowIndex: number, modelKey: string, val: unknown): void => {
-  const nextRows = rows.value.map((r, idx) => {
-    if (idx === rowIndex) {
-      return { ...r, [modelKey]: val };
-    }
-    return r;
-  });
   emit('update:modelValue', nextRows);
   emit('change', nextRows);
 };
 
-// 检查单元格校验错误
+const handleCellChange = (rowIndex: number, modelKey: string, val: unknown): void => {
+  const nextRows = rows.value.map((r, idx) => (idx === rowIndex ? { ...r, [modelKey]: val } : r));
+  emit('update:modelValue', nextRows);
+  emit('change', nextRows);
+  emit('cell-change', rowIndex, modelKey, val);
+};
+
+const handleCellBlur = (rowIndex: number, modelKey: string): void => {
+  emit('cell-blur', rowIndex, modelKey);
+};
+
 const getCellError = (rowIndex: number, childModelKey?: string): string | undefined => {
   if (!childModelKey || !props.widget.modelKey) return undefined;
-  const path = `${props.widget.modelKey}[${rowIndex}].${childModelKey}`;
-  return props.errors?.[path];
+  return props.errors?.[`${props.widget.modelKey}[${rowIndex}].${childModelKey}`];
 };
 
-// 弹窗表单交互状态 (dialog-list 模式)
+// 弹窗表单交互状态与独立草稿校验状态 (dialog-list 模式)
 const isModalOpen = ref<boolean>(false);
 const editingRowIndex = ref<number>(-1);
 const editingRowDraft = ref<Record<string, unknown>>({});
+const modalErrors = ref<Record<string, string>>({});
 
 const openAddModal = (): void => {
   editingRowIndex.value = -1;
   editingRowDraft.value = createDefaultRow();
+  modalErrors.value = {};
   isModalOpen.value = true;
 };
 
 const openEditModal = (index: number): void => {
   editingRowIndex.value = index;
   editingRowDraft.value = { ...(rows.value[index] || {}) };
+  modalErrors.value = {};
   isModalOpen.value = true;
 };
 
-const saveModalDraft = (): void => {
+const validateModalDraft = async (): Promise<boolean> => {
+  const rowIdx = editingRowIndex.value >= 0 ? editingRowIndex.value : undefined;
+  const nextErrors: Record<string, string> = {};
+
+  for (const child of visibleChildren.value) {
+    const key = child.modelKey;
+    if (!key || resolveColumnReadonly(child, rowIdx)) continue;
+
+    const rules: FormRule[] = Array.isArray(child.rules) ? [...child.rules] : [];
+    if (resolveColumnRequired(child, rowIdx) && !rules.some(r => Boolean(r.required))) {
+      rules.unshift({
+        required: true,
+        message: `${child.label || key}为必填项`,
+      });
+    }
+    if (rules.length === 0) continue;
+
+    const res = await modalValidator.validateField(
+      `modal_${key}`,
+      rules,
+      editingRowDraft.value[key],
+      editingRowDraft.value,
+    );
+    if (!res.valid && res.error) {
+      nextErrors[key] = res.error;
+    }
+  }
+
+  modalErrors.value = nextErrors;
+  return Object.keys(nextErrors).length === 0;
+};
+
+const saveModalDraft = async (): Promise<void> => {
+  const isValid = await validateModalDraft();
+  if (!isValid) return;
+
   if (editingRowIndex.value === -1) {
-    // 新增
     const nextRows = [...rows.value, { ...editingRowDraft.value }];
     emit('update:modelValue', nextRows);
     emit('change', nextRows);
     emit('row-add', editingRowDraft.value, nextRows.length - 1);
   } else {
-    // 修改
-    const nextRows = rows.value.map((r, idx) => {
-      if (idx === editingRowIndex.value) {
-        return { ...editingRowDraft.value };
-      }
-      return r;
-    });
+    const nextRows = rows.value.map((r, idx) =>
+      idx === editingRowIndex.value ? { ...editingRowDraft.value } : r,
+    );
     emit('update:modelValue', nextRows);
     emit('change', nextRows);
   }
@@ -158,7 +260,6 @@ const saveModalDraft = (): void => {
 
 <template>
   <div class="at-subform" :class="[`mode-${displayMode}`, { 'is-readonly': readonly }]">
-    <!-- 顶栏标题与统计 -->
     <div class="at-subform-header">
       <div class="at-subform-title">
         <span>{{ widget.label || '明细子表单' }}</span>
@@ -180,7 +281,10 @@ const saveModalDraft = (): void => {
         <thead>
           <tr>
             <th class="col-index">#</th>
-            <th v-for="child in children" :key="child.id">
+            <th v-for="child in visibleChildren" :key="child.id">
+              <span v-if="resolveColumnRequired(child)" class="at-subform-required-asterisk"
+                >*</span
+              >
               {{ child.label || child.modelKey }}
             </th>
             <th v-if="allowDelete" class="col-action">操作</th>
@@ -188,7 +292,7 @@ const saveModalDraft = (): void => {
         </thead>
         <tbody>
           <tr v-if="rows.length === 0" class="at-subform-empty-row">
-            <td :colspan="children.length + (allowDelete ? 2 : 1)">
+            <td :colspan="visibleChildren.length + (allowDelete ? 2 : 1)">
               <div class="at-subform-empty-text">
                 {{ widget.props?.emptyText || '暂无明细数据' }}
               </div>
@@ -197,19 +301,14 @@ const saveModalDraft = (): void => {
           <tr v-for="(row, rIdx) in rows" :key="rIdx">
             <td class="col-index">{{ rIdx + 1 }}</td>
             <td
-              v-for="child in children"
+              v-for="child in visibleChildren"
               :key="child.id"
               class="at-subform-cell"
               :class="{ 'has-error': Boolean(getCellError(rIdx, child.modelKey)) }"
             >
               <!-- 只读脱壳渲染 -->
-              <span v-if="readonly" class="at-subform-readonly-cell">
-                {{
-                  formatReadonlyValue(
-                    child.modelKey ? row[child.modelKey] : '',
-                    (child.props || {}) as ReadonlyFormatOptions,
-                  )
-                }}
+              <span v-if="resolveColumnReadonly(child, rIdx)" class="at-subform-readonly-cell">
+                {{ formatCellReadonly(child, child.modelKey ? row[child.modelKey] : '') }}
               </span>
 
               <!-- 编辑控件渲染 -->
@@ -219,22 +318,22 @@ const saveModalDraft = (): void => {
                   v-if="registry.get(child.type) && child.modelKey"
                   :widget="child"
                   :model-value="row[child.modelKey]"
+                  :form-data="formData"
                   :disabled="disabled"
                   size="small"
                   @update:model-value="
                     (val: unknown) => child.modelKey && handleCellChange(rIdx, child.modelKey, val)
                   "
+                  @blur="() => child.modelKey && handleCellBlur(rIdx, child.modelKey)"
                 />
                 <span v-else>{{ child.modelKey ? row[child.modelKey] : '-' }}</span>
 
-                <!-- 单元格校验错误提示 -->
                 <div v-if="getCellError(rIdx, child.modelKey)" class="at-subform-cell-error">
                   {{ getCellError(rIdx, child.modelKey) }}
                 </div>
               </div>
             </td>
 
-            <!-- 操作列 -->
             <td v-if="allowDelete" class="col-action">
               <button
                 type="button"
@@ -260,7 +359,7 @@ const saveModalDraft = (): void => {
           <span class="card-item-badge">#{{ rIdx + 1 }}</span>
           <div class="card-item-actions">
             <button
-              v-if="!readonly"
+              v-if="!disabled && (!readonly || hasAnyEditableColumn)"
               type="button"
               class="at-subform-btn-link"
               @click="openEditModal(rIdx)"
@@ -279,15 +378,10 @@ const saveModalDraft = (): void => {
         </div>
 
         <div class="card-item-fields">
-          <div v-for="child in children" :key="child.id" class="card-field-row">
+          <div v-for="child in visibleChildren" :key="child.id" class="card-field-row">
             <span class="card-field-label">{{ child.label || child.modelKey }}:</span>
             <span class="card-field-val">
-              {{
-                formatReadonlyValue(
-                  child.modelKey ? row[child.modelKey] : '',
-                  (child.props || {}) as ReadonlyFormatOptions,
-                )
-              }}
+              {{ formatCellReadonly(child, child.modelKey ? row[child.modelKey] : '') }}
             </span>
             <div v-if="getCellError(rIdx, child.modelKey)" class="at-subform-cell-error">
               {{ getCellError(rIdx, child.modelKey) }}
@@ -307,17 +401,51 @@ const saveModalDraft = (): void => {
           <button type="button" class="modal-close-btn" @click="isModalOpen = false">×</button>
         </div>
         <div class="modal-body">
-          <div v-for="child in children" :key="child.id" class="modal-form-item">
-            <label class="modal-form-label">{{ child.label || child.modelKey }}</label>
+          <div
+            v-for="child in visibleChildren"
+            :key="child.id"
+            class="modal-form-item"
+            :class="{ 'has-error': Boolean(child.modelKey && modalErrors[child.modelKey]) }"
+          >
+            <label class="modal-form-label">
+              <span
+                v-if="
+                  resolveColumnRequired(child, editingRowIndex >= 0 ? editingRowIndex : undefined)
+                "
+                class="at-subform-required-asterisk"
+              >
+                *
+              </span>
+              {{ child.label || child.modelKey }}
+            </label>
+            <span
+              v-if="
+                resolveColumnReadonly(child, editingRowIndex >= 0 ? editingRowIndex : undefined)
+              "
+              class="at-subform-readonly-cell"
+            >
+              {{ formatCellReadonly(child, child.modelKey ? editingRowDraft[child.modelKey] : '') }}
+            </span>
             <component
               :is="registry.get(child.type)?.component"
-              v-if="registry.get(child.type) && child.modelKey"
+              v-else-if="registry.get(child.type) && child.modelKey"
               :widget="child"
               :model-value="editingRowDraft[child.modelKey]"
+              :form-data="formData"
               @update:model-value="
-                (val: unknown) => child.modelKey && (editingRowDraft[child.modelKey] = val)
+                (val: unknown) => {
+                  if (child.modelKey) {
+                    editingRowDraft[child.modelKey] = val;
+                    if (modalErrors[child.modelKey]) {
+                      delete modalErrors[child.modelKey];
+                    }
+                  }
+                }
               "
             />
+            <div v-if="child.modelKey && modalErrors[child.modelKey]" class="at-subform-cell-error">
+              {{ modalErrors[child.modelKey] }}
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -364,6 +492,12 @@ const saveModalDraft = (): void => {
   color: var(--at-form-subtext-color, #64748b);
 }
 
+.at-subform-required-asterisk {
+  color: var(--el-color-danger, #ef4444);
+  margin-right: 3px;
+  font-weight: 700;
+}
+
 .at-subform-btn {
   padding: 6px 14px;
   font-size: 13px;
@@ -374,12 +508,7 @@ const saveModalDraft = (): void => {
   color: var(--at-form-text-color, #334155);
 }
 
-.at-subform-btn-add {
-  background: var(--at-form-primary-color, #3b82f6);
-  color: #ffffff;
-  border-color: var(--at-form-primary-color, #3b82f6);
-}
-
+.at-subform-btn-add,
 .at-subform-btn-primary {
   background: var(--at-form-primary-color, #3b82f6);
   color: #ffffff;
@@ -424,11 +553,16 @@ const saveModalDraft = (): void => {
 }
 
 .at-subform-cell.has-error {
-  background-color: #fef2f2;
+  background-color: var(--el-color-danger-light-9, #fef2f2);
+}
+
+.at-subform-readonly-cell {
+  color: var(--at-form-text-color, #1e293b);
+  user-select: text;
 }
 
 .at-subform-cell-error {
-  color: #ef4444;
+  color: var(--el-color-danger, #ef4444);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -436,7 +570,7 @@ const saveModalDraft = (): void => {
 .at-subform-btn-delete {
   background: none;
   border: none;
-  color: #ef4444;
+  color: var(--el-color-danger, #ef4444);
   cursor: pointer;
   font-size: 12px;
 }
@@ -459,7 +593,7 @@ const saveModalDraft = (): void => {
   border: 1px solid var(--at-form-border-color, #e2e8f0);
   border-radius: 8px;
   padding: 12px 16px;
-  background: #ffffff;
+  background: var(--at-form-bg-color, #ffffff);
 }
 
 .card-item-header {
@@ -488,7 +622,7 @@ const saveModalDraft = (): void => {
 }
 
 .at-subform-btn-link.is-danger {
-  color: #ef4444;
+  color: var(--el-color-danger, #ef4444);
 }
 
 .card-field-row {
@@ -504,7 +638,7 @@ const saveModalDraft = (): void => {
 }
 
 .card-field-val {
-  color: #1e293b;
+  color: var(--at-form-text-color, #1e293b);
   font-weight: 500;
 }
 
@@ -519,7 +653,7 @@ const saveModalDraft = (): void => {
 }
 
 .at-subform-modal-content {
-  background: #ffffff;
+  background: var(--at-form-bg-color, #ffffff);
   border-radius: 8px;
   width: 90%;
   max-width: 500px;

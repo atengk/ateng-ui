@@ -17,7 +17,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import { AtengFormRenderer } from '../src';
-import type { FormSchema, FormRendererInstance } from '../src';
+import type { FormSchema, FormRendererInstance, FieldPermissionMatrix } from '../src';
 
 describe('AtengSubForm & LayoutContainer', () => {
   let wrapper: ReturnType<typeof mount> | null = null;
@@ -363,5 +363,156 @@ describe('AtengSubForm & LayoutContainer', () => {
     expect(readonlyCells[0].text()).toBe('高配工作站');
     // 单价具有 format: 'currency' 格式化为 ¥ 19,999.00
     expect(readonlyCells[1].text()).toBe('¥ 19,999.00');
+  });
+
+  it('应该支持二级列权限矩阵 (items.childKey)：隐藏豁免、父级只读下放行显式可编辑列且锁定增删', async () => {
+    const permSchema: FormSchema = {
+      version: '1.0',
+      formConfig: { layout: 'vertical' },
+      widgetList: [
+        {
+          id: 'w_items_perm',
+          type: 'subform',
+          modelKey: 'items',
+          label: '审批明细',
+          isCollection: true,
+          children: [
+            {
+              id: 'c_name',
+              type: 'input',
+              modelKey: 'name',
+              label: '物品名称',
+              rules: [{ required: true, message: '物品名称必填' }],
+            },
+            {
+              id: 'c_cost',
+              type: 'input',
+              modelKey: 'secretCost',
+              label: '内部成本',
+              rules: [{ required: true, message: '内部成本必填' }],
+            },
+            {
+              id: 'c_remark',
+              type: 'input',
+              modelKey: 'remark',
+              label: '审批备注',
+            },
+          ],
+        },
+      ],
+    };
+
+    const formData = ref<Record<string, unknown>>({
+      items: [{ name: '笔记本电脑', secretCost: '', remark: '' }],
+    });
+
+    // 父级 items 为 readonly 锁定增删；secretCost 隐藏并豁免必填；remark 显式放行 required
+    const permissions: FieldPermissionMatrix = {
+      items: 'readonly',
+      'items.secretCost': 'hidden',
+      'items.remark': 'required',
+    };
+
+    wrapper = mount(AtengFormRenderer, {
+      props: {
+        schema: permSchema,
+        permissions,
+        formData: formData.value,
+        'onUpdate:formData': (val: Record<string, unknown>) => {
+          formData.value = val;
+        },
+      },
+    });
+
+    // 1. 隐藏列在表头与内容中不可见
+    expect(wrapper.text()).not.toContain('内部成本');
+    // 2. 增删按钮被父级 readonly 锁定
+    expect(wrapper.find('.at-subform-btn-add').exists()).toBe(false);
+    expect(wrapper.find('.at-subform-btn-delete').exists()).toBe(false);
+    // 3. name 只读，remark 可输入
+    const remarkInputs = wrapper.findAll('.at-subform-table tbody input.at-native-input');
+    expect(remarkInputs.length).toBe(1);
+    expect(wrapper.findAll('.at-subform-readonly-cell').length).toBe(1);
+
+    // 4. 全表单校验：secretCost 被 hidden 豁免，remark 为显式 required 拦截
+    const formRef = wrapper.vm as unknown as FormRendererInstance;
+    const res = await formRef.validate();
+    expect(res.valid).toBe(false);
+    expect(res.errors['items[0].secretCost']).toBeUndefined();
+    expect(res.errors['items[0].remark']).toContain('必填');
+  });
+
+  it('应该在删行后自动清理并前移重映射校验错误，且在 dialog-list 弹窗拦截非法草稿', async () => {
+    const formData = ref<Record<string, unknown>>({
+      items: [
+        { name: '第一行', price: 10 },
+        { name: '', price: 20 },
+      ],
+    });
+
+    wrapper = mount(AtengFormRenderer, {
+      props: {
+        schema: subFormSchema,
+        formData: formData.value,
+        'onUpdate:formData': (val: Record<string, unknown>) => {
+          formData.value = val;
+        },
+      },
+    });
+
+    const formRef = wrapper.vm as unknown as FormRendererInstance;
+    await formRef.validate();
+    await nextTick();
+    expect(wrapper.find('.at-subform-cell-error').text()).toBe('商品名称不能为空');
+
+    // 删除第一行，原第二行错误前移到 items[0].name 后再删第二行应完全清空
+    const deleteBtns = wrapper.findAll('.at-subform-btn-delete');
+    await deleteBtns[0].trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('.at-subform-cell-error').length).toBe(1);
+
+    // dialog-list 弹窗校验拦截
+    const dialogRequiredSchema: FormSchema = {
+      version: '1.0',
+      formConfig: { layout: 'vertical' },
+      widgetList: [
+        {
+          id: 'sf_dlg',
+          type: 'subform',
+          modelKey: 'contacts',
+          label: '联系人',
+          props: { displayMode: 'dialog-list' },
+          children: [
+            {
+              id: 'dlg_name',
+              type: 'input',
+              modelKey: 'name',
+              label: '姓名',
+              defaultValue: '',
+              rules: [{ required: true, message: '联系人姓名不能为空' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    wrapper.unmount();
+    wrapper = mount(AtengFormRenderer, {
+      props: {
+        schema: dialogRequiredSchema,
+        formData: { contacts: [] },
+      },
+    });
+
+    await wrapper.find('.at-subform-btn-add').trigger('click');
+    await nextTick();
+    await wrapper.find('.at-subform-modal-overlay .at-subform-btn-primary').trigger('click');
+    await nextTick();
+
+    // 校验未通过，弹窗保持开启且展示错误文案
+    expect(wrapper.find('.at-subform-modal-overlay').exists()).toBe(true);
+    expect(wrapper.find('.at-subform-modal-overlay .at-subform-cell-error').text()).toBe(
+      '联系人姓名不能为空',
+    );
   });
 });

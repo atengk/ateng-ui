@@ -72,12 +72,6 @@ const emit = defineEmits<{
   'draft-cleared': [];
 }>();
 
-// 向上向下注入响应式 formData，供深度嵌套组件或数据源适配器读取依赖
-provide(
-  'ateng_form_data',
-  computed(() => props.formData),
-);
-
 // 实例化无头响应式状态机
 const renderer = useFormRenderer({
   schema: () => props.schema,
@@ -90,6 +84,7 @@ const renderer = useFormRenderer({
 });
 
 const {
+  formData: internalFormData,
   errors,
   validating,
   validatingFields,
@@ -101,11 +96,21 @@ const {
   isFieldDisabled,
   isFieldReadonly,
   isFieldRequired,
+  isSubFormColumnVisible,
+  isSubFormColumnReadonly,
+  isSubFormColumnRequired,
+  clearSubFormRowErrors,
   validate,
   validateField,
   clearValidate,
   resetFields,
 } = renderer;
+
+// 向上向下注入实时内部响应式 formData，供深度嵌套组件或数据源适配器读取依赖
+provide(
+  'ateng_form_data',
+  computed(() => internalFormData.value),
+);
 
 // 计算有效的布局配置
 const effectiveLayout = computed(() => {
@@ -253,6 +258,7 @@ defineExpose({
       <template v-for="widget in schema.widgetList" :key="widget.id">
         <AtengFormItemRenderer
           :widget="widget"
+          :form-data="internalFormData"
           :errors="errors"
           :validating-fields="validatingFields"
           :registry="registry"
@@ -264,6 +270,10 @@ defineExpose({
           :is-field-disabled="isFieldDisabled"
           :is-field-readonly="isFieldReadonly"
           :is-field-required="isFieldRequired"
+          :is-sub-form-column-visible="isSubFormColumnVisible"
+          :is-sub-form-column-readonly="isSubFormColumnReadonly"
+          :is-sub-form-column-required="isSubFormColumnRequired"
+          :clear-sub-form-row-errors="clearSubFormRowErrors"
           :get-field-value="getFieldValue"
           :set-field-value="setFieldValue"
           :validate-field="validateField"

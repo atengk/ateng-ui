@@ -84,6 +84,12 @@ export {
 } from './utils/designer';
 export { getWidgetPropsConfigSchema, globalFormConfigSchema } from './utils/propertyPresets';
 export {
+  getWidgetOptions,
+  isSubFormWidget,
+  isOptionWidgetType,
+  normalizeWidgetShortType,
+} from './utils/widget';
+export {
   formatReadonlyValue,
   formatCurrency,
   formatPhone,
@@ -126,6 +132,9 @@ export type {
   VueSfcGenOptions,
   StandardJsonSchema,
   StandardJsonSchemaProperty,
+  FormUploadFileItem,
+  FormUploadRequestOptions,
+  UploadWidgetOptions,
 } from './types';
 
 /**

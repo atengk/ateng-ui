@@ -12,6 +12,11 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./renderer": {
+      "types": "./dist/renderer.d.ts",
+      "import": "./dist/renderer.js",
+      "require": "./dist/renderer.cjs"
+    },
     "./presets/element-plus": {
       "types": "./dist/presets/element-plus/index.d.ts",
       "import": "./dist/presets/element-plus.js",

@@ -2,7 +2,7 @@
  * @atengk/form-designer-vue 无头表单运行态响应式状态机。
  *
  * 遵循 ADR-0002 (Vue 3.5 toValue 解包)、ADR-0013 与 ADR-0044 规约，
- * 纯状态机编排，负责数据双向流、路径存取、流程权限仲裁与 AsyncValidatorEngine 校验生命周期。
+ * 纯状态机编排，负责数据双向流、路径存取、二级子表流程权限仲裁与 AsyncValidatorEngine 校验生命周期。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -19,6 +19,7 @@ import type {
   FormRule,
 } from '../types';
 import { getByPath, setByPath, safeClone } from '../utils/path';
+import { isSubFormWidget } from '../utils/widget';
 import { AsyncValidatorEngine } from '../validator/AsyncValidatorEngine';
 import { DynamicRuleEngine } from '../rules/DynamicRuleEngine';
 
@@ -39,72 +40,188 @@ export interface UseFormRendererOptions {
   onFieldChange?: (field: string, value: unknown, data: Record<string, unknown>) => void;
 }
 
+interface ParsedSubFormCellPath {
+  subFormKey: string;
+  rowIndex: number;
+  childKey: string;
+}
+
+/**
+ * 解析子表单元格路径，如 `items[0].name` -> `{ subFormKey: 'items', rowIndex: 0, childKey: 'name' }`。
+ */
+function parseSubFormCellPath(path: string): ParsedSubFormCellPath | null {
+  const match = path.match(/^(.+)\[(\d+)\]\.([^.[\]]+)$/);
+  if (!match || !match[1] || !match[2] || !match[3]) {
+    return null;
+  }
+  return {
+    subFormKey: match[1],
+    rowIndex: Number(match[2]),
+    childKey: match[3],
+  };
+}
+
+/**
+ * 递归收集 Schema 中所有字段的默认值。
+ */
+function extractDefaultValues(widgets: FormWidget[]): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if (!Array.isArray(widgets)) return result;
+
+  for (const widget of widgets) {
+    if (isSubFormWidget(widget)) {
+      if (widget.modelKey) {
+        setByPath(
+          result,
+          widget.modelKey,
+          widget.defaultValue !== undefined ? widget.defaultValue : [],
+        );
+      }
+    } else {
+      if (widget.modelKey && widget.defaultValue !== undefined) {
+        setByPath(result, widget.modelKey, widget.defaultValue);
+      }
+      if (widget.children && Array.isArray(widget.children)) {
+        const childDefaults = extractDefaultValues(widget.children);
+        Object.assign(result, childDefaults);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * 递归扁平收集全量控件（包括容器内部子控件）。
+ */
+function collectAllWidgets(widgets: FormWidget[]): FormWidget[] {
+  const result: FormWidget[] = [];
+  if (!Array.isArray(widgets)) return result;
+
+  for (const widget of widgets) {
+    result.push(widget);
+    if (widget.children && Array.isArray(widget.children)) {
+      result.push(...collectAllWidgets(widget.children));
+    }
+  }
+  return result;
+}
+
 export function useFormRenderer(options: UseFormRendererOptions) {
-  // 内部表单响应式状态
   const internalFormData = ref<Record<string, unknown>>({});
-  // 校验错误字典
   const errors = ref<FormValidationErrors>({});
-  // 正在进行异步校验的字段映射
   const validatingFields = ref<Record<string, boolean>>({});
-  // 校验引擎实例
   const validatorEngine = new AsyncValidatorEngine();
 
-  // 是否存在任何正在进行中的异步校验
   const isValidating = computed(() => {
     return Object.values(validatingFields.value).some(Boolean);
   });
 
-  // 初始默认数据快照（用于 resetFields）
   let initialDataSnapshot: Record<string, unknown> = {};
 
-  // 作用域销毁时清理所有在途定时器与请求
   if (getCurrentScope()) {
     onScopeDispose(() => {
       validatorEngine.clearAll();
     });
   }
 
-  // 递归收集 Schema 中所有字段的默认值
-  const extractDefaultValues = (widgets: FormWidget[]): Record<string, unknown> => {
-    const result: Record<string, unknown> = {};
-    if (!Array.isArray(widgets)) return result;
+  /**
+   * 依据权限矩阵与全局只读开关，仲裁指定路径的最终流程权限。
+   * 子表单元格优先级：父级 hidden > 行级 key > 列级 key > 父级权限 > 全局 readonly。
+   */
+  const resolvePathPermission = (path: string): FieldPermission => {
+    const perms = toValue(options.permissions);
+    const defaultPerm: FieldPermission = toValue(options.readonly) ? 'readonly' : 'editable';
+    const parsed = parseSubFormCellPath(path);
 
-    for (const widget of widgets) {
-      if (widget.isCollection || widget.type === 'subform') {
-        if (widget.modelKey) {
-          setByPath(
-            result,
-            widget.modelKey,
-            widget.defaultValue !== undefined ? widget.defaultValue : [],
-          );
-        }
-      } else {
-        if (widget.modelKey && widget.defaultValue !== undefined) {
-          setByPath(result, widget.modelKey, widget.defaultValue);
-        }
-        if (widget.children && Array.isArray(widget.children)) {
-          const childDefaults = extractDefaultValues(widget.children);
-          Object.assign(result, childDefaults);
-        }
+    if (parsed) {
+      if (perms?.[parsed.subFormKey] === 'hidden') {
+        return 'hidden';
       }
+      if (perms && path in perms && perms[path]) {
+        return perms[path] as FieldPermission;
+      }
+      const colKey = `${parsed.subFormKey}.${parsed.childKey}`;
+      if (perms && colKey in perms && perms[colKey]) {
+        return perms[colKey] as FieldPermission;
+      }
+      if (perms && parsed.subFormKey in perms && perms[parsed.subFormKey]) {
+        return perms[parsed.subFormKey] as FieldPermission;
+      }
+      return defaultPerm;
     }
-    return result;
+
+    if (perms && path in perms && perms[path]) {
+      return perms[path] as FieldPermission;
+    }
+    return defaultPerm;
   };
 
   /**
-   * 递归扁平收集全量控件（包括容器内部子控件）。
+   * 查询子表单指定列（或行内具体单元格）的最终权限。
    */
-  const collectAllWidgets = (widgets: FormWidget[]): FormWidget[] => {
-    const result: FormWidget[] = [];
-    if (!Array.isArray(widgets)) return result;
+  const getSubFormColumnPermission = (
+    subFormKey: string,
+    childKey: string,
+    rowIndex?: number,
+  ): FieldPermission => {
+    const perms = toValue(options.permissions);
+    const defaultPerm: FieldPermission = toValue(options.readonly) ? 'readonly' : 'editable';
 
-    for (const widget of widgets) {
-      result.push(widget);
-      if (widget.children && Array.isArray(widget.children)) {
-        result.push(...collectAllWidgets(widget.children));
+    if (perms?.[subFormKey] === 'hidden') {
+      return 'hidden';
+    }
+    if (typeof rowIndex === 'number') {
+      const rowKey = `${subFormKey}[${rowIndex}].${childKey}`;
+      if (perms && rowKey in perms && perms[rowKey]) {
+        return perms[rowKey] as FieldPermission;
       }
     }
-    return result;
+    const colKey = `${subFormKey}.${childKey}`;
+    if (perms && colKey in perms && perms[colKey]) {
+      return perms[colKey] as FieldPermission;
+    }
+    if (perms && subFormKey in perms && perms[subFormKey]) {
+      return perms[subFormKey] as FieldPermission;
+    }
+    return defaultPerm;
+  };
+
+  const isSubFormColumnVisible = (
+    subFormKey: string,
+    child: FormWidget,
+    rowIndex?: number,
+  ): boolean => {
+    if (child.modelKey) {
+      const perm = getSubFormColumnPermission(subFormKey, child.modelKey, rowIndex);
+      if (perm === 'hidden') {
+        return false;
+      }
+    }
+    return DynamicRuleEngine.evaluateWidget(child, internalFormData.value).visible;
+  };
+
+  const isSubFormColumnReadonly = (
+    subFormKey: string,
+    child: FormWidget,
+    rowIndex?: number,
+  ): boolean => {
+    if (!child.modelKey) {
+      return Boolean(toValue(options.readonly));
+    }
+    return getSubFormColumnPermission(subFormKey, child.modelKey, rowIndex) === 'readonly';
+  };
+
+  const isSubFormColumnRequired = (
+    subFormKey: string,
+    child: FormWidget,
+    rowIndex?: number,
+  ): boolean => {
+    if (child.modelKey) {
+      const perm = getSubFormColumnPermission(subFormKey, child.modelKey, rowIndex);
+      if (perm === 'required') return true;
+      if (perm === 'readonly' || perm === 'hidden') return false;
+    }
+    return DynamicRuleEngine.evaluateWidget(child, internalFormData.value).required;
   };
 
   /**
@@ -146,18 +263,15 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     }
 
     if (hasChanged) {
-      const updatedSnapshot = { ...internalFormData.value };
-      options.onUpdateFormData?.(updatedSnapshot);
+      options.onUpdateFormData?.({ ...internalFormData.value });
     }
   };
 
-  // 初始化数据流
   const initFormData = (): void => {
     const currentSchema = toValue(options.schema);
     const defaults = currentSchema ? extractDefaultValues(currentSchema.widgetList) : {};
     const external = toValue(options.formData);
 
-    // 合并外部传入的数据与 Schema 默认值
     const merged = { ...defaults, ...(external || {}) };
     internalFormData.value = safeClone(merged);
     applyFormulaRules();
@@ -166,7 +280,6 @@ export function useFormRenderer(options: UseFormRendererOptions) {
 
   initFormData();
 
-  // 监听外部 formData 变更，同步到内部状态（防环形触发）
   watch(
     () => toValue(options.formData),
     newVal => {
@@ -178,128 +291,145 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     { deep: true },
   );
 
-  // 监听流程节点权限变更，若字段变为 hidden 或 readonly 则自动清理残余校验错误
+  // 监听流程节点权限变更，同步清理变为 hidden 或 readonly 的字段及子表关联错误
   watch(
     () => toValue(options.permissions),
     newPerms => {
       if (!newPerms) return;
-      for (const [key, perm] of Object.entries(newPerms)) {
-        if (perm === 'hidden' || perm === 'readonly') {
-          if (errors.value[key]) {
-            const nextErrors = { ...errors.value };
-            delete nextErrors[key];
-            errors.value = nextErrors;
-          }
+      const nextErrors = { ...errors.value };
+      let changed = false;
+
+      for (const errPath of Object.keys(nextErrors)) {
+        const effectivePerm = resolvePathPermission(errPath);
+        if (effectivePerm === 'hidden' || effectivePerm === 'readonly') {
+          validatorEngine.cancelField(errPath);
+          delete nextErrors[errPath];
+          changed = true;
         }
+      }
+
+      if (changed) {
+        errors.value = nextErrors;
       }
     },
     { deep: true },
   );
 
   /**
-   * 获取指定路径的字段值。
+   * 删行后清理被删除行校验错误，并将后续行错误键自动前移重映射。
    */
+  const clearSubFormRowErrors = (subFormKey: string, deletedRowIndex: number): void => {
+    if (!subFormKey || deletedRowIndex < 0) return;
+
+    const prefix = `${subFormKey}[`;
+    const nextErrors: FormValidationErrors = {};
+    const nextValidating: Record<string, boolean> = {};
+
+    for (const [errPath, errMsg] of Object.entries(errors.value)) {
+      if (!errPath.startsWith(prefix)) {
+        nextErrors[errPath] = errMsg;
+        continue;
+      }
+      const parsed = parseSubFormCellPath(errPath);
+      if (!parsed || parsed.subFormKey !== subFormKey) {
+        nextErrors[errPath] = errMsg;
+        continue;
+      }
+      validatorEngine.cancelField(errPath);
+      if (parsed.rowIndex < deletedRowIndex) {
+        nextErrors[errPath] = errMsg;
+      } else if (parsed.rowIndex > deletedRowIndex) {
+        const shiftedPath = `${subFormKey}[${parsed.rowIndex - 1}].${parsed.childKey}`;
+        validatorEngine.cancelField(shiftedPath);
+        nextErrors[shiftedPath] = errMsg;
+      }
+    }
+
+    for (const [valPath, flag] of Object.entries(validatingFields.value)) {
+      if (!valPath.startsWith(prefix)) {
+        nextValidating[valPath] = flag;
+      }
+    }
+
+    errors.value = nextErrors;
+    validatingFields.value = nextValidating;
+  };
+
   const getFieldValue = (path: string): unknown => {
     return getByPath(internalFormData.value, path);
   };
 
-  /**
-   * 设置指定路径的字段值并触发通知。
-   */
   const setFieldValue = (path: string, value: unknown): void => {
     setByPath(internalFormData.value, path, value);
-    // 触发数据更新事件
     const updatedSnapshot = { ...internalFormData.value };
     options.onUpdateFormData?.(updatedSnapshot);
     options.onFieldChange?.(path, value, updatedSnapshot);
 
-    // 重新运行公式联动计算
     applyFormulaRules();
 
-    // 若该字段存在校验错误，清理错误状态并取消在途校验
     if (errors.value[path]) {
       const nextErrors = { ...errors.value };
       delete nextErrors[path];
       errors.value = nextErrors;
     }
+
+    // 数组缩容后清理越界行索引残余错误
+    if (Array.isArray(value)) {
+      const prefix = `${path}[`;
+      const nextErrors = { ...errors.value };
+      let changed = false;
+      for (const errPath of Object.keys(nextErrors)) {
+        if (!errPath.startsWith(prefix)) continue;
+        const parsed = parseSubFormCellPath(errPath);
+        if (parsed && parsed.subFormKey === path && parsed.rowIndex >= value.length) {
+          validatorEngine.cancelField(errPath);
+          delete nextErrors[errPath];
+          changed = true;
+        }
+      }
+      if (changed) {
+        errors.value = nextErrors;
+      }
+    }
   };
 
-  /**
-   * 获取全量表单数据副本。
-   */
   const getFormData = (): Record<string, unknown> => {
     return safeClone(internalFormData.value);
   };
 
-  /**
-   * 批量重置设定表单数据。
-   */
   const setFormData = (data: Record<string, unknown>): void => {
     internalFormData.value = safeClone(data || {});
     options.onUpdateFormData?.({ ...internalFormData.value });
   };
 
-  /**
-   * 解析字段在当前流程节点下的最终权限。
-   * 遵循“Node Overrides Schema”仲裁准则：流程权限矩阵具有最高优先级。
-   */
   const getFieldPermission = (widget: FormWidget): FieldPermission => {
     if (!widget.modelKey) {
-      return 'editable';
+      return toValue(options.readonly) ? 'readonly' : 'editable';
     }
-    const perms = toValue(options.permissions);
-    if (perms && widget.modelKey in perms && perms[widget.modelKey]) {
-      return perms[widget.modelKey] as FieldPermission;
-    }
-    // 默认回退到全局或控件本身的配置
-    const isGlobalReadonly = toValue(options.readonly);
-    if (isGlobalReadonly) {
-      return 'readonly';
-    }
-    return 'editable';
+    return resolvePathPermission(widget.modelKey);
   };
 
-  /**
-   * 判定控件是否可见。
-   * 仲裁优先级：流程权限矩阵 (hidden) > 动态规则 (visible) > 控件默认 (props.visible !== false)。
-   */
   const isFieldVisible = (widget: FormWidget): boolean => {
-    const perm = getFieldPermission(widget);
-    if (perm === 'hidden') {
+    if (getFieldPermission(widget) === 'hidden') {
       return false;
     }
-    const evaluated = DynamicRuleEngine.evaluateWidget(widget, internalFormData.value);
-    return evaluated.visible;
+    return DynamicRuleEngine.evaluateWidget(widget, internalFormData.value).visible;
   };
 
-  /**
-   * 判定控件是否禁用。
-   * 仲裁优先级：全局禁用 > 动态规则 (disabled) > 控件默认 (props.disabled)。
-   */
   const isFieldDisabled = (widget: FormWidget): boolean => {
-    const isGlobalDisabled = toValue(options.disabled);
-    if (isGlobalDisabled) {
+    if (toValue(options.disabled)) {
       return true;
     }
-    const evaluated = DynamicRuleEngine.evaluateWidget(widget, internalFormData.value);
-    return evaluated.disabled;
+    return DynamicRuleEngine.evaluateWidget(widget, internalFormData.value).disabled;
   };
 
-  /**
-   * 判定控件是否只读（流程权限为 readonly 或全局只读）。
-   */
   const isFieldReadonly = (widget: FormWidget): boolean => {
-    const perm = getFieldPermission(widget);
-    if (perm === 'readonly') {
-      return true;
+    if (!widget.modelKey) {
+      return Boolean(toValue(options.readonly));
     }
-    return Boolean(toValue(options.readonly));
+    return getFieldPermission(widget) === 'readonly';
   };
 
-  /**
-   * 判定控件是否强制必填。
-   * 仲裁优先级：流程权限矩阵 (required / readonly / hidden) > 动态规则 (required) > rules 默认必填。
-   */
   const isFieldRequired = (widget: FormWidget): boolean => {
     const perm = getFieldPermission(widget);
     if (perm === 'required') {
@@ -308,59 +438,57 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     if (perm === 'readonly' || perm === 'hidden') {
       return false;
     }
-    const evaluated = DynamicRuleEngine.evaluateWidget(widget, internalFormData.value);
-    return evaluated.required;
+    return DynamicRuleEngine.evaluateWidget(widget, internalFormData.value).required;
   };
 
   /**
-   * 扁平收集所有参与渲染的有效表单控件（支持 SubForm 动态明细行作用域展开）。
+   * 扁平收集参与渲染和校验的有效表单控件（支持 SubForm 列级 hidden 排除与明细行作用域展开）。
    */
   const collectActiveWidgets = (widgets: FormWidget[]): FormWidget[] => {
     const result: FormWidget[] = [];
     if (!Array.isArray(widgets)) return result;
 
     for (const widget of widgets) {
-      if (isFieldVisible(widget)) {
-        if (widget.isCollection || widget.type === 'subform') {
-          // DataContainer: 针对明细行展开为带行索引路径的独立有效控件
-          if (widget.modelKey && widget.children && widget.children.length > 0) {
-            const rows = getByPath(internalFormData.value, widget.modelKey);
-            if (Array.isArray(rows)) {
-              rows.forEach((_, rowIndex) => {
-                widget.children!.forEach(child => {
-                  if (child.modelKey) {
-                    result.push({
-                      ...child,
-                      id: `${widget.id}_row_${rowIndex}_${child.id}`,
-                      modelKey: `${widget.modelKey}[${rowIndex}].${child.modelKey}`,
-                      label: `${widget.label || '明细'}第${rowIndex + 1}行-${child.label || child.modelKey}`,
-                    });
-                  }
+      if (!isFieldVisible(widget)) {
+        continue;
+      }
+      if (isSubFormWidget(widget)) {
+        const subFormKey = widget.modelKey;
+        if (subFormKey && widget.children && widget.children.length > 0) {
+          const rows = getByPath(internalFormData.value, subFormKey);
+          if (Array.isArray(rows)) {
+            rows.forEach((_, rowIndex) => {
+              widget.children?.forEach(child => {
+                if (!child.modelKey) return;
+                if (!isSubFormColumnVisible(subFormKey, child, rowIndex)) {
+                  return;
+                }
+                result.push({
+                  ...child,
+                  id: `${widget.id}_row_${rowIndex}_${child.id}`,
+                  modelKey: `${subFormKey}[${rowIndex}].${child.modelKey}`,
+                  label: `${widget.label || '明细'}第${rowIndex + 1}行-${child.label || child.modelKey}`,
                 });
               });
-            }
+            });
           }
-        } else {
-          if (widget.modelKey) {
-            result.push(widget);
-          }
-          if (widget.children && Array.isArray(widget.children)) {
-            result.push(...collectActiveWidgets(widget.children));
-          }
+        }
+      } else {
+        if (widget.modelKey) {
+          result.push(widget);
+        }
+        if (widget.children && Array.isArray(widget.children)) {
+          result.push(...collectActiveWidgets(widget.children));
         }
       }
     }
     return result;
   };
 
-  /**
-   * 构建字段最终执行的有效规则集合。
-   */
   const getEffectiveRules = (widget: FormWidget): FormRule[] => {
     const rules: FormRule[] = Array.isArray(widget.rules) ? [...widget.rules] : [];
     const isRequired = isFieldRequired(widget);
 
-    // 确保必填规则处于前置位
     const hasRequiredRule = rules.some(r => Boolean(r.required));
     if (isRequired && !hasRequiredRule) {
       rules.unshift({
@@ -372,9 +500,22 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     return rules;
   };
 
-  /**
-   * 触发单字段校验。
-   */
+  const clearValidate = (path?: string): void => {
+    if (path) {
+      validatorEngine.cancelField(path);
+      const nextErrors = { ...errors.value };
+      delete nextErrors[path];
+      errors.value = nextErrors;
+      const nextValidating = { ...validatingFields.value };
+      delete nextValidating[path];
+      validatingFields.value = nextValidating;
+    } else {
+      validatorEngine.clearAll();
+      errors.value = {};
+      validatingFields.value = {};
+    }
+  };
+
   const validateField = async (
     path: string,
     trigger?: 'blur' | 'change',
@@ -387,17 +528,16 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     const allWidgets = collectActiveWidgets(currentSchema.widgetList);
     const targetWidget = allWidgets.find(w => w.modelKey === path);
     if (!targetWidget) {
+      clearValidate(path);
       return { valid: true };
     }
 
-    // 若只读或隐藏，直接跳过校验
     if (isFieldReadonly(targetWidget) || !isFieldVisible(targetWidget)) {
       clearValidate(path);
       return { valid: true };
     }
 
     const allRules = getEffectiveRules(targetWidget);
-    // 过滤符合 trigger 触发时机的规则
     const activeRules = trigger
       ? allRules.filter(r => {
           if (!r.trigger) return true;
@@ -416,10 +556,10 @@ export function useFormRenderer(options: UseFormRendererOptions) {
       activeRules,
       value,
       internalFormData.value,
-      isValidating => {
+      isValidatingFlag => {
         validatingFields.value = {
           ...validatingFields.value,
-          [path]: isValidating,
+          [path]: isValidatingFlag,
         };
       },
     );
@@ -429,7 +569,6 @@ export function useFormRenderer(options: UseFormRendererOptions) {
       return { valid: false, error: res.error };
     }
 
-    // 校验通过，清理错误
     if (errors.value[path]) {
       const nextErrors = { ...errors.value };
       delete nextErrors[path];
@@ -439,9 +578,6 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     return { valid: true };
   };
 
-  /**
-   * 触发表单全量字段校验。
-   */
   const validate = async (): Promise<{
     valid: boolean;
     errors: FormValidationErrors;
@@ -457,7 +593,8 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     const validationPromises = allWidgets
       .filter(w => Boolean(w.modelKey) && !isFieldReadonly(w) && isFieldVisible(w))
       .map(async widget => {
-        const path = widget.modelKey!;
+        const path = widget.modelKey;
+        if (!path) return;
         const res = await validateField(path);
         if (!res.valid && res.error) {
           newErrors[path] = res.error;
@@ -467,36 +604,12 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     await Promise.all(validationPromises);
 
     errors.value = newErrors;
-    const isValid = Object.keys(newErrors).length === 0;
-
     return {
-      valid: isValid,
+      valid: Object.keys(newErrors).length === 0,
       errors: newErrors,
     };
   };
 
-  /**
-   * 清除指定或全部字段的校验错误状态与在途校验。
-   */
-  const clearValidate = (path?: string): void => {
-    if (path) {
-      validatorEngine.cancelField(path);
-      const nextErrors = { ...errors.value };
-      delete nextErrors[path];
-      errors.value = nextErrors;
-      const nextValidating = { ...validatingFields.value };
-      delete nextValidating[path];
-      validatingFields.value = nextValidating;
-    } else {
-      validatorEngine.clearAll();
-      errors.value = {};
-      validatingFields.value = {};
-    }
-  };
-
-  /**
-   * 重置表单所有字段至初始快照值并清除校验错误。
-   */
   const resetFields = (): void => {
     internalFormData.value = safeClone(initialDataSnapshot);
     applyFormulaRules();
@@ -518,6 +631,11 @@ export function useFormRenderer(options: UseFormRendererOptions) {
     isFieldDisabled,
     isFieldReadonly,
     isFieldRequired,
+    getSubFormColumnPermission,
+    isSubFormColumnVisible,
+    isSubFormColumnReadonly,
+    isSubFormColumnRequired,
+    clearSubFormRowErrors,
     validateField,
     validate,
     clearValidate,

@@ -14,6 +14,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import Sortable from 'sortablejs';
 import type { FormWidget, DropValidationResult } from '../types';
+import { isSubFormWidget } from '../utils/widget';
 import AtengFormCanvasLeaf from './AtengFormCanvasLeaf.vue';
 
 defineOptions({
@@ -51,15 +52,14 @@ const isActive = computed(() => props.activeWidgetId === props.widget.id);
 const isContainer = computed(() =>
   Boolean(
     props.widget.isContainer ||
-    props.widget.isCollection ||
     props.widget.type === 'grid' ||
     props.widget.type === 'card' ||
-    props.widget.type === 'subform',
+    isSubFormWidget(props.widget),
   ),
 );
 const isGrid = computed(() => props.widget.type === 'grid');
 const isCard = computed(() => props.widget.type === 'card');
-const isSubForm = computed(() => props.widget.type === 'subform' || props.widget.isCollection);
+const isSubForm = computed(() => isSubFormWidget(props.widget));
 
 // 嵌套容器 Sortable 挂载与销毁
 const dropzoneRef = ref<HTMLElement | null>(null);

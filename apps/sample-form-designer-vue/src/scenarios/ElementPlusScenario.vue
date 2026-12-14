@@ -3,10 +3,9 @@
  * 场景七：官方 Element Plus 适配预设、远程数据源与兄弟生态装配切片看板。
  *
  * 遵循 ADR-0039 与 ADR-0044 规约：
- * 1. 验证 15 种官方 Element Plus 高频表单控件开箱即用渲染与数据双向绑定；
- * 2. 验证 DataSourceConfig 远程异步数据源驱动与上游字段级联依赖重拉；
- * 3. 验证富文本、代码编辑器、手写签名板与切片文件上传四大生态物料装配；
- * 4. 实时响应式数据模型调试面板。
+ * 1. 通过 `./renderer` + `./presets/element-plus` 双子路径轻量消费，支持短名与 `el-*` 别名渲染；
+ * 2. 验证 `readonly` 脱壳可读视图（文本、选项标签映射、日期区间、色块、可读文件列表）与 `disabled` 禁用解耦；
+ * 3. 验证 DataSourceConfig 级联依赖重拉与 ElUpload 自定义直传 (`httpRequest` + `FormUploadFileItem[]`)。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -14,29 +13,64 @@
 
 import { ref, reactive } from 'vue';
 import { ElMessage } from 'element-plus';
-import {
-  AtengFormRenderer,
-  FormWidgetRegistry,
-  installElementPlusPreset,
-} from '@atengk/form-designer-vue';
-import type { FormSchema, DataSourceConfig, FormRendererInstance } from '@atengk/form-designer-vue';
+import { AtengFormRenderer, FormWidgetRegistry } from '@atengk/form-designer-vue/renderer';
+import type {
+  FormSchema,
+  DataSourceConfig,
+  FormRendererInstance,
+  FormUploadFileItem,
+} from '@atengk/form-designer-vue/renderer';
+import { installElementPlusPreset } from '@atengk/form-designer-vue/presets/element-plus';
 
-// 实例化专属注册中心并一键安装全套 Element Plus 预设与生态物料
-const customRegistry = installElementPlusPreset(new FormWidgetRegistry());
+// 实例化专属注册中心并一键安装全套 Element Plus 预设与生态物料（同时挂载短名 aliases 与上传钩子）
+const customRegistry = installElementPlusPreset(new FormWidgetRegistry(), {
+  uploadOptions: {
+    maxSizeMb: 20,
+    headers: () => ({ 'X-Demo-Token': 'sample-demo-token' }),
+    onPreview: (file: FormUploadFileItem) => {
+      ElMessage.info(`预览文件：${file.fileName} (${file.fileUrl || '无外链'})`);
+    },
+    httpRequest: async opt => {
+      await new Promise(resolve => setTimeout(resolve, 260));
+      const mockItem: FormUploadFileItem = {
+        fileName: opt.file.name,
+        fileUrl: `https://files.example.com/mock/${encodeURIComponent(opt.file.name)}`,
+        objectKey: `uploads/${Date.now()}_${opt.file.name}`,
+        size: opt.file.size,
+        contentType: opt.file.type || 'application/octet-stream',
+      };
+      opt.onSuccess?.({ code: 200, data: mockItem });
+      ElMessage.success(`模拟直传成功：${mockItem.fileName}`);
+      return mockItem;
+    },
+  },
+});
+
+const isReadonly = ref<boolean>(false);
+const isDisabled = ref<boolean>(false);
 
 // 表单数据双向模型
 const formData = reactive<Record<string, unknown>>({
   username: '张三',
   age: 28,
   province: '110000',
-  city: '110100',
+  city: '110108',
+  dateRange: ['2026-12-01', '2026-12-14'],
   urgency: true,
+  tags: ['perf', 'type-safe'],
   score: 4.5,
   sliderVal: 60,
   themeColor: '#409EFF',
-  notes: '企业核心供应链管理系统上线审批申请。',
+  notes: '企业核心供应链管理系统上线审批申请，支持 readonly 滚动脱壳展示。',
   codeSnippet: '{\n  "status": "APPROVED",\n  "approver": "CTO"\n}',
   signatureImg: '',
+  attachmentFiles: [
+    {
+      fileName: '架构评审纪要.pdf',
+      fileUrl: 'https://files.example.com/architecture-review.pdf',
+      size: 245760,
+    },
+  ],
 });
 
 // 模拟省份与城市的远程数据源
@@ -63,7 +97,7 @@ const cityDataSource: DataSourceConfig = {
   },
 };
 
-// 预设 Element Plus 完整全功能 Schema
+// 预设 Element Plus 完整全功能 Schema（混用规范短名与 el-* 前缀）
 const elSchema: FormSchema = {
   version: '1.0',
   formConfig: {
@@ -81,9 +115,9 @@ const elSchema: FormSchema = {
       children: [
         {
           id: 'w_user',
-          type: 'el-input',
+          type: 'input',
           modelKey: 'username',
-          label: '申请员工 (ElInput)',
+          label: '申请员工 (短名 input → ElInput)',
           props: { placeholder: '请输入员工姓名', clearable: true },
           rules: [{ required: true, message: '员工姓名必填' }],
         },
@@ -96,10 +130,10 @@ const elSchema: FormSchema = {
         },
         {
           id: 'w_urgency',
-          type: 'el-switch',
+          type: 'switch',
           modelKey: 'urgency',
-          label: '加急审批 (ElSwitch)',
-          props: { activeText: '是', inactiveText: '否' },
+          label: '加急审批 (短名 switch)',
+          props: { activeText: '加急', inactiveText: '常规' },
         },
       ],
     },
@@ -108,13 +142,13 @@ const elSchema: FormSchema = {
       type: 'grid',
       isContainer: true,
       containerType: 'layout',
-      props: { cols: 2, gutter: 16 },
+      props: { cols: 3, gutter: 16 },
       children: [
         {
           id: 'w_prov',
-          type: 'el-select',
+          type: 'select',
           modelKey: 'province',
-          label: '上游省份 (ElSelect 静态驱动)',
+          label: '上游省份 (静态 props.options)',
           props: {
             options: [
               { label: '北京市 (110000)', value: '110000' },
@@ -132,7 +166,32 @@ const elSchema: FormSchema = {
             dataSource: cityDataSource,
           },
         },
+        {
+          id: 'w_date_range',
+          type: 'date-picker',
+          modelKey: 'dateRange',
+          label: '实施周期 (daterange 日期区间)',
+          props: {
+            dateType: 'daterange',
+            rangeSeparator: '至',
+            startPlaceholder: '开始日期',
+            endPlaceholder: '结束日期',
+          },
+        },
       ],
+    },
+    {
+      id: 'w_tags',
+      type: 'checkbox',
+      modelKey: 'tags',
+      label: '关注重点 (短名 checkbox 有选项切换为复选组)',
+      props: {
+        options: [
+          { label: '性能优先', value: 'perf' },
+          { label: '强类型契约', value: 'type-safe' },
+          { label: '高可用容灾', value: 'ha' },
+        ],
+      },
     },
     {
       id: 'w_grid_3',
@@ -164,7 +223,6 @@ const elSchema: FormSchema = {
         },
       ],
     },
-    // 四大生态物料卡片
     {
       id: 'w_card_eco',
       type: 'card',
@@ -179,30 +237,29 @@ const elSchema: FormSchema = {
           id: 'w_code',
           type: 'code-editor',
           modelKey: 'codeSnippet',
-          label: '审批策略规则 (code-editor 控件)',
+          label: '审批策略规则 (code-editor)',
           props: { language: 'json', height: '140px' },
         },
         {
           id: 'w_editor',
           type: 'rich-editor',
           modelKey: 'notes',
-          label: '详细审批批注 (rich-editor 控件)',
+          label: '详细审批批注 (rich-editor)',
           props: { minHeight: '120px' },
         },
         {
           id: 'w_sign',
           type: 'signature',
           modelKey: 'signatureImg',
-          label: '审批人手写电子签名 (signature 纯 Canvas 控件)',
-          props: { height: 160 },
-          rules: [{ required: true, message: '请在签名板上手写签署确认' }],
+          label: '审批人手写电子签名 (signature)',
+          props: { height: 150 },
         },
         {
           id: 'w_upload',
           type: 'chunk-upload',
           modelKey: 'attachmentFiles',
-          label: '附件上传 (chunk-upload 切片物料)',
-          props: { drag: true, tip: '支持上传审批佐证材料' },
+          label: '附件上传 (ElUpload 模拟直传 + FormUploadFileItem[])',
+          props: { drag: true, tip: '点击或拖拽任意文件体验模拟直传与 Result<T> 解包' },
         },
       ],
     },
@@ -212,8 +269,7 @@ const elSchema: FormSchema = {
 const formRendererRef = ref<FormRendererInstance | null>(null);
 
 const handleSubmitSuccess = (data: Record<string, unknown>): void => {
-  ElMessage.success('表单校验全部通过，数据模型提交就绪！');
-  console.log('[ElementPlusScenario] 提交数据:', data);
+  ElMessage.success(`表单校验通过，已采集 ${Object.keys(data).length} 项字段！`);
 };
 
 const handleTriggerCascadeTest = async (): Promise<void> => {
@@ -229,10 +285,12 @@ const handleTriggerCascadeTest = async (): Promise<void> => {
   <div class="element-plus-scenario">
     <div class="scenario-intro">
       <div class="intro-header">
-        <h2 class="title">场景七：官方 Element Plus 适配套件、动态数据源与兄弟生态物料装配</h2>
+        <h2 class="title">场景七：./renderer + Element Plus 预设、短名别名与直传上传实测</h2>
         <div class="actions">
+          <el-switch v-model="isReadonly" active-text="只读脱壳" inactive-text="可编辑" />
+          <el-switch v-model="isDisabled" active-text="全表禁用" inactive-text="未禁用" />
           <el-button type="warning" size="small" @click="handleTriggerCascadeTest">
-            🔄 模拟上游省份切换级联重拉
+            🔄 模拟级联重拉
           </el-button>
           <el-button type="primary" size="small" @click="formRendererRef?.validate()">
             ✅ 触发全表单校验
@@ -240,26 +298,26 @@ const handleTriggerCascadeTest = async (): Promise<void> => {
         </div>
       </div>
       <p class="subtitle">
-        在次级导出路径 <code>@atengk/form-designer-vue/presets/element-plus</code> 中输出 15 种官方
-        Element Plus 核心表单控件， 支持
-        <code>DataSourceConfig</code>
-        动态变量插值与级联请求，并无缝装配富文本、代码编辑器、手写签名与切片上传四大生态扩展。
+        通过 <code>@atengk/form-designer-vue/renderer</code> 与
+        <code>@atengk/form-designer-vue/presets/element-plus</code>
+        协同装配：短名与 <code>el-*</code> 共享一套 EP 控件，<code>readonly</code>
+        渲染清晰脱壳视图，并验证 <code>ElUpload</code> 自定义直传钩子。
       </p>
     </div>
 
     <div class="scenario-content">
-      <!-- 左侧表单渲染器 -->
       <div class="renderer-box">
         <AtengFormRenderer
           ref="formRendererRef"
           :schema="elSchema"
           :form-data="formData"
           :registry="customRegistry"
+          :readonly="isReadonly"
+          :disabled="isDisabled"
           @submit="handleSubmitSuccess"
         />
       </div>
 
-      <!-- 右侧实时数据查看面板 -->
       <div class="debug-box">
         <div class="debug-header">
           <span class="debug-title">🔍 表单数据模型 (formData) 实时响应监控</span>
@@ -294,6 +352,13 @@ const handleTriggerCascadeTest = async (): Promise<void> => {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .title {
