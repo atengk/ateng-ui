@@ -21,6 +21,7 @@ import AtengElementPlus, {
   // Stage 1 & Stage 2 组件
   AtengEmpty,
   AtengDialog,
+  AtengSecretOnceDialog,
   AtengDrawer,
   AtengQueryForm,
   AtengTable,
@@ -46,6 +47,7 @@ import AtengElementPlus, {
   AtengFilePreview,
   // 便捷 At* 别名
   AtDialog,
+  AtSecretOnceDialog,
   AtDrawer,
   AtEmpty,
   AtQueryForm,
@@ -78,6 +80,10 @@ import AtengElementPlus, {
   type AtengDictCheckboxInstance,
   type AtengExcelExportProps,
   type AtengExcelExportInstance,
+  type AsyncExportReceipt,
+  type SecretOnceItem,
+  type AtengSecretOnceDialogProps,
+  type AtengSecretOnceDialogInstance,
   type AtengLogViewerProps,
   type AtengLogViewerInstance,
   type AtengStatisticProps,
@@ -129,6 +135,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     // Stage 1 & Stage 2
     expect(AtengEmpty).toBeDefined();
     expect(AtengDialog).toBeDefined();
+    expect(AtengSecretOnceDialog).toBeDefined();
     expect(AtengDrawer).toBeDefined();
     expect(AtengQueryForm).toBeDefined();
     expect(AtengTable).toBeDefined();
@@ -157,6 +164,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
 
   it('完整导出全部 21 项基础组件的 At 规范别名', () => {
     expect(AtDialog).toBe(AtengDialog);
+    expect(AtSecretOnceDialog).toBe(AtengSecretOnceDialog);
     expect(AtDrawer).toBe(AtengDrawer);
     expect(AtEmpty).toBe(AtengEmpty);
     expect(AtQueryForm).toBe(AtengQueryForm);
@@ -181,9 +189,10 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtFilePreview).toBe(AtengFilePreview);
   });
 
-  it('全量导出 41 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
+  it('全量导出 42 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
     const expectedPairs: Array<[keyof typeof EntryModule, keyof typeof EntryModule]> = [
       ['AtengDialog', 'AtDialog'],
+      ['AtengSecretOnceDialog', 'AtSecretOnceDialog'],
       ['AtengDrawer', 'AtDrawer'],
       ['AtengEmpty', 'AtEmpty'],
       ['AtengPageContainer', 'AtPageContainer'],
@@ -226,7 +235,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       ['AtengLoading', 'AtLoading'],
     ];
 
-    expect(expectedPairs).toHaveLength(41);
+    expect(expectedPairs).toHaveLength(42);
     for (const [fullName, aliasName] of expectedPairs) {
       expect(EntryModule[fullName]).toBeDefined();
       expect(EntryModule[aliasName]).toBe(EntryModule[fullName]);
@@ -272,6 +281,29 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       triggerExport: vi.fn(),
     };
     expect(mockExportInstance.triggerExport).toBeDefined();
+
+    const mockAsyncReceipt: AsyncExportReceipt = {
+      taskId: '1892345678901234567',
+      status: 'PENDING',
+    };
+    expect(mockAsyncReceipt.taskId).toBe('1892345678901234567');
+
+    const mockSecretItem: SecretOnceItem = {
+      key: 'secret',
+      label: 'AppSecret',
+      value: 'sk_123456',
+    };
+    const mockSecretDialogProps: AtengSecretOnceDialogProps = {
+      modelValue: true,
+      items: [mockSecretItem],
+      requireAcknowledge: true,
+    };
+    const mockSecretDialogInstance: Partial<AtengSecretOnceDialogInstance> = {
+      copyAll: vi.fn(),
+      clearSecrets: vi.fn(),
+    };
+    expect(mockSecretDialogProps.requireAcknowledge).toBe(true);
+    expect(mockSecretDialogInstance.clearSecrets).toBeDefined();
 
     const mockLogProps: AtengLogViewerProps = { theme: 'dark', maxLines: 500 };
     expect(mockLogProps.maxLines).toBe(500);

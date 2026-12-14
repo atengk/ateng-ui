@@ -17,6 +17,7 @@ import AtengElementPlus, {
   AtengCard,
   AtengCardGroup,
   AtengDialog,
+  AtengSecretOnceDialog,
   AtengDrawer,
   AtengEmpty,
   AtengQueryForm,
@@ -48,6 +49,7 @@ import AtengElementPlus, {
   AtCard,
   AtCardGroup,
   AtDialog,
+  AtSecretOnceDialog,
   AtDrawer,
   AtEmpty,
   AtQueryForm,
@@ -99,6 +101,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtengCard).toBeDefined();
     expect(AtengCardGroup).toBeDefined();
     expect(AtengDialog).toBeDefined();
+    expect(AtengSecretOnceDialog).toBeDefined();
     expect(AtengDrawer).toBeDefined();
     expect(AtengEmpty).toBeDefined();
     expect(AtengQueryForm).toBeDefined();
@@ -128,6 +131,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtCard).toBe(AtengCard);
     expect(AtCardGroup).toBe(AtengCardGroup);
     expect(AtDialog).toBe(AtengDialog);
+    expect(AtSecretOnceDialog).toBe(AtengSecretOnceDialog);
     expect(AtDrawer).toBe(AtengDrawer);
     expect(AtEmpty).toBe(AtengEmpty);
     expect(AtQueryForm).toBe(AtengQueryForm);
@@ -158,6 +162,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
 
     // 1. 验证 Stage 1 & Stage 2 PascalCase 组件原名注册
     expect(dummyApp.component('AtengDialog')).toBeDefined();
+    expect(dummyApp.component('AtengSecretOnceDialog')).toBeDefined();
     expect(dummyApp.component('AtengDrawer')).toBeDefined();
     expect(dummyApp.component('AtengEmpty')).toBeDefined();
     expect(dummyApp.component('AtengQueryForm')).toBeDefined();
@@ -182,6 +187,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
 
     // 3. 验证便捷 At* 别名注册
     expect(dummyApp.component('AtDialog')).toBeDefined();
+    expect(dummyApp.component('AtSecretOnceDialog')).toBeDefined();
     expect(dummyApp.component('AtDrawer')).toBeDefined();
     expect(dummyApp.component('AtEmpty')).toBeDefined();
     expect(dummyApp.component('AtQueryForm')).toBeDefined();

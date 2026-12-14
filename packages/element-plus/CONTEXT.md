@@ -41,11 +41,11 @@ _Avoid_: DictService, CodeManager, EnumCache
 _Avoid_: RangePicker, DateRangePicker, QuickDateRange
 
 **AtengExcelFeedback**:
-Excel 导入错误明细在线预览、标红批注回写文件下载与前端降级防乱码 CSV 纠错清单导出的弹窗组件。
+Excel 导入错误明细在线预览（含 `totalFailCount` 截断大总数预警提示）、标红批注回写文件下载与前端降级防乱码 CSV 纠错清单导出的弹窗组件。
 _Avoid_: ErrorDialog, ExcelModal, FeedbackDialog, ImportResultModal
 
 **AtengExcelExport**:
-接入 ADR-0004 Blob-JSON 双态异常识别防御、具备防重复连击、Loading 锁与表格状态感知的流式 Excel 导出按钮组件。
+接入 ADR-0004 Blob-JSON 双态异常识别防御、具备防重复连击、Loading 锁、表格状态感知与异步任务回执（`AsyncExportReceipt` / `silentSuccessMessage`）分流的流式 Excel 导出按钮组件。
 _Avoid_: ExportButton, ExcelBtn, Downloader, TableExport
 
 **AtengUpload**:
@@ -55,6 +55,10 @@ _Avoid_: FileUploader, OssUpload, UploadBox, StorageUpload
 **AtengDialog**:
 具备可拖拽、全屏切换、异步提交 Loading 锁、分帧延迟挂载（lazy-render）与独立 GPU 合成图层加速的企业级弹窗交互容器组件。
 _Avoid_: AtengModal, BaseDialog, DragDialog, FullscreenDialog
+
+**AtengSecretOnceDialog**:
+面向 AppKey/AppSecret 创建、密钥轮换回执与 MFA 恢复码等场景的纯受控一次性敏感凭据展示弹窗组件，内置安全警示横幅、单条/批量一键安全复制、按需掩码切换与关闭即清空明文及剪贴板契约。
+_Avoid_: SecretModal, OnceTokenDialog, PasswordRevealDialog
 
 **AtengDrawer**:
 具备响应式尺寸断点、异步提交 Loading 锁、分帧延迟挂载（lazy-render）与硬件图层加速的企业级抽屉交互容器组件。
@@ -309,7 +313,7 @@ _Avoid_: GrayOverlay, HeavyMask, BlurBackdrop
 ## 插件入口与导出契约
 
 **`At*` 组件短别名 (Component Short Aliases)**:
-全量插件 `installer` 与子包顶层入口为 41 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
+全量插件 `installer` 与子包顶层入口为 42 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtSecretOnceDialog`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
 _Avoid_: AliasOnlyNaming, UnsyncedShortName
 
 **`installer` / `install` / `VERSION`**:

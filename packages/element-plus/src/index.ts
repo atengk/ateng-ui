@@ -25,6 +25,7 @@ export * from './global';
 // 便捷别名导出（与 Ateng* 形成双轨具名导出支持）
 export {
   AtengDialog as AtDialog,
+  AtengSecretOnceDialog as AtSecretOnceDialog,
   AtengDrawer as AtDrawer,
   AtengEmpty as AtEmpty,
   AtengPageContainer as AtPageContainer,

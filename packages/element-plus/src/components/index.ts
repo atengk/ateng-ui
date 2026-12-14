@@ -7,6 +7,7 @@
 
 export * from './empty';
 export * from './dialog';
+export * from './secret-once-dialog';
 export * from './drawer';
 export * from './page-container';
 export * from './split-layout';

@@ -484,4 +484,26 @@ describe('AtengExcelFeedback 导入错误明细弹窗交互测试', () => {
     const table = wrapper.findComponent(ElTable);
     expect(table.props('data')).toEqual([]);
   });
+
+  it('截断预览警示：当 totalFailCount 大于 errors.length 时展示总失败数与完整下载引导', async () => {
+    wrapper = mount(AtengExcelFeedback, {
+      props: {
+        modelValue: true,
+        errors: mockErrors,
+        totalFailCount: 3500,
+        appendToBody: false,
+      },
+    });
+    await nextTick();
+
+    const alert = wrapper.findComponent(ElAlert);
+    expect(alert.props('title')).toBe(
+      '总计失败 3500 条，当前仅预览前 4 条，完整出错行请下载纠错/批注文件',
+    );
+
+    // 若 totalFailCount 不大于当前明细长度，则保持原有统计文案不变
+    await wrapper.setProps({ totalFailCount: 4 });
+    await nextTick();
+    expect(alert.props('title')).toBe('共校验发现 4 条错误记录，请根据下方明细修正后重新导入');
+  });
 });

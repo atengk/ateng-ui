@@ -36,6 +36,7 @@ const props = withDefaults(defineProps<AtengExcelFeedbackProps>(), {
   modelValue: false,
   title: '导入校验失败',
   errors: () => [],
+  totalFailCount: undefined,
   fileUrl: undefined,
   downloadAction: undefined,
   fileName: undefined,
@@ -73,6 +74,28 @@ const safeErrors = computed<ExcelFeedbackItem[]>(() => {
 });
 
 const totalErrors = computed(() => safeErrors.value.length);
+
+const normalizedTotalFailCount = computed<number | undefined>(() => {
+  if (typeof props.totalFailCount !== 'number' || !Number.isFinite(props.totalFailCount)) {
+    return undefined;
+  }
+  const count = Math.floor(props.totalFailCount);
+  return count > 0 ? count : undefined;
+});
+
+const isTruncated = computed<boolean>(() => {
+  return (
+    normalizedTotalFailCount.value !== undefined &&
+    normalizedTotalFailCount.value > totalErrors.value
+  );
+});
+
+const alertTitle = computed<string>(() => {
+  if (isTruncated.value && normalizedTotalFailCount.value !== undefined) {
+    return `总计失败 ${normalizedTotalFailCount.value} 条，当前仅预览前 ${totalErrors.value} 条，完整出错行请下载纠错/批注文件`;
+  }
+  return `共校验发现 ${totalErrors.value} 条错误记录，请根据下方明细修正后重新导入`;
+});
 
 /**
  * 是否存在可供下载的标红批注文件。
@@ -290,12 +313,7 @@ defineExpose<AtengExcelFeedbackExpose>({
   >
     <!-- 1. 顶部醒目统计警示条 -->
     <div class="at-excel-feedback__alert">
-      <el-alert
-        type="error"
-        :closable="false"
-        show-icon
-        :title="`共校验发现 ${totalErrors} 条错误记录，请根据下方明细修正后重新导入`"
-      />
+      <el-alert type="error" :closable="false" show-icon :title="alertTitle" />
     </div>
 
     <!-- 2. 结构化错误明细表格 -->

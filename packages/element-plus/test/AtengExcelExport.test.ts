@@ -7,9 +7,14 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { ElMessage } from 'element-plus';
 import { createHttpClient } from '@atengk/core';
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
-import { AtengExcelExport } from '../src/components/excel-export';
+import {
+  AtengExcelExport,
+  isAsyncExportReceipt,
+  type AsyncExportReceipt,
+} from '../src/components/excel-export';
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../src/components/shared/context';
 
 describe('AtengExcelExport 流式导出按钮组件交互与契约测试', () => {
@@ -369,5 +374,78 @@ describe('AtengExcelExport 流式导出按钮组件交互与契约测试', () =>
     });
     expect(capturedAnchor?.download).toMatch(/^export_\d+\.xlsx$/);
     wrapperB.unmount();
+  });
+
+  it('silentSuccessMessage 为 true 时，同步 Blob 导出成功后静默跳过完成 toast', async () => {
+    const mockBlob = new Blob(['excel content'], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/silent');
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const successSpy = vi
+      .spyOn(ElMessage, 'success')
+      .mockImplementation(
+        () => ({ close: vi.fn() }) as unknown as ReturnType<typeof ElMessage.success>,
+      );
+
+    const wrapper = mount(AtengExcelExport, {
+      props: {
+        action: vi.fn().mockResolvedValue(mockBlob),
+        silentSuccessMessage: true,
+        filename: 'silent.xlsx',
+      },
+    });
+
+    await wrapper.find('.el-button').trigger('click');
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('export-success')).toBeTruthy();
+    });
+
+    expect(successSpy).not.toHaveBeenCalled();
+    expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(mockBlob);
+    wrapper.unmount();
+  });
+
+  it('异步导出回执分支：action 返回 AsyncExportReceipt 时触发 onAsyncQueued 与 async-queued 且不误弹成功 toast', async () => {
+    const receipt: AsyncExportReceipt = {
+      taskId: '1892345678901234567',
+      status: 'PENDING',
+      message: '已进入后台异步导出队列',
+    };
+    const onAsyncQueued = vi.fn();
+    const createObjectURLMock = vi.fn();
+    globalThis.URL.createObjectURL = createObjectURLMock;
+    const successSpy = vi
+      .spyOn(ElMessage, 'success')
+      .mockImplementation(
+        () => ({ close: vi.fn() }) as unknown as ReturnType<typeof ElMessage.success>,
+      );
+
+    const wrapper = mount(AtengExcelExport, {
+      props: {
+        action: vi.fn().mockResolvedValue(receipt),
+        onAsyncQueued,
+      },
+    });
+
+    await wrapper.find('.el-button').trigger('click');
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('async-queued')).toBeTruthy();
+    });
+
+    expect(successSpy).not.toHaveBeenCalled();
+    expect(createObjectURLMock).not.toHaveBeenCalled();
+    expect(wrapper.emitted('export-success')).toBeUndefined();
+    expect(onAsyncQueued).toHaveBeenCalledWith(receipt);
+    expect(wrapper.emitted('async-queued')?.[0]).toEqual([receipt]);
+
+    // 类型守卫边界核验
+    expect(isAsyncExportReceipt(receipt)).toBe(true);
+    expect(isAsyncExportReceipt({ taskId: '', async: true })).toBe(true);
+    expect(isAsyncExportReceipt({ total: 100 })).toBe(false);
+    expect(isAsyncExportReceipt({ taskId: '1', async: false })).toBe(false);
+    expect(isAsyncExportReceipt(new Blob(['ok']))).toBe(false);
+
+    wrapper.unmount();
   });
 });

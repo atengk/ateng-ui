@@ -22,12 +22,13 @@ import {
 } from '@atengk/core';
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../shared/context';
 import { IconExport } from './icons';
-import type {
-  AtengExcelExportProps,
-  AtengExcelExportEmits,
-  AtengExcelExportSlots,
-  AtengExcelExportExpose,
-  ExcelExportType,
+import {
+  isAsyncExportReceipt,
+  type AtengExcelExportProps,
+  type AtengExcelExportEmits,
+  type AtengExcelExportSlots,
+  type AtengExcelExportExpose,
+  type ExcelExportType,
 } from './types';
 
 defineOptions({
@@ -37,6 +38,8 @@ defineOptions({
 const props = withDefaults(defineProps<AtengExcelExportProps>(), {
   action: undefined,
   filename: undefined,
+  silentSuccessMessage: false,
+  onAsyncQueued: undefined,
   params: undefined,
   selectedIds: undefined,
   mode: 'button',
@@ -118,10 +121,20 @@ async function triggerExport(exportType?: ExcelExportType): Promise<void> {
           parseContentDispositionFilename(getBlobDisposition(result), `export_${Date.now()}.xlsx`);
 
         saveBlobAsFile(result, resolvedFilename, { revokeDelay: 0 });
+        if (!props.silentSuccessMessage) {
+          ElMessage.success('导出数据成功');
+        }
+        emit('export-success', result);
+      } else if (isAsyncExportReceipt(result)) {
+        // 异步导出入队回执分支：避免向未完成下载的异步任务误弹成功 toast
+        props.onAsyncQueued?.(result);
+        emit('async-queued', result);
+      } else {
+        if (!props.silentSuccessMessage) {
+          ElMessage.success('导出数据成功');
+        }
+        emit('export-success', result);
       }
-
-      ElMessage.success('导出数据成功');
-      emit('export-success', result);
     } else {
       ElMessage.info('未配置 action 导出动作');
       emit('export-success', payload);

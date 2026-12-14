@@ -47,6 +47,10 @@ export interface AtengExcelFeedbackProps {
    */
   errors?: ExcelFeedbackItem[];
   /**
+   * 后端校验失败的真实总条数（用于大批量导入仅截断返回前 N 条预览时展示完整总数引导）。
+   */
+  totalFailCount?: number;
+  /**
    * 批注 Excel 静态下载地址（fileUrl 模式）。
    */
   fileUrl?: string;

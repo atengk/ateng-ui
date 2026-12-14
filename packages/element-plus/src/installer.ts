@@ -10,6 +10,7 @@
 
 import type { App, Component, Plugin } from 'vue';
 import { AtengDialog } from './components/dialog';
+import { AtengSecretOnceDialog } from './components/secret-once-dialog';
 import { AtengDrawer } from './components/drawer';
 import { AtengEmpty } from './components/empty';
 import { AtengPageContainer } from './components/page-container';
@@ -78,6 +79,7 @@ export interface AtengElementPlusOptions {
  */
 const components: Record<string, Component> = {
   AtengDialog,
+  AtengSecretOnceDialog,
   AtengDrawer,
   AtengEmpty,
   AtengPageContainer,
