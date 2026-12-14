@@ -42,6 +42,14 @@ _Avoid_: TokenCache, SessionStore, StorageDriver
 微服务网关前缀与单体服务直连模式的多服务动态映射配置契约。
 _Avoid_: ServiceUrl, ApiBase, ServerMap, BaseUrl
 
+**sanitizeRedirectTarget**:
+站内安全重定向白名单校验函数，严格拦截协议相对 URL（`//`）、反斜杠混淆（`/\`）、控制字符及未授权外部域重定向，仅放行站内相对路径或 `allowedOrigins` 白名单目标。
+_Avoid_: cleanRedirect, checkRedirectUrl, safeRedirect
+
+**PKCE / OAuthState (`generateCodeVerifier` / `deriveS256CodeChallenge` / `generateOAuthState`)**:
+基于浏览器原生 WebCrypto 的 OAuth2 / OIDC PKCE S256 挑战码派生与防 CSRF `state` 生成原语，严格输出无填充 Base64URL 并对齐 RFC 7636 规范。
+_Avoid_: createPkcePair, pkceUtil, randomOAuthToken
+
 **AbortCoordinator**:
 异步请求取消协调器，用于管理未决请求的生命周期与重复请求防抖阻断。
 _Avoid_: RequestCanceler, CancelManager, AbortHelper
@@ -105,6 +113,10 @@ _Avoid_: BlobError, FileErrorCheck, FakeFileDetector, BinaryExceptionHandler
 **UploadCoordinator**:
 大文件分片受控并发上传协调器，支持切片切分、并发度限制、总进度汇报与单片重试。
 _Avoid_: Uploader, UploadManager, SliceHelper, BigFileWorker
+
+**triggerUrlDownload (`isSafeDownloadUrl`)**:
+平台守卫型预签名直链与站内 URL 流式下载触发原语，校验安全协议（`http:`/`https:`/`blob:`/相对路径）并通过隐藏 `<a>` 标签触发下载，避免大文件读入 JS `Blob` 内存。
+_Avoid_: downloadByLink, openDownloadUrl, fetchAndSave
 
 ## 模板变量原语
 

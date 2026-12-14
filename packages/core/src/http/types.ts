@@ -66,6 +66,16 @@ export interface HttpRequestConfig<D = unknown> extends AxiosRequestConfig<D>, R
 }
 
 /**
+ * HttpClient.download 下载配置选项，支持指定请求方法（如 POST）、请求体载荷与下载进度回调。
+ */
+export interface HttpDownloadConfig<D = unknown> extends HttpRequestConfig<D> {
+  /**
+   * 可选的指定下载文件名（优先级高于响应头提取）。
+   */
+  filename?: string;
+}
+
+/**
  * HTTP 客户端构造与集成配置选项。
  */
 export interface HttpClientOptions extends RetryPolicy {
@@ -246,6 +256,15 @@ export interface HttpClient {
   patch<T = unknown, D = unknown>(url: string, data?: D, config?: HttpRequestConfig<D>): Promise<T>;
 
   /**
+   * 平台守卫型安全文件下载（支持配置请求方法、载荷与进度回调）。
+   *
+   * @param url 下载目标地址
+   * @param config 下载请求配置
+   * @returns 成功触发下载返回 true，非浏览器环境或下载被阻止返回 false
+   */
+  download<D = unknown>(url: string, config: HttpDownloadConfig<D>): Promise<boolean>;
+
+  /**
    * 平台守卫型安全文件下载。
    *
    * 自动设置 responseType: 'blob'，探测并拦截服务端 JSON 业务异常，
@@ -253,8 +272,12 @@ export interface HttpClient {
    *
    * @param url 下载目标地址
    * @param filename 可选的指定文件名（优先级高于响应头提取）
-   * @param config 可选的请求配置
+   * @param config 可选的请求配置（支持覆盖 method 为 POST 等与透传 data、onDownloadProgress）
    * @returns 成功触发下载返回 true，非浏览器环境或下载被阻止返回 false
    */
-  download(url: string, filename?: string, config?: HttpRequestConfig): Promise<boolean>;
+  download<D = unknown>(
+    url: string,
+    filename?: string,
+    config?: HttpDownloadConfig<D>,
+  ): Promise<boolean>;
 }

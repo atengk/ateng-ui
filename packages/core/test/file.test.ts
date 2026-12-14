@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BusinessException } from '../src/contracts';
 import {
   checkBlobForJsonError,
+  isSafeDownloadUrl,
   parseContentDispositionFilename,
   saveBlobAsFile,
+  triggerUrlDownload,
 } from '../src/file';
 
 describe('Blob Dual-State & File Download (Blob 双态异常与安全下载)', () => {
@@ -203,6 +205,119 @@ describe('Blob Dual-State & File Download (Blob 双态异常与安全下载)', (
       expect(clickMock).toHaveBeenCalledTimes(1);
       expect(removeChildMock).toHaveBeenCalledWith(mockLink);
       expect(revokeMock).toHaveBeenCalledWith('blob:mock-url-123');
+    });
+  });
+
+  describe('4. triggerUrlDownload (平台守卫型直链下载与协议安全校验)', () => {
+    let originalWindow: unknown;
+    let originalDocument: unknown;
+
+    beforeEach(() => {
+      originalWindow = (globalThis as Record<string, unknown>).window;
+      originalDocument = (globalThis as Record<string, unknown>).document;
+    });
+
+    afterEach(() => {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+
+      if (originalDocument === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        (globalThis as Record<string, unknown>).document = originalDocument;
+      }
+    });
+
+    it('isSafeDownloadUrl 应放行 http/https/blob/站内相对路径并拦截高危协议与绕过向量', () => {
+      expect(isSafeDownloadUrl('https://cdn.example.com/export/users.xlsx?sign=abc')).toBe(true);
+      expect(isSafeDownloadUrl('http://localhost:8080/files/demo.csv')).toBe(true);
+      expect(isSafeDownloadUrl('blob:https://app.example.com/uuid-1234')).toBe(true);
+      expect(isSafeDownloadUrl('/api/files/download/123?raw=1')).toBe(true);
+      expect(isSafeDownloadUrl('./report.pdf')).toBe(true);
+
+      expect(isSafeDownloadUrl('javascript:alert(1)')).toBe(false);
+      expect(isSafeDownloadUrl('  JaVaScRiPt:alert(1)  ')).toBe(false);
+      expect(isSafeDownloadUrl('java\tscript:alert(1)')).toBe(false);
+      expect(isSafeDownloadUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+      expect(isSafeDownloadUrl('vbscript:msgbox(1)')).toBe(false);
+      expect(isSafeDownloadUrl('file:///etc/passwd')).toBe(false);
+      expect(isSafeDownloadUrl('blob:javascript:alert(1)')).toBe(false);
+      expect(isSafeDownloadUrl('//evil.com/payload.exe')).toBe(false);
+      expect(isSafeDownloadUrl('/\\evil.com/payload.exe')).toBe(false);
+      expect(isSafeDownloadUrl('   ')).toBe(false);
+      expect(isSafeDownloadUrl('')).toBe(false);
+    });
+
+    it('在非浏览器 (Node/SSR) 环境下应安全降级返回 false', () => {
+      delete (globalThis as Record<string, unknown>).window;
+      delete (globalThis as Record<string, unknown>).document;
+
+      expect(triggerUrlDownload('https://cdn.example.com/export/users.xlsx', 'users.xlsx')).toBe(
+        false,
+      );
+    });
+
+    it('在浏览器环境下遇到不安全 URL 应拒绝创建 DOM 并返回 false', () => {
+      const createElementMock = vi.fn();
+      (globalThis as Record<string, unknown>).window = {};
+      (globalThis as Record<string, unknown>).document = {
+        createElement: createElementMock,
+        body: {
+          appendChild: vi.fn(),
+          removeChild: vi.fn(),
+        },
+      };
+
+      expect(triggerUrlDownload('javascript:alert(document.cookie)', 'xss.html')).toBe(false);
+      expect(createElementMock).not.toHaveBeenCalled();
+    });
+
+    it('在浏览器环境下应通过隐藏 a 标签触发直链下载并在 finally 清理 DOM（含点击抛错场景）', () => {
+      const clickMock = vi.fn();
+      const appendChildMock = vi.fn();
+      const removeChildMock = vi.fn();
+      const mockLink = {
+        href: '',
+        download: '',
+        rel: '',
+        target: '',
+        style: {} as Record<string, string>,
+        click: clickMock,
+      };
+
+      (globalThis as Record<string, unknown>).window = {};
+      (globalThis as Record<string, unknown>).document = {
+        createElement: vi.fn().mockReturnValue(mockLink),
+        body: {
+          appendChild: appendChildMock,
+          removeChild: removeChildMock,
+        },
+      };
+
+      const ok = triggerUrlDownload(
+        '  https://oss.example.com/big-export.zip?signature=xyz  ',
+        'big-export.zip',
+        { target: '_blank' },
+      );
+
+      expect(ok).toBe(true);
+      expect(mockLink.href).toBe('https://oss.example.com/big-export.zip?signature=xyz');
+      expect(mockLink.download).toBe('big-export.zip');
+      expect(mockLink.rel).toBe('noopener noreferrer');
+      expect(mockLink.target).toBe('_blank');
+      expect(appendChildMock).toHaveBeenCalledWith(mockLink);
+      expect(clickMock).toHaveBeenCalledTimes(1);
+      expect(removeChildMock).toHaveBeenCalledWith(mockLink);
+
+      // 点击异常时也必须确定性移除 DOM 节点
+      clickMock.mockImplementationOnce(() => {
+        throw new Error('Click blocked');
+      });
+      expect(() => triggerUrlDownload('/files/demo.pdf')).toThrow('Click blocked');
+      expect(removeChildMock).toHaveBeenCalledTimes(2);
     });
   });
 });

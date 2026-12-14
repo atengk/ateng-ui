@@ -25,6 +25,7 @@ describe('@atengk/core baseline', () => {
     expect(core.GatewayRouter).toBeDefined();
     expect(core.createGatewayRouter).toBeDefined();
     expect(core.resolveGatewayRoute).toBeDefined();
+    expect(core.sanitizeRedirectTarget).toBeDefined();
   });
 
   it('should export data masking suite from root index', async () => {
@@ -44,6 +45,9 @@ describe('@atengk/core baseline', () => {
     expect(core.MemoryAuthStorage).toBeDefined();
     expect(core.LocalStorageAuthStorage).toBeDefined();
     expect(core.createDefaultAuthStorage).toBeDefined();
+    expect(core.generateCodeVerifier).toBeDefined();
+    expect(core.deriveS256CodeChallenge).toBeDefined();
+    expect(core.generateOAuthState).toBeDefined();
   });
 
   it('should export abort coordinator items from root index', async () => {
@@ -59,6 +63,8 @@ describe('@atengk/core baseline', () => {
     expect(core.parseContentDispositionFilename).toBeDefined();
     expect(core.checkBlobForJsonError).toBeDefined();
     expect(core.saveBlobAsFile).toBeDefined();
+    expect(core.isSafeDownloadUrl).toBeDefined();
+    expect(core.triggerUrlDownload).toBeDefined();
     expect(core.createFileChunks).toBeDefined();
     expect(core.UploadCoordinator).toBeDefined();
     expect(core.createUploadCoordinator).toBeDefined();

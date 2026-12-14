@@ -15,7 +15,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import axios, {
+  type AxiosProgressEvent,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import {
   createHttpClient,
   http,
@@ -488,6 +492,82 @@ describe('HttpClient Integration Suite (Issue #9)', () => {
       const downloadSuccess = await http.download('/export/excel');
       expect(downloadSuccess).toBe(false);
       expect(requestConfig?.responseType).toBe('blob');
+      expect(requestConfig?.method?.toUpperCase()).toBe('GET');
+    });
+
+    it('download 应支持通过 3 参数配置扩展 method 为 POST、载荷 data 与 onDownloadProgress 透传', async () => {
+      const client = createHttpClient();
+      const progressEvents: number[] = [];
+      let capturedConfig: InternalAxiosRequestConfig | undefined;
+
+      mockAdapter(client, async cfg => {
+        capturedConfig = cfg;
+        cfg.onDownloadProgress?.({
+          loaded: 512,
+          total: 1024,
+          bytes: 512,
+          lengthComputable: true,
+        } as AxiosProgressEvent);
+        return {
+          data: new Blob(['order-csv']),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: cfg,
+        };
+      });
+
+      const result = await client.download('/export/orders', 'orders.csv', {
+        method: 'POST',
+        data: { status: 'PAID', pageSize: 500 },
+        onDownloadProgress: event => {
+          progressEvents.push(event.loaded);
+        },
+      });
+
+      expect(result).toBe(false);
+      expect(capturedConfig?.method?.toUpperCase()).toBe('POST');
+      expect(capturedConfig?.responseType).toBe('blob');
+      expect(JSON.parse(String(capturedConfig?.data))).toEqual({ status: 'PAID', pageSize: 500 });
+      expect(progressEvents).toEqual([512]);
+    });
+
+    it('download 应支持 2 参数 HttpDownloadConfig 对象重载（method: post + filename + 进度回调）', async () => {
+      const client = createHttpClient();
+      const progressEvents: number[] = [];
+      let capturedConfig: InternalAxiosRequestConfig | undefined;
+
+      mockAdapter(client, async cfg => {
+        capturedConfig = cfg;
+        cfg.onDownloadProgress?.({
+          loaded: 2048,
+          total: 2048,
+          bytes: 2048,
+          lengthComputable: true,
+        } as AxiosProgressEvent);
+        return {
+          data: new Blob(['ledger-data']),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: cfg,
+        };
+      });
+
+      const result = await client.download('/export/ledger', {
+        method: 'post',
+        filename: 'ledger.xlsx',
+        data: { year: 2026 },
+        onDownloadProgress: event => {
+          progressEvents.push(event.loaded);
+        },
+      });
+
+      expect(result).toBe(false);
+      expect(capturedConfig?.method?.toUpperCase()).toBe('POST');
+      expect(capturedConfig?.responseType).toBe('blob');
+      expect(JSON.parse(String(capturedConfig?.data))).toEqual({ year: 2026 });
+      expect(progressEvents).toEqual([2048]);
     });
   });
 });

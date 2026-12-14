@@ -17,6 +17,21 @@ export interface SaveBlobOptions {
 }
 
 /**
+ * triggerUrlDownload 直链触发下载配置选项。
+ */
+export interface TriggerUrlDownloadOptions {
+  /**
+   * 链接打开目标窗口（如 '_blank'），默认不设置。
+   */
+  target?: string;
+
+  /**
+   * 链接安全关系属性，默认 'noopener noreferrer'。
+   */
+  rel?: string;
+}
+
+/**
  * 大文件切片元数据实体。
  */
 export interface FileChunk {

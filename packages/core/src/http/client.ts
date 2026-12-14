@@ -18,7 +18,7 @@ import { createRequestDeduplicator, type RequestDeduplicator } from '../dedupe';
 import type { RequestCipher, RequestSigner } from '../security';
 import { parseContentDispositionFilename, saveBlobAsFile } from '../file';
 import { setupInterceptors, getBlobDisposition } from './interceptors';
-import type { HttpClient, HttpClientOptions, HttpRequestConfig } from './types';
+import type { HttpClient, HttpClientOptions, HttpDownloadConfig, HttpRequestConfig } from './types';
 
 /**
  * 工业级 HTTP 客户端默认实现类。
@@ -240,11 +240,30 @@ export class DefaultHttpClient implements HttpClient {
   /**
    * 平台守卫型安全文件下载。
    */
-  async download(url: string, filename?: string, config: HttpRequestConfig = {}): Promise<boolean> {
-    const raw = await this.request<Blob>({
-      ...config,
+  download<D = unknown>(url: string, config: HttpDownloadConfig<D>): Promise<boolean>;
+  download<D = unknown>(
+    url: string,
+    filename?: string,
+    config?: HttpDownloadConfig<D>,
+  ): Promise<boolean>;
+  async download<D = unknown>(
+    url: string,
+    filenameOrConfig?: string | HttpDownloadConfig<D>,
+    config?: HttpDownloadConfig<D>,
+  ): Promise<boolean> {
+    const resolvedConfig: HttpDownloadConfig<D> =
+      typeof filenameOrConfig === 'string' || filenameOrConfig === undefined
+        ? (config ?? {})
+        : filenameOrConfig;
+    const { filename: configFilename, method = 'GET', ...restConfig } = resolvedConfig;
+    const explicitFilename =
+      typeof filenameOrConfig === 'string' ? filenameOrConfig : configFilename;
+    const normalizedMethod = String(method).trim().toUpperCase() || 'GET';
+
+    const raw = await this.request<Blob, D>({
+      ...restConfig,
       url,
-      method: 'GET',
+      method: normalizedMethod,
       responseType: 'blob',
       unwrap: false,
     });
@@ -255,7 +274,7 @@ export class DefaultHttpClient implements HttpClient {
 
     const disposition = blob instanceof Blob ? getBlobDisposition(blob) : undefined;
     const parsedName = parseContentDispositionFilename(disposition);
-    const finalFilename = filename || (parsedName !== 'download' ? parsedName : 'download');
+    const finalFilename = explicitFilename || (parsedName !== 'download' ? parsedName : 'download');
 
     return saveBlobAsFile(blob, finalFilename);
   }

@@ -8,7 +8,114 @@
  * @since 2026-10-19
  */
 
-import type { SaveBlobOptions } from './types';
+import type { SaveBlobOptions, TriggerUrlDownloadOptions } from './types';
+
+/**
+ * 检测字符串中是否包含 ASCII 控制字符（0x00-0x1F 及 0x7F）。
+ */
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 校验目标下载链接是否属于安全协议或站内相对路径。
+ *
+ * 仅允许 `http:`、`https:`、`blob:` 与无协议头的站内相对路径，
+ * 拦截 `javascript:`、`data:`、`vbscript:`、`file:`、协议相对 `//` 及反斜杠绕过。
+ *
+ * @param url 待校验的下载链接
+ * @returns 若为安全可触发的下载链接返回 true，否则返回 false
+ */
+export function isSafeDownloadUrl(url: unknown): boolean {
+  if (typeof url !== 'string' || hasControlChar(url)) {
+    return false;
+  }
+
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.includes('\\') || trimmed.startsWith('//')) {
+    return false;
+  }
+
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed);
+  if (schemeMatch) {
+    const scheme = (schemeMatch[1] ?? '').toLowerCase();
+    if (scheme === 'http' || scheme === 'https') {
+      return /^https?:\/\/[^/\s]+/i.test(trimmed);
+    }
+    if (scheme === 'blob') {
+      const rest = trimmed.slice(5);
+      if (!rest || rest.startsWith('//')) {
+        return false;
+      }
+      const restLower = rest.toLowerCase();
+      return (
+        !restLower.startsWith('javascript:') &&
+        !restLower.startsWith('data:') &&
+        !restLower.startsWith('vbscript:')
+      );
+    }
+    return false;
+  }
+
+  // 非白名单协议前缀防护：首段（首个 '/'、'?'、'#' 之前）不允许出现冒号
+  return !/^[^/?#]*:/.test(trimmed);
+}
+
+/**
+ * 通过隐藏 `<a>` 标签触发预签名直链或站内文件流式下载（避免 Blob 占用 JS 堆内存）。
+ *
+ * @param url 文件直链地址或站内相对路径（支持 http/https/blob/相对路径）
+ * @param filename 可选指定下载文件名（缺省由服务端 Content-Disposition 决定）
+ * @param options 直链下载附加配置
+ * @returns 若成功触发下载返回 true，若处于非浏览器环境或 URL 不安全返回 false
+ */
+export function triggerUrlDownload(
+  url: string,
+  filename?: string,
+  options?: TriggerUrlDownloadOptions,
+): boolean {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    !document.body ||
+    typeof document.createElement !== 'function'
+  ) {
+    return false;
+  }
+
+  if (!isSafeDownloadUrl(url)) {
+    return false;
+  }
+
+  const cleanUrl = url.trim();
+  const cleanFilename = typeof filename === 'string' ? filename.trim() : '';
+
+  const link = document.createElement('a');
+  link.href = cleanUrl;
+  if (cleanFilename) {
+    link.download = cleanFilename;
+  }
+  link.rel = options?.rel?.trim() || 'noopener noreferrer';
+  if (options?.target) {
+    link.target = options.target;
+  }
+  link.style.display = 'none';
+
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    document.body.removeChild(link);
+  }
+
+  return true;
+}
 
 /**
  * 将 Blob 数据流落地保存为本地文件。
