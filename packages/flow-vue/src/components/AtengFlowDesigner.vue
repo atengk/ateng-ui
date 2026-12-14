@@ -9,7 +9,15 @@
  * @since 2026-10-27
  */
 
-import { ref, shallowRef, computed, watch, type CSSProperties, type Component } from 'vue';
+import {
+  ref,
+  shallowRef,
+  computed,
+  watch,
+  useSlots,
+  type CSSProperties,
+  type Component,
+} from 'vue';
 import type LogicFlow from '@logicflow/core';
 import AtengFlowCanvas from './AtengFlowCanvas.vue';
 import AtengFlowStencil from './AtengFlowStencil.vue';
@@ -21,6 +29,7 @@ import { FlowValidator, type FlowValidationError, type FlowValidationResult } fr
 import type { BpmnExportOptions } from '../bpmn';
 import type { FlowSnapshotOptions } from '../snapshot';
 import type { VueNodeOptions } from '../registry';
+import type { SanitizeFlowGraphOptions } from '../graph';
 import type {
   FlowGraph,
   FlowNode,
@@ -51,10 +60,12 @@ const props = withDefaults(defineProps<AtengFlowDesignerProps>(), {
   enableKeyboard: true,
   showPanel: true,
   panelWidth: '320px',
+  approvalNodeTypes: undefined,
 });
 
 const emit = defineEmits<AtengFlowDesignerEmits>();
 defineSlots<AtengFlowDesignerSlots>();
+const slots = useSlots();
 
 const canvasRef = ref<AtengFlowCanvasExpose | null>(null);
 const internalLf = shallowRef<LogicFlow | null>(null);
@@ -262,6 +273,8 @@ const handleToggleMiniMap = (visible?: boolean) => {
 
 const getLf = () => canvasRef.value?.getLf() ?? null;
 const getGraphData = () => canvasRef.value?.getGraphData() ?? { nodes: [], edges: [] };
+const getDefinitionGraph = (options?: SanitizeFlowGraphOptions): FlowGraph =>
+  canvasRef.value?.getDefinitionGraph(options) ?? { nodes: [], edges: [] };
 const render = (graph?: FlowGraph) => canvasRef.value?.render(graph);
 const clear = () => {
   selectedElement.value = null;
@@ -395,6 +408,7 @@ const openPanel = (id?: string): void => {
 defineExpose<AtengFlowDesignerExpose>({
   getLf,
   getGraphData,
+  getDefinitionGraph,
   render,
   clear,
   zoomIn,
@@ -446,6 +460,7 @@ defineExpose<AtengFlowDesignerExpose>({
         :toggle-grid="handleToggleGrid"
         :toggle-mini-map="handleToggleMiniMap"
         :get-graph-data="getGraphData"
+        :get-definition-graph="getDefinitionGraph"
         :validate="validate"
         :clear-validation-highlight="clearValidationHighlight"
         :focus-element="focusElement"
@@ -517,14 +532,26 @@ defineExpose<AtengFlowDesignerExpose>({
             :update-properties="updateProperties"
             :close="handleClosePanel"
             :get-graph-data="getGraphData"
+            :get-definition-graph="getDefinitionGraph"
           >
             <AtengFlowPropertyPanel
               :element="activeElement"
               :disabled="disabled"
+              :approval-node-types="approvalNodeTypes"
               @update:property="updateProperty"
               @update:properties="updateProperties"
               @close="handleClosePanel"
-            />
+            >
+              <template v-if="slots['node-fields']" #node-fields="slotScope">
+                <slot name="node-fields" v-bind="slotScope" />
+              </template>
+              <template v-if="slots['edge-fields']" #edge-fields="slotScope">
+                <slot name="edge-fields" v-bind="slotScope" />
+              </template>
+              <template v-if="slots['panel-extra']" #extra="slotScope">
+                <slot name="panel-extra" v-bind="slotScope" />
+              </template>
+            </AtengFlowPropertyPanel>
           </slot>
         </aside>
       </Transition>

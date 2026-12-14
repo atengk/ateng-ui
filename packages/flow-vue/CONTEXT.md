@@ -30,6 +30,10 @@ _Avoid_: ActionHeader, ControlBar, ToolStrip
 流程图完整内存拓扑数据模型，包含节点集合与边集合。
 _Avoid_: DiagramData, ProcessSchema, TopologyJson
 
+**DefinitionGraph**:
+剥离运行态瞬态属性（如 `status`、`executionStatus`、`audit`、`auditCount`、`__hasError`）并完整保留节点宽高与连线折点（`pointsList`）坐标的纯净流程定义图模型，可直接用于持久化存储、BPMN 导出或轻量纯 SVG 只读渲染。
+_Avoid_: CleanJson, RawExport, StrippedData
+
 **FlowNode**:
 流程拓扑中的独立活动或事件节点单元，具备唯一标识、坐标几何与业务属性配置。
 _Avoid_: Step, Activity, FlowElement, Vertex
@@ -107,3 +111,7 @@ _Avoid_: CustomNodePlugin, VueComponentNode
 **BpmnAdapter**:
 负责 FlowGraph 数据模型与标准 BPMN 2.0 XML 规范之间双向序列化与反序列化的转译器。
 _Avoid_: XmlConverter, BpmnParser
+
+**ViewerSubpath**:
+`@atengk/flow-vue/viewer` 运行态只读轻量子路径入口，独立分发 `AtengFlowViewer`、只读预设与纯净导出工具，完全剥离设计器、校验器、排版引擎、BPMN 转译器与 `@logicflow/extension`。
+_Avoid_: ReadonlyBundle, LightFlow, PreviewEntry

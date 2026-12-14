@@ -34,6 +34,8 @@ export {
   DEFAULT_STENCIL_GROUPS,
   NODE_TYPE_LABEL_MAP,
   NODE_TYPE_ICON_MAP,
+  DEFAULT_APPROVAL_NODE_TYPES,
+  isApprovalNodeType,
   getNodeBadgeIcon,
 } from './presets';
 export { AutoLayoutEngine, animateLayout } from './layout';
@@ -41,6 +43,7 @@ export { FlowValidator, FlowValidationRuleCode } from './validator';
 export { BpmnAdapter } from './bpmn';
 export { FlowSnapshot } from './snapshot';
 export { VueNodeRegistry, registerVueNode } from './registry';
+export { DEFAULT_RUNTIME_PROPERTY_KEYS, sanitizeFlowGraph, exportDefinitionGraph } from './graph';
 
 /**
  * Vue 插件安装器，支持 app.use(install)。
@@ -89,6 +92,8 @@ export type {
   AtengFlowPropertyPanelProps,
   AtengFlowPropertyPanelEmits,
   AtengFlowPropertyPanelSlots,
+  AtengFlowPropertyPanelSlotScope,
+  AtengFlowPropertyPanelNodeSlotScope,
   AtengFlowPropertyPanelExpose,
   AtengFlowToolbarProps,
   AtengFlowToolbarEmits,
@@ -117,3 +122,4 @@ export type {
 export type { BpmnExportOptions } from './bpmn';
 export type { FlowWatermarkOptions, FlowSnapshotOptions, FlowBoundingBox } from './snapshot';
 export type { FlowVueNodeProps, VueNodeOptions, FlowAnchorConfig } from './registry';
+export type { SanitizeFlowGraphOptions } from './graph';

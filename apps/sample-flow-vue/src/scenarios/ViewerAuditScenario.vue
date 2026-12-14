@@ -1,31 +1,33 @@
 <script setup lang="ts">
 /**
- * 场景三：工单运行态流转追踪器 (ViewerAuditScenario)。
+ * 场景三：工单运行态流转追踪器与 ./viewer 轻量子路径自验 (ViewerAuditScenario)。
  *
  * 验证 AtengFlowViewer 工业级能力：
- * 1. 严格只读流转呈现：专用于工单详情与审批历史展示，杜绝非授权拖拽与连线篡改；
- * 2. 节点五态高亮与呼吸流动虚线：COMPLETED（绿色）、PROCESSING（蓝色流动）、REJECTED（红色）、PENDING（灰色待办）、TERMINATED（深灰）；
- * 3. 悬停审批审计卡片与 #audit-popover 插槽反转：原生悬停浮层 vs Element Plus 高级时间轴卡片双模切换；
- * 4. 视口人体工学：SmartFocus 智能视口对待办节点平滑定位，WheelZoomGuard 页面滚轮防冲突守卫；
- * 5. 动态进度模拟控制条：一键模拟不同审批流转阶段（正常推进、异常驳回、终审办结）。
+ * 1. 通过 `@atengk/flow-vue/viewer` 轻量子路径按需引入，零 `@logicflow/extension` 与设计器重依赖；
+ * 2. 五态高亮与呼吸流动虚线：支持进度切换、状态回退、以及清空状态时彻底清理残留属性与关闭流动动画；
+ * 3. 悬停审批审计卡片与 `#audit-popover` 插槽反转：原生悬停浮层 vs Element Plus 时间轴卡片双模切换；
+ * 4. 视口人体工学：SmartFocus 智能待办定位与 WheelZoomGuard 页面滚轮防冲突守卫；
+ * 5. 纯净定义态导出 (`getDefinitionGraph`)：一键剥离运行态瞬态字段并保留节点宽高与折点坐标。
  *
  * @author Ateng
  * @since 2026-11-05
  */
 
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed } from 'vue';
 import {
   AtengFlowViewer,
   FlowNodeType,
   FlowExecutionStatus,
+  STATUS_TEXT_MAP,
   type FlowGraph,
   type FlowStatusMap,
   type AtengFlowViewerInstance,
-} from '@atengk/flow-vue';
+} from '@atengk/flow-vue/viewer';
 
 const viewerRef = ref<AtengFlowViewerInstance | null>(null);
 const currentStep = ref<number>(2);
 const useCustomAuditPopover = ref<boolean>(true);
+const exportedDefinitionJson = ref<string>('');
 
 const viewerGraph = ref<FlowGraph>({
   nodes: [
@@ -103,6 +105,11 @@ const viewerGraph = ref<FlowGraph>({
 });
 
 const statusMap = computed<FlowStatusMap>(() => {
+  if (currentStep.value === 0) {
+    // 阶段 0：清空运行态状态，验证所有节点/连线清理残留属性且流动动画关闭
+    return {};
+  }
+
   if (currentStep.value === 1) {
     return {
       'start-1': {
@@ -127,6 +134,7 @@ const statusMap = computed<FlowStatusMap>(() => {
             comment: '等待部门主管确认日程。',
           },
         ],
+        extra: { currentRound: 1 },
       },
       'edge-2': FlowExecutionStatus.PENDING,
       'task-finance': FlowExecutionStatus.PENDING,
@@ -185,6 +193,7 @@ const statusMap = computed<FlowStatusMap>(() => {
             comment: '待总监审批：金额超过 2 万元需终审。',
           },
         ],
+        extra: { currentRound: 2, stageCode: 'CFO_REVIEW' },
       },
       'edge-4': FlowExecutionStatus.PENDING,
       'end-1': FlowExecutionStatus.PENDING,
@@ -291,39 +300,49 @@ const statusMap = computed<FlowStatusMap>(() => {
 });
 
 const handleSmartFocus = () => {
-  if (viewerRef.value) {
-    viewerRef.value.focusActiveNode();
-  }
+  viewerRef.value?.focusActiveNode();
 };
 
 const handleFitView = () => {
-  if (viewerRef.value) {
-    viewerRef.value.fitView();
-  }
+  viewerRef.value?.fitView();
 };
 
-onUnmounted(() => {
-  if (viewerRef.value?.lf) {
-    try {
-      viewerRef.value.lf.destroy();
-    } catch {
-      // 销毁异常守卫
-    }
+const handleExportDefinition = () => {
+  if (!viewerRef.value) return;
+  const defGraph = viewerRef.value.getDefinitionGraph({
+    extraStripKeys: ['currentRound', 'stageCode'],
+  });
+  exportedDefinitionJson.value = JSON.stringify(defGraph, null, 2);
+};
+
+const formatNodeTitle = (node: { id: string; text?: unknown }): string => {
+  if (typeof node.text === 'string' && node.text.trim()) {
+    return node.text;
   }
-});
+  if (
+    typeof node.text === 'object' &&
+    node.text !== null &&
+    'value' in node.text &&
+    typeof (node.text as { value?: unknown }).value === 'string'
+  ) {
+    return (node.text as { value: string }).value;
+  }
+  return node.id;
+};
 </script>
 
 <template>
   <div class="scenario-viewer">
     <div class="scenario-toolbar">
       <div class="toolbar-left">
-        <span class="toolbar-title">企业工单运行态流转追踪展厅</span>
+        <span class="toolbar-title">企业工单运行态流转追踪展厅 (@atengk/flow-vue/viewer)</span>
         <el-tag size="small" type="warning">运行态严格只读</el-tag>
         <el-tag size="small" type="info">五态高亮 + 动态流动</el-tag>
       </div>
       <div class="toolbar-right">
         <span class="ctrl-label">流转进度模拟:</span>
         <el-radio-group v-model="currentStep" size="small">
+          <el-radio-button :value="0">阶段 0: 清空运行态</el-radio-button>
           <el-radio-button :value="1">阶段 1: 部门初审中</el-radio-button>
           <el-radio-button :value="2">阶段 2: 总监审批中 (流动)</el-radio-button>
           <el-radio-button :value="3">阶段 3: 模拟财务驳回</el-radio-button>
@@ -345,72 +364,86 @@ onUnmounted(() => {
           🎯 SmartFocus 待办定位
         </el-button>
         <el-button size="small" @click="handleFitView">🔍 全图自适应居中</el-button>
+        <el-button size="small" type="success" plain @click="handleExportDefinition">
+          📦 导出纯净定义 JSON
+        </el-button>
       </div>
     </div>
 
     <div class="info-tip">
       <span class="tip-icon">💡</span>
       <span>
-        提示：鼠标悬停在任意节点（如“部门主管审批”或“财务初审”）上，将弹出悬停审计履历卡片。绿色代表已完成、蓝色虚线流动代表流转中、红色代表已驳回。
-        运行态已内置 WheelZoomGuard（需按住 Ctrl 滚动才触发缩放），防止与主页面滚动冲突。
+        提示：本看板直接从
+        <code>@atengk/flow-vue/viewer</code> 轻量子路径导入（零设计器与扩展插件负担）。尝试切换“阶段
+        0”可即时清理历史高亮并停止边流动动画；点击“导出纯净定义
+        JSON”可验证运行态状态已被剥离且宽高/折点坐标完整保留。
       </span>
     </div>
 
-    <div class="viewer-canvas-box">
-      <AtengFlowViewer
-        ref="viewerRef"
-        v-model="viewerGraph"
-        :status-map="statusMap"
-        :focus-active-node="true"
-        :wheel-zoom-guard="true"
-        :show-mini-toolbar="true"
-      >
-        <!-- 使用 Element Plus 时间轴自定义悬停审计浮层 (#audit-popover) -->
-        <template v-if="useCustomAuditPopover" #audit-popover="{ node, audit }">
-          <div class="custom-audit-card">
-            <div class="card-header">
-              <span class="node-title">{{ node.text || node.id }}</span>
-              <el-tag
-                size="small"
-                :type="
-                  audit.status === 'completed'
-                    ? 'success'
-                    : audit.status === 'processing'
-                      ? 'primary'
-                      : audit.status === 'rejected'
-                        ? 'danger'
-                        : 'info'
-                "
-              >
-                {{
-                  audit.status === 'completed'
-                    ? '已通过'
-                    : audit.status === 'processing'
-                      ? '流转中'
-                      : audit.status === 'rejected'
-                        ? '已驳回'
-                        : '待处理'
-                }}
-              </el-tag>
-            </div>
+    <div class="viewer-main-split">
+      <div class="viewer-canvas-box">
+        <AtengFlowViewer
+          ref="viewerRef"
+          v-model="viewerGraph"
+          :status-map="statusMap"
+          :focus-active-node="true"
+          :wheel-zoom-guard="true"
+          :show-mini-toolbar="true"
+        >
+          <!-- 使用 Element Plus 时间轴自定义悬停审计浮层 (#audit-popover) -->
+          <template v-if="useCustomAuditPopover" #audit-popover="{ node, status, auditList }">
+            <div class="custom-audit-card">
+              <div class="card-header">
+                <span class="node-title">{{ formatNodeTitle(node) }}</span>
+                <el-tag
+                  size="small"
+                  :type="
+                    status === 'completed'
+                      ? 'success'
+                      : status === 'processing'
+                        ? 'primary'
+                        : status === 'rejected'
+                          ? 'danger'
+                          : 'info'
+                  "
+                >
+                  {{ status ? STATUS_TEXT_MAP[status] : '未流转' }}
+                </el-tag>
+              </div>
 
-            <div class="card-body">
-              <div class="audit-row">
-                <span class="row-label">办理人员:</span>
-                <span class="row-val font-bold">{{ audit.operator || '系统自动指派' }}</span>
+              <div v-if="auditList.length > 0" class="card-body">
+                <div v-for="(item, idx) in auditList" :key="item.id || idx" class="audit-entry">
+                  <div class="audit-row">
+                    <span class="row-label">办理人员:</span>
+                    <span class="row-val font-bold">{{ item.operator || '系统自动指派' }}</span>
+                  </div>
+                  <div v-if="item.time" class="audit-row">
+                    <span class="row-label">处理时间:</span>
+                    <span class="row-val font-mono">{{ item.time }}</span>
+                  </div>
+                  <div v-if="item.comment" class="audit-row comment-row">
+                    <span class="row-label">审批意见:</span>
+                    <p class="comment-text">{{ item.comment }}</p>
+                  </div>
+                </div>
               </div>
-              <div v-if="audit.time" class="audit-row">
-                <span class="row-label">处理时间:</span>
-                <span class="row-val font-mono">{{ audit.time }}</span>
-              </div>
-              <div v-if="audit.comment" class="audit-row comment-row">
-                <span class="row-label">审批意见:</span>
-                <p class="comment-text">{{ audit.comment }}</p>
+              <div v-else class="card-body">
+                <span class="row-label">暂无审批操作记录</span>
               </div>
             </div>
-          </div>
-        </template>
-      </AtengFlowViewer>
+          </template>
+        </AtengFlowViewer>
+      </div>
+
+      <div v-if="exportedDefinitionJson" class="definition-preview-box">
+        <div class="preview-header">
+          <span>纯净定义态 JSON (DefinitionGraph)</span>
+          <el-button link size="small" type="primary" @click="exportedDefinitionJson = ''">
+            收起
+          </el-button>
+        </div>
+        <pre class="preview-code">{{ exportedDefinitionJson }}</pre>
+      </div>
     </div>
   </div>
 </template>
@@ -432,6 +465,8 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
@@ -492,12 +527,50 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
+.viewer-main-split {
+  display: flex;
+  flex: 1;
+  min-height: 520px;
+  gap: 10px;
+}
+
 .viewer-canvas-box {
   flex: 1;
   min-height: 520px;
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   overflow: hidden;
+}
+
+.definition-preview-box {
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  overflow: hidden;
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background-color: #1e293b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.preview-code {
+  margin: 0;
+  padding: 10px 12px;
+  flex: 1;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .custom-audit-card {
@@ -528,8 +601,14 @@ onUnmounted(() => {
 .card-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
+}
+
+.audit-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .audit-row {

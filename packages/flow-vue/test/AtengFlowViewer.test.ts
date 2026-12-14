@@ -11,6 +11,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import AtengFlowViewer from '../src/components/AtengFlowViewer.vue';
+import ApprovalCardNode from '../src/components/ApprovalCardNode.vue';
 import { FlowNodeType } from '../src/presets';
 import type {
   FlowGraph,
@@ -454,5 +455,179 @@ describe('AtengFlowViewer 运行态流转追踪器', () => {
     expect(titleEl.exists()).toBe(true);
     expect(titleEl.text()).toBe('高级多行审批任务');
     expect(titleEl.text()).not.toContain('[object Object]');
+  });
+
+  it('应该在 statusMap 移除或置空时彻底清理残留运行态键与 extra 键并双向刷新边动画', async () => {
+    const graphWithBizProps: FlowGraph = {
+      nodes: [
+        {
+          id: 'start-1',
+          type: FlowNodeType.START,
+          x: 100,
+          y: 150,
+          text: '发起',
+        },
+        {
+          id: 'task-1',
+          type: FlowNodeType.USER_TASK,
+          x: 320,
+          y: 150,
+          text: '部门审批',
+          properties: { assignee: 'zhangsan' },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-1',
+          type: 'polyline',
+          sourceNodeId: 'start-1',
+          targetNodeId: 'task-1',
+        },
+      ],
+    };
+
+    const initialStatus: FlowStatusMap = {
+      'task-1': {
+        status: 'processing',
+        audit: [{ operator: '张三', status: 'processing', comment: '审批中' }],
+        extra: { operatorName: '李四', stageTag: '初审' },
+      },
+      'edge-1': 'processing',
+    };
+
+    wrapper = mount(AtengFlowViewer, {
+      props: {
+        modelValue: graphWithBizProps,
+        statusMap: initialStatus,
+      },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    const expose = wrapper.vm as unknown as AtengFlowViewerExpose;
+    const lf = expose.getLf();
+    const taskModelBefore = lf?.getNodeModelById('task-1');
+    const edgeModelBefore = lf?.getEdgeModelById('edge-1');
+
+    expect(taskModelBefore?.getProperties()?.operatorName).toBe('李四');
+    expect(taskModelBefore?.getProperties()?.auditCount).toBe(1);
+    expect(edgeModelBefore?.isAnimation).toBe(true);
+
+    // 1. 移除 extra.stageTag 并将 edge-1 切换为 completed
+    await wrapper.setProps({
+      statusMap: {
+        'task-1': {
+          status: 'completed',
+          extra: { operatorName: '王五' },
+        },
+        'edge-1': 'completed',
+      },
+    });
+    await nextTick();
+
+    const taskPropsMid = lf?.getNodeModelById('task-1')?.getProperties() ?? {};
+    expect(taskPropsMid.status).toBe('completed');
+    expect(taskPropsMid.operatorName).toBe('王五');
+    expect('stageTag' in taskPropsMid).toBe(false);
+    expect('audit' in taskPropsMid).toBe(false);
+    expect('auditCount' in taskPropsMid).toBe(false);
+    expect(lf?.getEdgeModelById('edge-1')?.isAnimation).toBe(false);
+
+    // 2. 彻底置空 statusMap：清理所有托管运行态键与 extra，保留原始业务属性 assignee
+    await wrapper.setProps({ statusMap: {} });
+    await nextTick();
+
+    const taskPropsCleared = lf?.getNodeModelById('task-1')?.getProperties() ?? {};
+    expect(taskPropsCleared.assignee).toBe('zhangsan');
+    expect('status' in taskPropsCleared).toBe(false);
+    expect('executionStatus' in taskPropsCleared).toBe(false);
+    expect('operatorName' in taskPropsCleared).toBe(false);
+
+    const edgePropsCleared = lf?.getEdgeModelById('edge-1')?.getProperties() ?? {};
+    expect('status' in edgePropsCleared).toBe(false);
+    expect(lf?.getEdgeModelById('edge-1')?.isAnimation).toBe(false);
+
+    // 3. 再次恢复 processing 时边动画应可重新开启
+    await wrapper.setProps({
+      statusMap: { 'edge-1': 'processing' },
+    });
+    await nextTick();
+    expect(lf?.getEdgeModelById('edge-1')?.isAnimation).toBe(true);
+  });
+
+  it('在只读查看器内挂载 ApprovalCardNode 时必须强制隐藏审批操作按钮并保持禁用态', async () => {
+    const cardGraph: FlowGraph = {
+      nodes: [
+        {
+          id: 'card-1',
+          type: 'approval-card',
+          x: 240,
+          y: 160,
+          text: '财务审批卡',
+          properties: { assignee: 'caiwu_01', status: 'processing', progress: 50 },
+        },
+      ],
+      edges: [],
+    };
+
+    wrapper = mount(AtengFlowViewer, {
+      props: {
+        modelValue: cardGraph,
+        customVueNodes: [
+          {
+            type: 'approval-card',
+            component: ApprovalCardNode,
+            options: { width: 220, height: 126 },
+          },
+        ],
+      },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    const cardEl = wrapper.find('.at-flow-approval-card');
+    expect(cardEl.exists()).toBe(true);
+    expect(cardEl.classes()).toContain('is-disabled');
+    expect(cardEl.find('.at-flow-card__footer').exists()).toBe(false);
+    expect(cardEl.find('.at-flow-card__btn--approve').exists()).toBe(false);
+    expect(cardEl.find('.at-flow-card__btn--reject').exists()).toBe(false);
+  });
+
+  it('getDefinitionGraph 应该剥离运行态状态属性并完整保留节点宽高与连线折点', async () => {
+    wrapper = mount(AtengFlowViewer, {
+      props: {
+        modelValue: testGraph,
+        statusMap: testStatusMap,
+      },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    const expose = wrapper.vm as unknown as AtengFlowViewerExpose;
+    const defGraph = expose.getDefinitionGraph();
+
+    expect(defGraph.nodes.length).toBe(testGraph.nodes.length);
+    expect(defGraph.edges.length).toBe(testGraph.edges.length);
+
+    const startNode = defGraph.nodes.find(n => n.id === 'start-1');
+    const leaderNode = defGraph.nodes.find(n => n.id === 'task-leader');
+    expect(startNode?.width).toBe(48);
+    expect(startNode?.height).toBe(48);
+    expect(leaderNode?.width).toBe(120);
+    expect(leaderNode?.height).toBe(60);
+    expect(leaderNode?.properties?.status).toBeUndefined();
+    expect(leaderNode?.properties?.audit).toBeUndefined();
+    expect(leaderNode?.properties?.auditCount).toBeUndefined();
+
+    const edge1 = defGraph.edges.find(e => e.id === 'edge-1');
+    expect(edge1?.properties?.status).toBeUndefined();
+    expect(Array.isArray(edge1?.pointsList)).toBe(true);
+    expect((edge1?.pointsList?.length ?? 0) > 0).toBe(true);
   });
 });

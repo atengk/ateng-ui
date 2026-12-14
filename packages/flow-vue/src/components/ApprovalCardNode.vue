@@ -26,10 +26,31 @@ const props = withDefaults(defineProps<ApprovalCardNodeProps>(), {
   updateProperty: undefined,
   updateProperties: undefined,
   disabled: false,
+  showActions: undefined,
 });
 
 // 提取节点属性与安全保底
 const properties = computed<Record<string, unknown>>(() => props.node.properties ?? {});
+
+// 多重只读守卫：外部 disabled、节点 properties.readonly 或画布静默模式任一成立即强制只读
+const isReadonly = computed<boolean>(() => {
+  const editConfig =
+    typeof props.lf?.getEditConfig === 'function'
+      ? (props.lf.getEditConfig() as { isSilentMode?: boolean } | undefined)
+      : undefined;
+  return Boolean(props.disabled || properties.value.readonly || editConfig?.isSilentMode);
+});
+
+// 仅在非只读态下允许展示快捷审批操作条；只读态始终强制隐藏
+const shouldShowActions = computed<boolean>(() => {
+  if (isReadonly.value) {
+    return false;
+  }
+  if (typeof props.showActions === 'boolean') {
+    return props.showActions;
+  }
+  return !properties.value.hideActions;
+});
 
 const title = computed<string>(() => {
   if (typeof props.node.text === 'string' && props.node.text.trim()) {
@@ -76,7 +97,7 @@ const statusClass = computed<string>(() => statusMeta.value.badgeClass);
 
 const handleQuickApprove = (e: MouseEvent) => {
   e.stopPropagation();
-  if (props.disabled) return;
+  if (isReadonly.value) return;
   props.updateProperties?.({
     status: 'approved',
     progress: 100,
@@ -86,7 +107,7 @@ const handleQuickApprove = (e: MouseEvent) => {
 
 const handleQuickReject = (e: MouseEvent) => {
   e.stopPropagation();
-  if (props.disabled) return;
+  if (isReadonly.value) return;
   props.updateProperties?.({
     status: 'rejected',
     progress: 100,
@@ -96,7 +117,7 @@ const handleQuickReject = (e: MouseEvent) => {
 </script>
 
 <template>
-  <div class="at-flow-approval-card" :class="{ 'is-disabled': disabled }">
+  <div class="at-flow-approval-card" :class="{ 'is-disabled': isReadonly }">
     <!-- 卡片顶部标题栏 -->
     <div class="at-flow-card__header">
       <div class="at-flow-card__avatar">
@@ -123,8 +144,8 @@ const handleQuickReject = (e: MouseEvent) => {
       </div>
     </div>
 
-    <!-- 底部快捷操作条（仅在未禁用时展示） -->
-    <div v-if="!disabled" class="at-flow-card__footer" @mousedown.stop>
+    <!-- 底部快捷操作条（仅在非只读态且启用操作时展示） -->
+    <div v-if="shouldShowActions" class="at-flow-card__footer" @mousedown.stop>
       <button
         class="at-flow-card__btn at-flow-card__btn--approve"
         title="标记通过"

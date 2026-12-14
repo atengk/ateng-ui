@@ -88,9 +88,7 @@ export function getEnhancedEdgeAnimationStyle(
 export function setupEdgeStatusAttributes(model: PolylineEdgeModel | BezierEdgeModel): void {
   const propsObj = model.properties as Record<string, unknown> | undefined;
   const status = (propsObj?.status || propsObj?.executionStatus) as ExecutionStatus | undefined;
-  if (status === 'processing') {
-    model.isAnimation = true;
-  }
+  model.isAnimation = status === 'processing';
 }
 
 /**
@@ -99,6 +97,16 @@ export function setupEdgeStatusAttributes(model: PolylineEdgeModel | BezierEdgeM
 export class FlowPolylineEdgeModel extends PolylineEdgeModel {
   override setAttributes(): void {
     super.setAttributes();
+    setupEdgeStatusAttributes(this);
+  }
+
+  override setProperties(properties: Record<string, unknown>): void {
+    super.setProperties(properties);
+    setupEdgeStatusAttributes(this);
+  }
+
+  override deleteProperty(key: string): void {
+    super.deleteProperty(key);
     setupEdgeStatusAttributes(this);
   }
 
@@ -137,6 +145,16 @@ export class FlowPolylineEdgeModel extends PolylineEdgeModel {
 export class FlowBezierEdgeModel extends BezierEdgeModel {
   override setAttributes(): void {
     super.setAttributes();
+    setupEdgeStatusAttributes(this);
+  }
+
+  override setProperties(properties: Record<string, unknown>): void {
+    super.setProperties(properties);
+    setupEdgeStatusAttributes(this);
+  }
+
+  override deleteProperty(key: string): void {
+    super.deleteProperty(key);
     setupEdgeStatusAttributes(this);
   }
 

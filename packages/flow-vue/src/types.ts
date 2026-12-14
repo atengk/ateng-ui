@@ -124,6 +124,8 @@ export interface UseFlowReturn {
   render: (graphData?: FlowGraph) => void;
   /** 获取当前画布全量数据 */
   getGraphData: () => FlowGraph;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
   /** 清空画布所有图元 */
   clear: () => void;
   /** 画布放大 */
@@ -210,6 +212,8 @@ export interface AtengFlowCanvasExpose {
   getContainer: () => HTMLElement | null;
   /** 获取全量图数据 */
   getGraphData: () => FlowGraph;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
   /** 渲染图数据 */
   render: (graphData?: FlowGraph) => void;
   /** 清空画布 */
@@ -321,6 +325,30 @@ export interface FlowPanelSlotProps {
   close: () => void;
   /** 获取当前画布全量数据 */
   getGraphData: () => FlowGraph;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph?: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
+}
+
+/**
+ * 属性面板字段扩展插槽共享作用域契约。
+ */
+export interface AtengFlowPropertyPanelSlotScope {
+  /** 当前选中的图元聚合数据 */
+  element: FlowElementData;
+  /** 当前面板是否处于只读禁用状态 */
+  disabled: boolean;
+  /** 安全回写单个属性 */
+  updateProperty: (key: string, value: unknown) => void;
+  /** 批量安全回写属性 */
+  updateProperties: (patch: Record<string, unknown>) => void;
+}
+
+/**
+ * 属性面板节点字段扩展插槽作用域契约。
+ */
+export interface AtengFlowPropertyPanelNodeSlotScope extends AtengFlowPropertyPanelSlotScope {
+  /** 当前节点是否命中人工审批节点白名单 */
+  isApprovalNode: boolean;
 }
 
 /**
@@ -335,6 +363,8 @@ export interface AtengFlowPropertyPanelProps {
   title?: string;
   /** 面板宽度（默认 '320px'） */
   width?: string | number;
+  /** 自定义追加的人工审批节点类型列表（与内置默认白名单合并生效） */
+  approvalNodeTypes?: readonly string[];
 }
 
 /**
@@ -352,7 +382,9 @@ export interface AtengFlowPropertyPanelEmits {
 export interface AtengFlowPropertyPanelSlots {
   header?: (props: { element: FlowElementData | null; close: () => void }) => unknown;
   footer?: (props: { element: FlowElementData | null; close: () => void }) => unknown;
-  extra?: (props: { element: FlowElementData }) => unknown;
+  'node-fields'?: (props: AtengFlowPropertyPanelNodeSlotScope) => unknown;
+  'edge-fields'?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
+  extra?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
 }
 
 /**
@@ -468,6 +500,8 @@ export interface AtengFlowDesignerProps {
   showPanel?: boolean;
   /** 右侧属性抽屉面板宽度（默认 '320px'） */
   panelWidth?: string | number;
+  /** 透传至内置属性面板的自定义审批节点类型列表 */
+  approvalNodeTypes?: readonly string[];
 }
 
 /**
@@ -511,6 +545,7 @@ export interface AtengFlowDesignerSlots {
     toggleMiniMap: (visible?: boolean) => void;
     toggleMinimap?: (visible?: boolean) => void;
     getGraphData: () => FlowGraph;
+    getDefinitionGraph?: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
     validate: () => import('./validator').FlowValidationResult;
     clearValidationHighlight: () => void;
     focusElement: (id: string) => void;
@@ -526,6 +561,9 @@ export interface AtengFlowDesignerSlots {
     startDrag: (item: import('./presets').StencilItem) => void;
   }) => unknown;
   panel?: (props: FlowPanelSlotProps) => unknown;
+  'panel-extra'?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
+  'node-fields'?: (props: AtengFlowPropertyPanelNodeSlotScope) => unknown;
+  'edge-fields'?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
 }
 
 /**
@@ -534,6 +572,8 @@ export interface AtengFlowDesignerSlots {
 export interface AtengFlowDesignerExpose {
   getLf: () => LogicFlow | null;
   getGraphData: () => FlowGraph;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
   render: (graph?: FlowGraph) => void;
   clear: () => void;
   zoomIn: () => void;
@@ -597,6 +637,7 @@ export type { BpmnExportOptions } from './bpmn';
 export type { FlowWatermarkOptions, FlowSnapshotOptions, FlowBoundingBox } from './snapshot';
 
 export type { FlowVueNodeProps, VueNodeOptions, FlowAnchorConfig } from './registry';
+export type { SanitizeFlowGraphOptions } from './graph';
 
 /**
  * 预设审批卡片节点组件 Props 接口契约。
@@ -616,6 +657,8 @@ export interface ApprovalCardNodeProps {
   updateProperties?: (patch: Record<string, unknown>) => void;
   /** 是否处于禁用/只读状态 */
   disabled?: boolean;
+  /** 非只读态下是否显示底部快捷审批操作按钮（只读态下强制隐藏） */
+  showActions?: boolean;
 }
 
 /**
@@ -787,6 +830,8 @@ export interface AtengFlowViewerExpose {
   resetZoom: () => void;
   /** 动态更新五态执行状态映射 */
   setStatusMap: (statusMap: FlowStatusMap) => void;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph: (options?: import('./graph').SanitizeFlowGraphOptions) => FlowGraph;
   /** 导出全景高清快照 Data URL */
   exportSnapshot: (options?: import('./snapshot').FlowSnapshotOptions) => Promise<string>;
   /** 浏览器触发快照下载 */

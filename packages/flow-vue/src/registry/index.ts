@@ -182,6 +182,16 @@ export class VueNodeRegistry {
           ? lfInstance.getGraphRawData()
           : undefined) as unknown as FlowGraph | undefined;
 
+        const editConfig =
+          typeof lfInstance?.getEditConfig === 'function'
+            ? (lfInstance.getEditConfig() as { isSilentMode?: boolean } | undefined)
+            : undefined;
+        const isReadonly = Boolean(
+          this.props.graphModel?.editConfigModel?.isSilentMode ||
+          editConfig?.isSilentMode ||
+          nodeData.properties?.readonly,
+        );
+
         const props: FlowVueNodeProps = {
           node: nodeData,
           lf: lfInstance,
@@ -189,7 +199,7 @@ export class VueNodeRegistry {
           graph: currentGraph,
           updateProperty,
           updateProperties,
-          disabled: Boolean(this.props.graphModel?.editConfigModel?.isSilentMode),
+          disabled: isReadonly,
         };
 
         // 3. 利用 Vue 3 原生 createVNode 与 render 进行渲染与原地 Diff 更新

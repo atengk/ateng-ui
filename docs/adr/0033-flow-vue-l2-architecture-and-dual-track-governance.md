@@ -52,6 +52,12 @@
 - 基于 `ResizeObserver` 实施容器尺寸感应自愈，彻底消除弹窗与 Tabs 中 `0x0` 几何崩溃；
 - 在 `onUnmounted` 中严格执行“四步清理”：解绑 Resize 监听、销毁 Vue SFC 节点实例池、清理 MiniMap 与画布事件、显式调用 `lf.destroy()` 并置空引用。
 
+### 9. 运行态轻量子路径拆包、状态同步清理与定义态纯净导出治理（2026-12-14 增量修订 / Issue #406）
+
+- **`./viewer` 轻量子路径拆包 (`ViewerSubpath`)**：抽取零 `@logicflow/extension`、无编辑快捷键的内部核心 `useFlowCore`，使 `@atengk/flow-vue/viewer` 独立分发 `AtengFlowViewer`、只读预设、`ApprovalCardNode`、`VueNodeRegistry`、`FlowSnapshot` 与纯净导出工具，彻底剥离 `AtengFlowDesigner`/`Stencil`/`PropertyPanel`/`Toolbar`、`AutoLayoutEngine`、`FlowValidator`、`BpmnAdapter` 与 `@logicflow/extension`（并在 `peerDependenciesMeta` 标记 `@logicflow/extension` 为可选）；同时保持根入口 `useFlow()` 默认挂载 `MiniMap` 100% 向后兼容；
+- **定义态纯净导出与几何保真 (`DefinitionGraph`)**：提供 `sanitizeFlowGraph()` / `exportDefinitionGraph()` 与各容器 `getDefinitionGraph()` 方法（保留 `getGraphData()` 原契约），深拷贝剥离运行态瞬态键（默认 `status`/`executionStatus`/`audit`/`auditCount`/`__hasError`），并从 LogicFlow 模型回填节点 `width`/`height` 与边 `pointsList`/`startPoint`/`endPoint`/`text` 偏移坐标；`AtengFlowCanvas` 脏对比与 `BpmnAdapter.toBpmnXml` 导出前自动复用净化逻辑防污染与误重绘；
+- **运行态状态清理、边动画刷新与面板防误判**：`AtengFlowViewer` 精确追踪已注入状态与 `extra` 键，切换或清空 `statusMap` 时通过 `deleteProperty` 彻底清理残留键、联动 `FlowPolylineEdgeModel`/`FlowBezierEdgeModel` 的 `setProperties`/`deleteProperty` 与 `openEdgeAnimation`/`closeEdgeAnimation` 响应式刷新流动动画，并同步保护 `ApprovalCardNode` 在只读态绝不暴露操作按钮；`AtengFlowPropertyPanel` 以精确审批白名单替代模糊 `includes('task')`，补充连线 `isDefault` 及 `#node-fields`/`#edge-fields`/`#extra` 回写插槽并由 `AtengFlowDesigner` 透传。
+
 ## 决策后果
 
 - **收益**：打造了不依赖任何特定 UI 库的高性能工作流底座，同时兼顾了国内 OA 审批与标准 BPMN 2.0 规范，开箱即用度极高。

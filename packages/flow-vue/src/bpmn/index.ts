@@ -12,6 +12,7 @@
  */
 
 import { FlowNodeType } from '../presets';
+import { sanitizeFlowGraph } from '../graph';
 import type { FlowGraph, FlowNode, FlowEdge } from '../types';
 
 /**
@@ -206,8 +207,9 @@ export class BpmnAdapter {
     const processName = options.processName || '业务审批流程';
     const targetNamespace = options.targetNamespace || 'http://bpmn.io/schema/bpmn';
 
-    const nodes = graph?.nodes ?? [];
-    const edges = graph?.edges ?? [];
+    const cleanGraph = sanitizeFlowGraph(graph);
+    const nodes = cleanGraph.nodes;
+    const edges = cleanGraph.edges;
     const nodeMap = new Map<string, FlowNode>();
     for (const n of nodes) {
       nodeMap.set(n.id, n);

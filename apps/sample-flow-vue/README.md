@@ -26,16 +26,16 @@
 
 应用启动后，可通过顶部场景导航 Tab 栏快速切换体验以下 8 大自洽场景看板（支持 URL Query `?scenario=xxx` 响应式记忆与刷新状态保持）：
 
-| 场景分类                    | 场景看板组件                                  | 核心可视化交互操作                                                                                            | 验证重点                                                                                                           |
-| :-------------------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------- |
-| **基础流程编排设计器**      | `src/scenarios/DesignerBasicScenario.vue`     | 从左侧三段式物料库拖拽图元至画布，正交折线四向吸附连线，使用顶部工具栏与键盘快捷键（Delete/Ctrl+Z/Y/C/V）     | 验证物料 DND 拖拽、四向磁吸连线防呆、撤销重做历史栈与视口缩放控制                                                  |
-| **属性抽屉与表单插槽**      | `src/scenarios/PropertyPanelSlotScenario.vue` | 点击选中节点或连线，切换“原生轻量模式”与“Element Plus 插槽接管模式”，修改审批人、会签模式与条件表达式         | 验证通用元数据双向回写、L2 零 UI 依赖与 `#panel` 具名插槽 100% 控制反转能力                                        |
-| **运行态工单流转追踪**      | `src/scenarios/ViewerAuditScenario.vue`       | 点击切换流转阶段（部门审批中 ➔ 总监审批中 ➔ 模拟驳回 ➔ 全景办结），鼠标悬停节点查看审批履历卡片，点击待办定位 | 验证只读流转呈现、五态高亮与流动虚线、悬停审批审计浮层（`#audit-popover` 插槽）、SmartFocus 待办聚焦与滚轮防冲突   |
-| **Vue SFC 卡片物料扩展**    | `src/scenarios/VueNodeCustomScenario.vue`     | 从左侧第四组拖拽“审批业务卡片”至画布与普通图元相连，在卡片内部直接点击审批/驳回按钮并调节进度条               | 验证 `VueNodeRegistry` SFC 单文件组件桥接机制、响应式 Props 原位更新与销毁清理零泄漏                               |
-| **图论静态校验与 DAG 排版** | `src/scenarios/ValidatorLayoutScenario.vue`   | 切换合法/孤岛/网关缺条件/死循环 4 类预设拓扑，点击“执行拓扑静态校验”，点击“DAG 水平(LR)/垂直(TB)排版”         | 验证 `FlowValidator` 5 大图论规则校验、红色脉冲呼吸高亮动画（`@keyframes at-flow-pulse-error`）与 DAG 分层排版算法 |
-| **BPMN 2.0 协议双向转译**   | `src/scenarios/BpmnAdapterScenario.vue`       | 点击“导出 BPMN 2.0 XML”查看生成文本，点击“下载 .bpmn”，上传外部 BPMN 文件或修改 XML 文本后点击“应用至画布”    | 验证 `BpmnAdapter` 纯原生 TS 转译（Flowable/Camunda 兼容）、Bounds 中心坐标与 Waypoint 折点无损互转                |
-| **全景快照与防泄密水印**    | `src/scenarios/SnapshotWatermarkScenario.vue` | 配置水印文本/角度，切换 PNG/JPEG/WebP/SVG，选择 1x/2x/3x DPR，点击“原地生成快照预览”或“物理下载快照”          | 验证最小外接矩形自适应计算、视网膜 2x/3x DPR 抗锯齿高清防虚、矢量 SVG 导出与倾斜文本矩阵防泄密水印                 |
-| **低代码规则引擎 DAG 拓扑** | `src/scenarios/RulesEngineDagScenario.vue`    | 查看输入源、规则过滤、清洗转换与汇聚输出拓扑，尝试反向违规连线观察拦截，点击“触发数据流模拟执行”查看终端日志  | 验证规则链专用物料分组、`BeforeConnectHook` 规则链拓扑鉴权守卫与动态节点数据流染色                                 |
+| 场景分类                    | 场景看板组件                                  | 核心可视化交互操作                                                                                                            | 验证重点                                                                                                           |
+| :-------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| **基础流程编排设计器**      | `src/scenarios/DesignerBasicScenario.vue`     | 从左侧三段式物料库拖拽图元至画布，正交折线四向吸附连线，使用顶部工具栏与键盘快捷键（Delete/Ctrl+Z/Y/C/V）                     | 验证物料 DND 拖拽、四向磁吸连线防呆、撤销重做历史栈与视口缩放控制                                                  |
+| **属性抽屉与表单插槽**      | `src/scenarios/PropertyPanelSlotScenario.vue` | 分别选中审批节点、自动化服务节点、抄送节点与排他网关连线，体验精准审批识别、`isDefault`、原生扩展插槽及 Element Plus 全量接管 | 验证精确审批白名单、连线 `isDefault`、`#node-fields` / `#edge-fields` 透传与 `#panel` 控制反转能力                 |
+| **运行态工单流转追踪**      | `src/scenarios/ViewerAuditScenario.vue`       | 通过 `@atengk/flow-vue/viewer` 按需加载，切换阶段/清空运行态，悬停节点查看审计卡片，点击“导出纯净定义 JSON”                   | 验证 `./viewer` 轻量子路径、状态清理、边动画双向刷新、`#audit-popover` 插槽与 `getDefinitionGraph()` 纯净定义导出  |
+| **Vue SFC 卡片物料扩展**    | `src/scenarios/VueNodeCustomScenario.vue`     | 从左侧第四组拖拽“审批业务卡片”至画布与普通图元相连，在卡片内部直接点击审批/驳回按钮并调节进度条                               | 验证 `VueNodeRegistry` SFC 单文件组件桥接机制、响应式 Props 原位更新与销毁清理零泄漏                               |
+| **图论静态校验与 DAG 排版** | `src/scenarios/ValidatorLayoutScenario.vue`   | 切换合法/孤岛/网关缺条件/死循环 4 类预设拓扑，点击“执行拓扑静态校验”，点击“DAG 水平(LR)/垂直(TB)排版”                         | 验证 `FlowValidator` 5 大图论规则校验、红色脉冲呼吸高亮动画（`@keyframes at-flow-pulse-error`）与 DAG 分层排版算法 |
+| **BPMN 2.0 协议双向转译**   | `src/scenarios/BpmnAdapterScenario.vue`       | 点击“导出 BPMN 2.0 XML”查看生成文本，点击“下载 .bpmn”，上传外部 BPMN 文件或修改 XML 文本后点击“应用至画布”                    | 验证 `BpmnAdapter` 纯原生 TS 转译（Flowable/Camunda 兼容）、Bounds 中心坐标与 Waypoint 折点无损互转                |
+| **全景快照与防泄密水印**    | `src/scenarios/SnapshotWatermarkScenario.vue` | 配置水印文本/角度，切换 PNG/JPEG/WebP/SVG，选择 1x/2x/3x DPR，点击“原地生成快照预览”或“物理下载快照”                          | 验证最小外接矩形自适应计算、视网膜 2x/3x DPR 抗锯齿高清防虚、矢量 SVG 导出与倾斜文本矩阵防泄密水印                 |
+| **低代码规则引擎 DAG 拓扑** | `src/scenarios/RulesEngineDagScenario.vue`    | 查看输入源、规则过滤、清洗转换与汇聚输出拓扑，尝试反向违规连线观察拦截，点击“触发数据流模拟执行”查看终端日志                  | 验证规则链专用物料分组、`BeforeConnectHook` 规则链拓扑鉴权守卫与动态节点数据流染色                                 |
 
 ---
 

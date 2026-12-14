@@ -38,6 +38,8 @@ export const NODE_TYPE_LABEL_MAP: Record<string, string> = {
   end: '结束事件',
   [FlowNodeType.USER_TASK]: '用户审批任务',
   'user-task': '用户审批任务',
+  'approval-card': '审批业务卡片',
+  'flow:approval-card': '审批业务卡片',
   [FlowNodeType.SERVICE_TASK]: '自动化服务任务',
   'service-task': '自动化服务任务',
   [FlowNodeType.CC_TASK]: '抄送通知任务',
@@ -58,6 +60,8 @@ export const NODE_TYPE_ICON_MAP: Record<string, string> = {
   end: '■',
   [FlowNodeType.USER_TASK]: '👤',
   'user-task': '👤',
+  'approval-card': '👤',
+  'flow:approval-card': '👤',
   [FlowNodeType.SERVICE_TASK]: '⚙',
   'service-task': '⚙',
   [FlowNodeType.CC_TASK]: '✉',
@@ -85,6 +89,43 @@ export function getNodeBadgeIcon(type: string): string {
     }
   }
   return '●';
+}
+
+/**
+ * 默认内置支持人工审批配置表单的节点类型白名单。
+ *
+ * 严格排除 `service-task` / `flow:service-task` / `cc-task` / `flow:cc-task` 等非人工审批任务，
+ * 避免属性面板通过模糊 `includes('task')` 误展示审批人与会签配置。
+ */
+export const DEFAULT_APPROVAL_NODE_TYPES = [
+  'user-task',
+  FlowNodeType.USER_TASK,
+  'approval-card',
+  'flow:approval-card',
+  'bpmn:userTask',
+] as const;
+
+/**
+ * 判断指定节点类型是否需要渲染“审批配置”区域。
+ *
+ * @param type 节点类型标识
+ * @param customApprovalNodeTypes 业务自定义追加的审批节点类型列表
+ * @returns 若命中内置白名单或自定义审批类型则返回 true，否则返回 false
+ */
+export function isApprovalNodeType(
+  type: string | undefined,
+  customApprovalNodeTypes?: readonly string[],
+): boolean {
+  if (!type) {
+    return false;
+  }
+  if ((DEFAULT_APPROVAL_NODE_TYPES as readonly string[]).includes(type)) {
+    return true;
+  }
+  if (Array.isArray(customApprovalNodeTypes) && customApprovalNodeTypes.includes(type)) {
+    return true;
+  }
+  return false;
 }
 
 /**

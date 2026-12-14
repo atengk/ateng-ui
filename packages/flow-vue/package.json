@@ -12,6 +12,11 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./viewer": {
+      "types": "./dist/viewer.d.ts",
+      "import": "./dist/viewer.js",
+      "require": "./dist/viewer.cjs"
+    },
     "./style.css": "./dist/index.css"
   },
   "files": [
@@ -32,6 +37,11 @@
     "@logicflow/core": ">=2.0.0",
     "@logicflow/extension": ">=2.0.0",
     "vue": ">=3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@logicflow/extension": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@atengk/core": "workspace:*",

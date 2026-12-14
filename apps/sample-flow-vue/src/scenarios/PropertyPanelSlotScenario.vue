@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
- * 场景二：属性配置抽屉与表单插槽接管 (PropertyPanelSlotScenario)。
+ * 场景二：属性配置抽屉、精确节点识别与表单插槽接管 (PropertyPanelSlotScenario)。
  *
  * 验证 AtengFlowPropertyPanel 工业级能力：
- * 1. L2 专用能力层坚持纯原生零 UI 依赖，默认提供极简纯 HTML 表单；
- * 2. 100% 插槽控制反转：通过 #panel 具名插槽支持业务层无缝使用 Element Plus 表单组件完整接管；
- * 3. 双模对比切换：实时在“原生轻量模式”与“企业级 Element Plus 接管模式”之间无损热切换；
- * 4. 属性双向响应式回写：节点审批人、会签模式、流转时效及连线条件表达式双向绑定。
+ * 1. L2 专用能力层坚持纯原生零 UI 依赖，精准识别审批节点（排除 `service-task` / `cc-task`）并支持连线 `isDefault`；
+ * 2. 增量插槽透传：通过 `#node-fields`、`#edge-fields`、`#panel-extra` 扩展原生抽屉字段并接收回写函数；
+ * 3. 全量插槽控制反转：通过 `#panel` 具名插槽支持业务层无缝使用 Element Plus 表单组件完整接管；
+ * 4. 双模对比切换：实时在“原生轻量扩展模式”与“Element Plus 全量接管模式”之间无损热切换。
  *
  * @author Ateng
  * @since 2026-11-05
  */
 
-import { ref, onUnmounted } from 'vue';
+import { ref } from 'vue';
 import {
   AtengFlowDesigner,
   FlowNodeType,
@@ -23,7 +23,7 @@ import {
 } from '@atengk/flow-vue';
 
 const designerRef = ref<AtengFlowDesignerInstance | null>(null);
-const useCustomPanel = ref<boolean>(true);
+const useCustomPanel = ref<boolean>(false);
 const currentSelected = ref<FlowElementData | null>(null);
 
 const initialGraph: FlowGraph = {
@@ -31,7 +31,7 @@ const initialGraph: FlowGraph = {
     {
       id: 'task-leader',
       type: FlowNodeType.USER_TASK,
-      x: 220,
+      x: 180,
       y: 180,
       text: '部门主管审批',
       properties: {
@@ -45,9 +45,9 @@ const initialGraph: FlowGraph = {
     {
       id: 'gateway-audit',
       type: FlowNodeType.EXCLUSIVE_GATEWAY,
-      x: 440,
+      x: 380,
       y: 180,
-      text: '金额分流网关',
+      text: '金额分流',
       properties: {
         description: '判断金额是否超过部门限额',
       },
@@ -55,15 +55,38 @@ const initialGraph: FlowGraph = {
     {
       id: 'task-cfo',
       type: FlowNodeType.USER_TASK,
-      x: 660,
-      y: 180,
+      x: 600,
+      y: 110,
       text: '财务总监加签',
       properties: {
         assigneeType: 'role',
         assignee: 'role:finance_director',
-        approvalMode: 'and',
+        approvalMode: 'countersign',
         dueHours: 48,
         description: '大额资金支出合规性复核',
+      },
+    },
+    {
+      id: 'service-tax',
+      type: FlowNodeType.SERVICE_TASK,
+      x: 600,
+      y: 260,
+      text: '自动入账服务',
+      properties: {
+        serviceUrl: 'https://internal.erp.example.com/tax/sync',
+        retryCount: 3,
+        description: '自动化服务节点，不应显示审批人配置',
+      },
+    },
+    {
+      id: 'cc-applicant',
+      type: FlowNodeType.CC_TASK,
+      x: 820,
+      y: 180,
+      text: '抄送申请人',
+      properties: {
+        notifyChannel: 'feishu',
+        description: '流程完结后推送站内与飞书通知',
       },
     },
   ],
@@ -84,12 +107,32 @@ const initialGraph: FlowGraph = {
       properties: {
         condition: '${amount > 20000}',
         priority: 1,
+        isDefault: false,
       },
+    },
+    {
+      id: 'edge-gate-service',
+      type: 'polyline',
+      sourceNodeId: 'gateway-audit',
+      targetNodeId: 'service-tax',
+      text: '默认分支',
+      properties: {
+        condition: '',
+        isDefault: true,
+        priority: 99,
+      },
+    },
+    {
+      id: 'edge-service-cc',
+      type: 'polyline',
+      sourceNodeId: 'service-tax',
+      targetNodeId: 'cc-applicant',
+      text: '自动流转',
     },
   ],
 };
 
-const graphData = ref<FlowGraph>(JSON.parse(JSON.stringify(initialGraph)));
+const graphData = ref<FlowGraph>(JSON.parse(JSON.stringify(initialGraph)) as FlowGraph);
 
 const handleSelectionChange = (element: FlowElementData | null) => {
   currentSelected.value = element;
@@ -99,29 +142,32 @@ const handleElementUpdate = (element: FlowElementData) => {
   currentSelected.value = element;
 };
 
-onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 捕获清理异常
-    }
+const resolveElementName = (element: FlowElementData): string => {
+  if (typeof element.name === 'string') {
+    return element.name;
   }
-});
+  if (typeof element.text === 'string') {
+    return element.text;
+  }
+  if (element.text && typeof element.text === 'object' && 'value' in element.text) {
+    return element.text.value;
+  }
+  return '';
+};
 </script>
 
 <template>
   <div class="scenario-property-panel">
     <div class="scenario-toolbar">
       <div class="toolbar-left">
-        <span class="toolbar-title">元素属性配置与表单插槽接管展厅</span>
-        <el-tag size="small" type="success">100% 插槽控制反转</el-tag>
+        <span class="toolbar-title">元素属性配置、精确节点识别与表单插槽接管展厅</span>
+        <el-tag size="small" type="success">精准审批识别 + 增量回写插槽</el-tag>
       </div>
       <div class="toolbar-right">
         <span class="mode-label">抽屉表单形态:</span>
         <el-radio-group v-model="useCustomPanel" size="small">
-          <el-radio-button :value="true">⭐ Element Plus 插槽接管</el-radio-button>
-          <el-radio-button :value="false">开箱即用原生无依赖表单</el-radio-button>
+          <el-radio-button :value="false">原生表单 + 增量扩展插槽</el-radio-button>
+          <el-radio-button :value="true">⭐ Element Plus 全量接管</el-radio-button>
         </el-radio-group>
       </div>
     </div>
@@ -129,9 +175,9 @@ onUnmounted(() => {
     <div class="info-tip">
       <span class="tip-icon">💡</span>
       <span>
-        提示：点击画布中的“部门主管审批”节点或“金额 &gt; 20,000
-        元”连线，观察右侧属性抽屉。在上方切换表单形态可实时对比 L2 原生表单与业务层 Element Plus
-        表单的无缝接管能力。
+        提示：分别点击“部门主管审批”（显示审批配置）、“自动入账服务”（隐藏审批配置并通过
+        <code>#node-fields</code> 注入服务重试扩展）及“默认分支”连线（支持勾选
+        <code>isDefault</code> 默认分支）验证精确面板行为。
       </span>
     </div>
 
@@ -144,14 +190,75 @@ onUnmounted(() => {
         @selection:change="handleSelectionChange"
         @element:update="handleElementUpdate"
       >
-        <!-- 使用 Element Plus 表单定制属性面板 (#panel 插槽) -->
+        <!-- 模式一：保留原生面板，通过 #node-fields / #edge-fields / #panel-extra 增量注入业务字段 -->
+        <template #node-fields="{ element, disabled, isApprovalNode, updateProperty }">
+          <section class="native-slot-section">
+            <h4 class="native-slot-title">
+              {{ isApprovalNode ? '节点扩展 (#node-fields)' : '自动化 / 抄送配置 (#node-fields)' }}
+            </h4>
+            <template v-if="element.type === FlowNodeType.SERVICE_TASK">
+              <div class="native-slot-item">
+                <span class="native-slot-label">服务调用端点</span>
+                <el-input
+                  size="small"
+                  :disabled="disabled"
+                  :model-value="String(element.properties.serviceUrl || '')"
+                  @update:model-value="val => updateProperty('serviceUrl', val)"
+                />
+              </div>
+              <div class="native-slot-item">
+                <span class="native-slot-label">失败自动重试次数</span>
+                <el-input-number
+                  size="small"
+                  :disabled="disabled"
+                  :min="0"
+                  :max="10"
+                  :model-value="Number(element.properties.retryCount ?? 3)"
+                  style="width: 100%"
+                  @update:model-value="val => updateProperty('retryCount', val)"
+                />
+              </div>
+            </template>
+            <template v-else>
+              <div class="native-slot-item">
+                <span class="native-slot-label">审批时效 / 提醒 (小时)</span>
+                <el-input-number
+                  size="small"
+                  :disabled="disabled"
+                  :min="1"
+                  :max="720"
+                  :model-value="Number(element.properties.dueHours ?? 24)"
+                  style="width: 100%"
+                  @update:model-value="val => updateProperty('dueHours', val)"
+                />
+              </div>
+            </template>
+          </section>
+        </template>
+
+        <template #edge-fields="{ element, disabled, updateProperty }">
+          <div class="native-slot-item" style="margin-top: 4px">
+            <span class="native-slot-label">路由优先级 (#edge-fields)</span>
+            <el-input-number
+              size="small"
+              :disabled="disabled"
+              :min="1"
+              :max="99"
+              :model-value="Number(element.properties.priority ?? 1)"
+              style="width: 100%"
+              @update:model-value="val => updateProperty('priority', val)"
+            />
+          </div>
+        </template>
+
+        <!-- 模式二：使用 Element Plus 表单全量接管属性面板 (#panel 插槽) -->
         <template v-if="useCustomPanel" #panel="{ element, updateProperty, close }">
           <div class="custom-panel-wrapper">
             <div class="custom-panel-header">
               <div class="header-title-box">
-                <span class="header-icon">{{ element.isNode ? '📌' : '🔀' }}</span>
+                <span class="header-icon">{{ element.elementType === 'node' ? '📌' : '🔀' }}</span>
                 <span class="header-title">
-                  {{ element.isNode ? '节点业务属性' : '连线流转条件' }}
+                  {{ element.elementType === 'node' ? '节点业务属性' : '连线流转条件' }}
                 </span>
               </div>
               <el-button link type="primary" size="small" @click="close">关闭</el-button>
@@ -164,17 +271,17 @@ onUnmounted(() => {
 
               <el-form-item label="显示名称">
                 <el-input
-                  :model-value="element.text || ''"
+                  :model-value="resolveElementName(element)"
                   placeholder="请输入图元显示名称"
-                  @update:model-value="val => updateProperty('text', val)"
+                  @update:model-value="val => updateProperty('name', val)"
                 />
               </el-form-item>
 
               <!-- 节点特有业务属性 -->
-              <template v-if="element.isNode">
+              <template v-if="element.elementType === 'node'">
                 <el-form-item label="审批人指派模式">
                   <el-select
-                    :model-value="element.properties?.assigneeType || 'user'"
+                    :model-value="String(element.properties?.assigneeType || 'user')"
                     style="width: 100%"
                     @update:model-value="val => updateProperty('assigneeType', val)"
                   >
@@ -186,7 +293,7 @@ onUnmounted(() => {
 
                 <el-form-item label="审批办理人/角色标识">
                   <el-input
-                    :model-value="element.properties?.assignee || ''"
+                    :model-value="String(element.properties?.assignee || '')"
                     placeholder="如: zhang_leader 或 role:finance"
                     @update:model-value="val => updateProperty('assignee', val)"
                   />
@@ -194,17 +301,17 @@ onUnmounted(() => {
 
                 <el-form-item label="会签决策机制">
                   <el-radio-group
-                    :model-value="element.properties?.approvalMode || 'single'"
+                    :model-value="String(element.properties?.approvalMode || 'single')"
                     @update:model-value="val => updateProperty('approvalMode', val)"
                   >
                     <el-radio value="single">单人通过即流转</el-radio>
-                    <el-radio value="and">全员会签一致同意</el-radio>
+                    <el-radio value="countersign">全员会签一致同意</el-radio>
                   </el-radio-group>
                 </el-form-item>
 
                 <el-form-item label="审批超时时效 (小时)">
                   <el-input-number
-                    :model-value="element.properties?.dueHours || 24"
+                    :model-value="Number(element.properties?.dueHours ?? 24)"
                     :min="1"
                     :max="720"
                     style="width: 100%"
@@ -217,7 +324,7 @@ onUnmounted(() => {
               <template v-else>
                 <el-form-item label="流转条件表达式 (UEL / SpEL)">
                   <el-input
-                    :model-value="element.properties?.condition || ''"
+                    :model-value="String(element.properties?.condition || '')"
                     placeholder="如: ${amount > 20000}"
                     type="textarea"
                     :rows="3"
@@ -225,9 +332,17 @@ onUnmounted(() => {
                   />
                 </el-form-item>
 
+                <el-form-item label="默认兜底分支">
+                  <el-switch
+                    :model-value="Boolean(element.properties?.isDefault)"
+                    active-text="设为网关默认流"
+                    @update:model-value="val => updateProperty('isDefault', Boolean(val))"
+                  />
+                </el-form-item>
+
                 <el-form-item label="分支计算优先级">
                   <el-input-number
-                    :model-value="element.properties?.priority || 1"
+                    :model-value="Number(element.properties?.priority ?? 1)"
                     :min="1"
                     :max="99"
                     style="width: 100%"
@@ -238,7 +353,7 @@ onUnmounted(() => {
 
               <el-form-item label="业务备注说明">
                 <el-input
-                  :model-value="element.properties?.description || ''"
+                  :model-value="String(element.properties?.description || '')"
                   type="textarea"
                   :rows="2"
                   placeholder="填写用于工单审计的业务描述"
@@ -327,6 +442,33 @@ onUnmounted(() => {
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   overflow: hidden;
+}
+
+.native-slot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.native-slot-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.native-slot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.native-slot-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
 }
 
 .custom-panel-wrapper {

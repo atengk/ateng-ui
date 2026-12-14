@@ -13,6 +13,7 @@ import { useFlow } from '../composables/useFlow';
 import { BpmnAdapter, type BpmnExportOptions } from '../bpmn';
 import { FlowSnapshot, type FlowSnapshotOptions } from '../snapshot';
 import { registerVueNode, type VueNodeOptions } from '../registry';
+import { sanitizeFlowGraph } from '../graph';
 import type {
   FlowNode,
   FlowEdge,
@@ -47,6 +48,7 @@ const {
   init,
   render,
   getGraphData,
+  getDefinitionGraph,
   clear,
   zoomIn,
   zoomOut,
@@ -138,12 +140,13 @@ watch(
     if (isInternalUpdate) {
       return;
     }
-    const current = getGraphData();
-    // 深度对比节点与连线核心数据是否实质性变化
+    const current = sanitizeFlowGraph(getGraphData());
+    const incoming = sanitizeFlowGraph(newVal);
+    // 深度对比纯净定义态节点与连线结构是否实质性变化
     const isDifferent =
-      current.nodes.length !== newVal.nodes.length ||
-      current.edges.length !== newVal.edges.length ||
-      JSON.stringify(current) !== JSON.stringify(newVal);
+      current.nodes.length !== incoming.nodes.length ||
+      current.edges.length !== incoming.edges.length ||
+      JSON.stringify(current) !== JSON.stringify(incoming);
 
     if (isDifferent) {
       render(newVal);
@@ -261,6 +264,7 @@ defineExpose<AtengFlowCanvasExpose>({
   getLf: () => lf.value,
   getContainer: () => domRef.value,
   getGraphData,
+  getDefinitionGraph,
   render,
   clear,
   zoomIn,

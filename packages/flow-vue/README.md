@@ -6,28 +6,31 @@
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 特性分类             | 特性名称               | 核心门面 / 组件 / Hook                                                       | 关键参数 / Props / Emits                                                                                                       | 核心行为说明                                                                                                                                            | 锚定验证源头 (*Test / Sample)                                                                                                                                                     |
-| :------------------- | :--------------------- | :--------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **画布核心**         | 流程画布组件           | `<AtengFlowCanvas />`                                                        | `modelValue, options, disabled, @node:click, @edge:click, @blank:click, @change, @ready`                                       | 基础流程拓扑画布容器，集成 ResizeObserver 几何自愈、图元双向数据流、历史栈与事件桥接                                                                    | [AtengFlowCanvas.test.ts](./test/AtengFlowCanvas.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                       |
-| **无头逻辑**         | 流程无头状态机 Hook    | `useFlow(options?)`                                                          | `(options?: UseFlowOptions) -> UseFlowReturn`                                                                                  | 纯响应式状态机，暴露 `init, render, getGraphData, zoomIn, zoomOut, fitView, undo, redo, destroy` 等原子操作门面                                         | [useFlow.test.ts](./test/useFlow.test.ts)                                                                                                                                         |
-| **设计器主容器**     | 工业级流程编排设计器   | `<AtengFlowDesigner />`                                                      | `v-model, stencilGroups, customVueNodes, beforeConnect, panelWidth, showPanel, #stencil, #panel, #toolbar, @validate`          | 工业级流程编排设计器，组装三段式物料面板、画布、智能对齐线（Snapline）、四向吸附正交连线、属性抽屉与图论校验                                            | [AtengFlowDesigner.test.ts](./test/AtengFlowDesigner.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                   |
-| **流转追踪器**       | 运行态只读流转追踪器   | `<AtengFlowViewer />`                                                        | `v-model, statusMap, focusActiveNode, wheelZoomGuard, showMiniToolbar, #audit-popover, #mini-toolbar`                          | 专用于工单详情与审批流转的只读追踪容器，内置五态高亮流动虚线、悬停审批审计浮层、SmartFocus 智能待办定位与 WheelZoomGuard 滚轮防冲突                     | [AtengFlowViewer.test.ts](./test/AtengFlowViewer.test.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                           |
-| **物料面板**         | 三段式图元物料库       | `<AtengFlowStencil />`                                                       | `groups, lf, title, @dragstart, @item:click`                                                                                   | 遵循事件/任务/网关三段式规范分类展示预设图元，支持关键词过滤与 LogicFlow DND 拖拽投递                                                                   | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
-| **属性抽屉**         | 元素属性配置抽屉       | `<AtengFlowPropertyPanel />`                                                 | `element, disabled, title, @update:property, @update:properties, @close, #header, #footer, #extra`                             | 针对选中节点与连线提供纯原生无依赖表单（只读 ID、名称、条件表达式、审批人与会签模式），支持 100% 插槽反转                                               | [AtengFlowPropertyPanel.test.ts](./test/AtengFlowPropertyPanel.test.ts) / [PropertyPanelSlotScenario.vue](../../apps/sample-flow-vue/src/scenarios/PropertyPanelSlotScenario.vue) |
-| **顶部工具栏**       | 控制栏动作矩阵         | `<AtengFlowToolbar />`                                                       | `lf, canUndo, canRedo, disabled, @zoom-in, @fit-view, @undo, @redo, @clear, @layout, @toggle-grid, @toggle-minimap, @validate` | 集成缩放控制、Undo/Redo、网格切换、小地图开关、防误触清空弹层、自动排版与静态拓扑校验触发                                                               | [AtengFlowToolbar.test.ts](./test/AtengFlowToolbar.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                     |
-| **业务卡片**         | 预设审批卡片节点       | `<ApprovalCardNode />`                                                       | `node: FlowNode, graph: FlowGraph, updateProperties, @click:approve, @click:reject`                                            | 预设高颜值审批卡片，带头像、类型胶囊、状态指示徽标、办理进度条与快捷审批动作，支持双向属性原地 Diff 回写                                                | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
-| **Vue 节点注册**     | SFC 自定义卡片适配机制 | `VueNodeRegistry`                                                            | `register(target, type, component, options?)`                                                                                  | 将普通 Vue 3 SFC 单文件组件桥接注册为 LogicFlow 自定义卡片节点，响应式 Props 注入、原地 Diff 更新与销毁确定性清理                                       | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
-| **Vue 节点注册**     | 声明式组件快捷注册函数 | `registerVueNode(lf, type, component, options?)`                             | `(lf: LogicFlow, type: string, component: Component, options?: VueNodeOptions) => void`                                        | 便捷函数将单文件组件直接注册到 LogicFlow 实例，指定宽高等几何参数                                                                                       | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
-| **静态拓扑校验**     | 流程静态校验引擎       | `FlowValidator`                                                              | `validate(graph) -> FlowValidationResult, hasErrors(result) -> boolean`                                                        | 纯原生 TypeScript 校验 5 大图论刚性规则（起止唯一性、连通孤岛、排他网关分支与条件、无出口死循环检测）并输出结构化诊断实体集合                           | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
-| **规则代号枚举**     | 拓扑校验规则常量字典   | `FlowValidationRuleCode`                                                     | `START_NODE_MISSING, DEADLOCK_CYCLE, GATEWAY_BRANCH_INSUFFICIENT 等`                                                           | 结构化图论校验错误分类代号枚举字典                                                                                                                      | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
-| **自动排版**         | DAG 分层排版引擎       | `AutoLayoutEngine`                                                           | `layout(graph, options?) -> FlowGraph, animateLayout(lf, graph, options?)`                                                     | 基于有向无环图分层拓扑算法，计算 Rank 与节点间距，支持水平 (LR) 与垂直 (TB) 规整重排、平滑缓动动画与折点自适应更新                                      | [AutoLayoutEngine.test.ts](./test/AutoLayoutEngine.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                 |
-| **BPMN 转译器**      | BPMN 2.0 工业协议互转  | `BpmnAdapter`                                                                | `toBpmnXml(graph, options?) -> string, fromBpmnXml(xml) -> FlowGraph`                                                          | 纯原生双向协议转译，兼容 Flowable/Camunda 标准规范，精确还原 Bounds 中心坐标、折点 Waypoint 与办理人/条件扩展属性                                       | [BpmnAdapter.test.ts](./test/BpmnAdapter.test.ts) / [BpmnAdapterScenario.vue](../../apps/sample-flow-vue/src/scenarios/BpmnAdapterScenario.vue)                                   |
-| **全景高清快照**     | 高清防虚快照导出工具   | `FlowSnapshot`                                                               | `computeBoundingBox, getSvgString, getSnapshot, download`                                                                      | 最小外接边界自适应计算，2x/3x DPR 视网膜高清防虚栅格化，矢量 SVG 导出与自定义防泄密矩阵文本水印                                                         | [FlowSnapshot.test.ts](./test/FlowSnapshot.test.ts) / [SnapshotWatermarkScenario.vue](../../apps/sample-flow-vue/src/scenarios/SnapshotWatermarkScenario.vue)                     |
-| **五态枚举与字典**   | 执行状态枚举与样式映射 | `FlowExecutionStatus / STATUS_TEXT_MAP / STATUS_BADGE_CLASS_MAP`             | `FlowExecutionStatus.*, Record<ExecutionStatus, string>`                                                                       | 统一提供五态运行时枚举（COMPLETED/PROCESSING/REJECTED/PENDING/TERMINATED）与中文文案、专属 CSS 徽标映射字典                                             | [types.ts](./src/types.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                                                          |
-| **预设图元注册**     | 核心预设图元与拓扑防呆 | `registerPresetNodes`                                                        | `(lf: LogicFlow, beforeConnect?: BeforeConnectHook) => void`                                                                   | 注册开始、结束、审批任务、服务任务、排他网关、并行网关与折线/贝塞尔连线，内置自环/起止点/重复连线防呆守卫                                               | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
-| **图元枚举与元数据** | 预设图元类型与徽标字典 | `FlowNodeType / NODE_TYPE_LABEL_MAP / NODE_TYPE_ICON_MAP / getNodeBadgeIcon` | `FlowNodeType.*, NODE_TYPE_LABEL_MAP, getNodeBadgeIcon(type) -> string`                                                        | 标准化图元类型标识字典（如 `flow:start`）、显示名称映射与小徽标图标解析函数                                                                             | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
-| **物料常量**         | 默认三段式物料分组     | `DEFAULT_STENCIL_GROUPS`                                                     | `StencilGroup[]`                                                                                                               | 默认物料预设分组配置（事件类、任务类、网关控制类）                                                                                                      | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
-| **插件安装**         | 全局组件独立注册器     | `install(app) / default`                                                     | `(app: App) => void`                                                                                                           | 批量向 Vue 应用注册 `AtengFlowCanvas, AtengFlowDesigner, AtengFlowViewer, AtengFlowStencil, AtengFlowPropertyPanel, AtengFlowToolbar, ApprovalCardNode` | [index.ts](./src/index.ts) / [main.ts](../../apps/sample-flow-vue/src/main.ts)                                                                                                    |
+| 特性分类             | 特性名称               | 核心门面 / 组件 / Hook                                                       | 关键参数 / Props / Emits                                                                                                                                                           | 核心行为说明                                                                                                                                             | 锚定验证源头 (*Test / Sample)                                                                                                                                                     |
+| :------------------- | :--------------------- | :--------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **画布核心**         | 流程画布组件           | `<AtengFlowCanvas />`                                                        | `modelValue, options, disabled, @node:click, @edge:click, @blank:click, @change, @ready`                                                                                           | 基础流程拓扑画布容器，集成 ResizeObserver 几何自愈、纯净脏对比防误重绘、历史栈与 `getDefinitionGraph()` 纯净导出                                         | [AtengFlowCanvas.test.ts](./test/AtengFlowCanvas.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                       |
+| **无头逻辑**         | 流程无头状态机 Hook    | `useFlow(options?)`                                                          | `(options?: UseFlowOptions) -> UseFlowReturn`                                                                                                                                      | 纯响应式状态机，暴露 `init, render, getGraphData, getDefinitionGraph, zoomIn, zoomOut, fitView, undo, redo, destroy` 等原子操作门面                      | [useFlow.test.ts](./test/useFlow.test.ts)                                                                                                                                         |
+| **设计器主容器**     | 工业级流程编排设计器   | `<AtengFlowDesigner />`                                                      | `v-model, stencilGroups, customVueNodes, beforeConnect, approvalNodeTypes, panelWidth, showPanel, #stencil, #panel, #panel-extra, #node-fields, #edge-fields, #toolbar, @validate` | 工业级流程编排设计器，组装三段式物料面板、画布、智能对齐线（Snapline）、四向吸附正交连线、透传增量表单插槽的抽屉与 `getDefinitionGraph()`                | [AtengFlowDesigner.test.ts](./test/AtengFlowDesigner.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                   |
+| **流转追踪器**       | 运行态只读流转追踪器   | `<AtengFlowViewer />`                                                        | `v-model, statusMap, focusActiveNode, wheelZoomGuard, showMiniToolbar, #audit-popover, #mini-toolbar`                                                                              | 零扩展内核驱动的只读追踪容器，支持 `statusMap` 移除/置空清理残留属性与边动画双向刷新、悬停审计浮层、SmartFocus、WheelZoomGuard 与 `getDefinitionGraph()` | [AtengFlowViewer.test.ts](./test/AtengFlowViewer.test.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                           |
+| **轻量子路径**       | 运行态只读轻量子路径   | `@atengk/flow-vue/viewer`                                                    | `AtengFlowViewer, ApprovalCardNode, registerPresetNodes, VueNodeRegistry, FlowSnapshot, sanitizeFlowGraph, exportDefinitionGraph`                                                  | 彻底剥离设计器、校验器、排版引擎、BPMN 转译器与 `@logicflow/extension` 的轻量分发入口                                                                    | [definitionGraph.test.ts](./test/definitionGraph.test.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                           |
+| **定义净化导出**     | 定义态净化与几何保真   | `sanitizeFlowGraph / exportDefinitionGraph / DEFAULT_RUNTIME_PROPERTY_KEYS`  | `(graph, options?) -> FlowGraph, (lf, options?) -> FlowGraph`                                                                                                                      | 深拷贝剥离 `status` / `executionStatus` / `audit` / `auditCount` / `__hasError` 等瞬态键，并从模型回填节点宽高与连线 `pointsList`                        | [definitionGraph.test.ts](./test/definitionGraph.test.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                           |
+| **物料面板**         | 三段式图元物料库       | `<AtengFlowStencil />`                                                       | `groups, lf, title, @dragstart, @item:click`                                                                                                                                       | 遵循事件/任务/网关三段式规范分类展示预设图元，支持关键词过滤与 LogicFlow DND 拖拽投递                                                                    | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
+| **属性抽屉**         | 元素属性配置抽屉       | `<AtengFlowPropertyPanel />`                                                 | `element, disabled, title, approvalNodeTypes, @update:property, @update:properties, @close, #header, #footer, #node-fields, #edge-fields, #extra`                                  | 精确审批节点白名单识别、连线 `isDefault` 默认流配置与纯原生无依赖表单，支持节点/连线增量扩展与回写函数插槽作用域                                         | [AtengFlowPropertyPanel.test.ts](./test/AtengFlowPropertyPanel.test.ts) / [PropertyPanelSlotScenario.vue](../../apps/sample-flow-vue/src/scenarios/PropertyPanelSlotScenario.vue) |
+| **顶部工具栏**       | 控制栏动作矩阵         | `<AtengFlowToolbar />`                                                       | `lf, canUndo, canRedo, disabled, @zoom-in, @fit-view, @undo, @redo, @clear, @layout, @toggle-grid, @toggle-minimap, @validate`                                                     | 集成缩放控制、Undo/Redo、网格切换、小地图开关、防误触清空弹层、自动排版与静态拓扑校验触发                                                                | [AtengFlowToolbar.test.ts](./test/AtengFlowToolbar.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                     |
+| **业务卡片**         | 预设审批卡片节点       | `<ApprovalCardNode />`                                                       | `node: FlowNode, graph: FlowGraph, showActions, disabled, updateProperties`                                                                                                        | 预设审批卡片，带头像、状态胶囊、进度条与快捷审批动作；只读态与静默模式强制隐藏操作按钮并拦截点击写操作                                                   | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
+| **审批节点匹配**     | 审批类型白名单匹配器   | `isApprovalNodeType / DEFAULT_APPROVAL_NODE_TYPES`                           | `(type, customTypes?) -> boolean`                                                                                                                                                  | 精确判定审批节点类型，严格排除 `service-task` / `cc-task`，支持业务追加自定义审批卡片类型                                                                | [presets.test.ts](./test/presets.test.ts) / [PropertyPanelSlotScenario.vue](../../apps/sample-flow-vue/src/scenarios/PropertyPanelSlotScenario.vue)                               |
+| **Vue 节点注册**     | SFC 自定义卡片适配机制 | `VueNodeRegistry`                                                            | `register(target, type, component, options?)`                                                                                                                                      | 将普通 Vue 3 SFC 单文件组件桥接注册为 LogicFlow 自定义卡片节点，响应式 Props 注入、原地 Diff 更新与销毁确定性清理                                        | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
+| **Vue 节点注册**     | 声明式组件快捷注册函数 | `registerVueNode(lf, type, component, options?)`                             | `(lf: LogicFlow, type: string, component: Component, options?: VueNodeOptions) => void`                                                                                            | 便捷函数将单文件组件直接注册到 LogicFlow 实例，指定宽高等几何参数                                                                                        | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
+| **静态拓扑校验**     | 流程静态校验引擎       | `FlowValidator`                                                              | `validate(graph) -> FlowValidationResult, hasErrors(result) -> boolean`                                                                                                            | 纯原生 TypeScript 校验 5 大图论刚性规则（起止唯一性、连通孤岛、排他网关分支与条件、无出口死循环检测）并输出结构化诊断实体集合                            | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
+| **规则代号枚举**     | 拓扑校验规则常量字典   | `FlowValidationRuleCode`                                                     | `START_NODE_MISSING, DEADLOCK_CYCLE, GATEWAY_BRANCH_INSUFFICIENT 等`                                                                                                               | 结构化图论校验错误分类代号枚举字典                                                                                                                       | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
+| **自动排版**         | DAG 分层排版引擎       | `AutoLayoutEngine`                                                           | `layout(graph, options?) -> FlowGraph, animateLayout(lf, graph, options?)`                                                                                                         | 基于有向无环图分层拓扑算法，计算 Rank 与节点间距，支持水平 (LR) 与垂直 (TB) 规整重排、平滑缓动动画与折点自适应更新                                       | [AutoLayoutEngine.test.ts](./test/AutoLayoutEngine.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                 |
+| **BPMN 转译器**      | BPMN 2.0 工业协议互转  | `BpmnAdapter`                                                                | `toBpmnXml(graph, options?) -> string, fromBpmnXml(xml) -> FlowGraph`                                                                                                              | 纯原生双向协议转译，兼容 Flowable/Camunda 标准规范，精确还原 Bounds 中心坐标、折点 Waypoint 与办理人/条件扩展属性                                        | [BpmnAdapter.test.ts](./test/BpmnAdapter.test.ts) / [BpmnAdapterScenario.vue](../../apps/sample-flow-vue/src/scenarios/BpmnAdapterScenario.vue)                                   |
+| **全景高清快照**     | 高清防虚快照导出工具   | `FlowSnapshot`                                                               | `computeBoundingBox, getSvgString, getSnapshot, download`                                                                                                                          | 最小外接边界自适应计算，2x/3x DPR 视网膜高清防虚栅格化，矢量 SVG 导出与自定义防泄密矩阵文本水印                                                          | [FlowSnapshot.test.ts](./test/FlowSnapshot.test.ts) / [SnapshotWatermarkScenario.vue](../../apps/sample-flow-vue/src/scenarios/SnapshotWatermarkScenario.vue)                     |
+| **五态枚举与字典**   | 执行状态枚举与样式映射 | `FlowExecutionStatus / STATUS_TEXT_MAP / STATUS_BADGE_CLASS_MAP`             | `FlowExecutionStatus.*, Record<ExecutionStatus, string>`                                                                                                                           | 统一提供五态运行时枚举（COMPLETED/PROCESSING/REJECTED/PENDING/TERMINATED）与中文文案、专属 CSS 徽标映射字典                                              | [types.ts](./src/types.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                                                          |
+| **预设图元注册**     | 核心预设图元与拓扑防呆 | `registerPresetNodes`                                                        | `(lf: LogicFlow, beforeConnect?: BeforeConnectHook) => void`                                                                                                                       | 注册开始、结束、审批任务、服务任务、排他网关、并行网关与折线/贝塞尔连线，内置自环/起止点/重复连线防呆守卫                                                | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
+| **图元枚举与元数据** | 预设图元类型与徽标字典 | `FlowNodeType / NODE_TYPE_LABEL_MAP / NODE_TYPE_ICON_MAP / getNodeBadgeIcon` | `FlowNodeType.*, NODE_TYPE_LABEL_MAP, getNodeBadgeIcon(type) -> string`                                                                                                            | 标准化图元类型标识字典（如 `flow:start`）、显示名称映射与小徽标图标解析函数                                                                              | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
+| **物料常量**         | 默认三段式物料分组     | `DEFAULT_STENCIL_GROUPS`                                                     | `StencilGroup[]`                                                                                                                                                                   | 默认物料预设分组配置（事件类、任务类、网关控制类）                                                                                                       | [presets.test.ts](./test/presets.test.ts) / [DesignerBasicScenario.vue](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)                                       |
+| **插件安装**         | 全局组件独立注册器     | `install(app) / default`                                                     | `(app: App) => void`                                                                                                                                                               | 批量向 Vue 应用注册 `AtengFlowCanvas, AtengFlowDesigner, AtengFlowViewer, AtengFlowStencil, AtengFlowPropertyPanel, AtengFlowToolbar, ApprovalCardNode`  | [index.ts](./src/index.ts) / [main.ts](../../apps/sample-flow-vue/src/main.ts)                                                                                                    |
 
 ---
 
@@ -44,8 +47,14 @@
 ### 安装依赖
 
 ```bash
+# 全量设计器场景（含 MiniMap / @logicflow/extension）
+pnpm add @atengk/flow-vue @logicflow/core @logicflow/extension @atengk/core @atengk/vue vue
+
+# 仅嵌入只读运行态流转追踪场景（免安装 @logicflow/extension）
 pnpm add @atengk/flow-vue @logicflow/core @atengk/core @atengk/vue vue
 ```
+
+> 轻量子路径 `@atengk/flow-vue/viewer` 内部仅依赖 `@logicflow/core`，`package.json` 已通过 `peerDependenciesMeta` 将 `@logicflow/extension` 标记为可选。若应用仅展示审批进度与导出快照/纯净定义图，可直接从 `@atengk/flow-vue/viewer` 按需导入，彻底隔离设计器、图论校验器、自动排版与 BPMN 转译器。
 
 ---
 
@@ -220,7 +229,7 @@ export interface AtengFlowDesignerProps {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`DesignerBasicScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)，演示**企业费用报销审批流程**的基础编排：
+以下代码逆向提取自场景看板 [`DesignerBasicScenario.vue`](../../apps/sample-flow-vue/src/scenarios/DesignerBasicScenario.vue)，演示**企业费用报销审批流程**的基础编排：
 
 ```vue
 <script setup lang="ts">
@@ -680,7 +689,7 @@ export interface AtengFlowViewerProps {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`ViewerAuditScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)，演示**企业工单审批流转状态与流动动效呈现**：
+以下代码逆向提取自场景看板 [`ViewerAuditScenario.vue`](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)，演示**通过 `@atengk/flow-vue/viewer` 轻量子路径加载企业工单审批流转与流动动效**：
 
 ```vue
 <script setup lang="ts">
@@ -691,7 +700,7 @@ import {
   FlowExecutionStatus,
   type FlowGraph,
   type FlowStatusMap,
-} from '@atengk/flow-vue';
+} from '@atengk/flow-vue/viewer';
 
 // 基础工单流程图谱
 const viewerGraph = ref<FlowGraph>({
@@ -813,8 +822,10 @@ const statusMap = computed<FlowStatusMap>(() => ({
     - `REJECTED`（警戒红 `#ef4444` / 浅红背景 `#fef2f2`）：表示审批被驳回或要求退回重提；
     - `PENDING`（低饱和灰 `#94a3b8` / 虚线边框）：表示后续尚未流转到的待办环节；
     - `TERMINATED`（深暗灰 `#64748b`）：表示流程被主动作废、撤回或系统异常终止。
-- **动态状态热更新防御**：
-  - `statusMap` 的更新通过增量样式重绘管道实现，无需对底层 DOM 节点或图论模型进行全量销毁与重建，避免了数据轮询或 WebSocket 实时推送时的画面闪烁。
+- **动态状态增量清理与流动动画双向刷新**：
+  - `AtengFlowViewer` 内部精确追踪受控的运行态键（`status` / `executionStatus` / `audit` / `auditCount`）及 `FlowExecutionItem.extra` 注入键；当 `statusMap` 移除元素、减少 `extra` 字段或重置为空对象 `{}` 时，通过 `lf.deleteProperty(id, key)` 彻底清理模型残留属性并即时关闭悬停审计卡片；
+  - `FlowPolylineEdgeModel` 与 `FlowBezierEdgeModel` 同步覆写 `setProperties` 与 `deleteProperty`，配合 `lf.openEdgeAnimation` / `lf.closeEdgeAnimation` 确保连线在 `processing` 与非 `processing`（如 `completed` / 清空状态）间双向实时启停流动动画；
+  - 同时保持首屏 `statusMap: {}` 时对图谱自身预置 `properties.status` 的回退兼容，兼顾轻量预标注流程与动态状态字典驱动两种场景；当内部嵌入 `ApprovalCardNode` 时，只读态强制隐藏底部审批操作按钮并阻断点击写操作。
 
 ---
 
@@ -965,6 +976,8 @@ export interface AtengFlowViewerExpose {
   resetZoom: () => void;
   /** 动态更新五态执行状态映射 */
   setStatusMap: (statusMap: FlowStatusMap) => void;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph: (options?: SanitizeFlowGraphOptions) => FlowGraph;
 }
 ```
 
@@ -1034,6 +1047,90 @@ const handleFitAll = () => {
 
 ---
 
+### 4.4 轻量子路径 `@atengk/flow-vue/viewer` 与纯净定义态导出 (`DefinitionGraph`)
+
+#### 1. 契约与配置片段 (TypeScript Contracts)
+
+```typescript
+import type LogicFlow from '@logicflow/core';
+import type { FlowGraph } from '@atengk/flow-vue/viewer';
+
+/**
+ * 默认从定义态图谱剥离的运行态瞬态属性键集合。
+ */
+export const DEFAULT_RUNTIME_PROPERTY_KEYS = [
+  'status',
+  'executionStatus',
+  'audit',
+  'auditCount',
+  '__hasError',
+] as const;
+
+/**
+ * 定义态图谱净化配置选项。
+ */
+export interface SanitizeFlowGraphOptions {
+  /** 显式覆盖默认剥离键列表（传入 [] 可保留默认键并仅执行深拷贝） */
+  stripKeys?: readonly string[];
+  /** 在生效的剥离列表基础上额外追加剥离的业务瞬态属性键 */
+  extraStripKeys?: readonly string[];
+}
+
+export declare function sanitizeFlowGraph(
+  graph: FlowGraph | null | undefined,
+  options?: SanitizeFlowGraphOptions,
+): FlowGraph;
+
+export declare function exportDefinitionGraph(
+  lf: LogicFlow | null | undefined,
+  options?: SanitizeFlowGraphOptions,
+): FlowGraph;
+```
+
+#### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import {
+  AtengFlowViewer,
+  sanitizeFlowGraph,
+  type FlowGraph,
+  type AtengFlowViewerInstance,
+} from '@atengk/flow-vue/viewer';
+
+const viewerRef = ref<AtengFlowViewerInstance | null>(null);
+const dirtyGraph = ref<FlowGraph>({ nodes: [], edges: [] });
+
+// 1. 直接对原始图谱执行不可变净化导出
+const saveDraftGraph = () => {
+  const cleanDraft = sanitizeFlowGraph(dirtyGraph.value, {
+    extraStripKeys: ['currentRound', 'stageCode'],
+  });
+  return cleanDraft;
+};
+
+// 2. 从渲染后的只读/设计器画布导出一份几何高保真定义图
+const exportCleanDefinition = () => {
+  return viewerRef.value?.getDefinitionGraph({
+    extraStripKeys: ['currentRound', 'stageCode'],
+  });
+};
+</script>
+```
+
+#### 3. 核心机制与生产边界防御说明 (Mechanism & Production Guard)
+
+- **纯净子路径拆包与零拓展隔离 (`ViewerSubpath`)**：
+  - 抽取无 `@logicflow/extension`、无编辑快捷键监听（不会抢占业务表单 `Space`/`Delete`/`Ctrl+C/V`）的轻量内核 `useFlowCore`；
+  - `@atengk/flow-vue/viewer` 仅打包 `AtengFlowViewer`、只读预设、`ApprovalCardNode`、`VueNodeRegistry`、`FlowSnapshot` 与定义态导出工具，彻底隔离设计器、图论校验器、DAG 排版引擎与 BPMN 转译器。
+- **MobX Proxy 安全的深拷贝与几何坐标回填**：
+  - `sanitizeFlowGraph` 使用纯递归深拷贝（规避 `structuredClone` 在 LogicFlow MobX 代理对象上抛 `DataCloneError`），原图零突变；
+  - `exportDefinitionGraph` 自动从底层模型回填矩形 `width`/`height`、圆形 `2 * r`、菱形 `2 * rx`/`2 * ry` 及连线 `pointsList`/`startPoint`/`endPoint`；
+  - `AtengFlowCanvas` 的外部 `modelValue` 脏对比与 `BpmnAdapter.toBpmnXml` 导出管道已内置复用净化逻辑，杜绝运行时高亮字段误触发画布全量重绘或污染 BPMN XML 扩展属性。
+
+---
+
 ## 5. 元素属性配置抽屉与业务表单插槽接管 (AtengFlowPropertyPanel)
 
 `AtengFlowPropertyPanel` 是专为流程设计器中图元（节点与连线）的属性查看与编辑打造的抽屉面板组件。在架构上，它遵循 L2 级专用套件纯原生、零第三方 UI 依赖原则（提供默认开箱即用的原生 HTML5 表单）；同时采用 100% 插槽控制反转（Slot Inversion）架构，通过 `#panel` 具名插槽支持业务层无缝使用 Element Plus 表单组件完整接管，支持审批人模式、会签规则、时效与流转条件表达式原地双向安全回写。
@@ -1051,19 +1148,17 @@ import type { FlowElementData, FlowNode, FlowEdge } from '@atengk/flow-vue';
  * 当前选中的图元（节点或连线）聚合数据契约。
  */
 export interface FlowElementData {
-  /** 图元唯一标识 ID */
+  /** 图元全局唯一 ID */
   id: string;
-  /** 图元类型（如 'flow:user-task' 或 'polyline'） */
-  type: string;
   /** 图元大类：'node' 为节点，'edge' 为连线 */
   elementType: 'node' | 'edge';
-  /** 是否为节点图元 */
-  isNode: boolean;
-  /** 是否为连线图元 */
-  isEdge: boolean;
-  /** 文本标签显示内容 */
-  text?: string;
-  /** 业务扩展属性字典（审批人、会签、条件表达式等） */
+  /** 图元类型（如 'flow:user-task'、'approval-card' 或 'polyline'） */
+  type: string;
+  /** 显示文本名称 */
+  name?: string;
+  /** 原始文本标签配置 */
+  text?: string | { value: string; x?: number; y?: number };
+  /** 业务扩展属性字典（审批人、会签、条件表达式、isDefault 等） */
   properties: Record<string, unknown>;
   /** 原始底层图元数据引用 */
   raw?: FlowNode | FlowEdge;
@@ -1081,6 +1176,29 @@ export interface AtengFlowPropertyPanelProps {
   title?: string;
   /** 抽屉面板宽度（默认 '320px'） */
   width?: string | number;
+  /** 自定义追加的人工审批节点类型列表（与内置白名单合并） */
+  approvalNodeTypes?: readonly string[];
+}
+
+/**
+ * 属性面板字段扩展插槽共享作用域契约。
+ */
+export interface AtengFlowPropertyPanelSlotScope {
+  element: FlowElementData;
+  disabled: boolean;
+  updateProperty: (key: string, value: unknown) => void;
+  updateProperties: (patch: Record<string, unknown>) => void;
+}
+
+/**
+ * AtengFlowPropertyPanel Slots 契约。
+ */
+export interface AtengFlowPropertyPanelSlots {
+  header?: (props: { element: FlowElementData | null; close: () => void }) => unknown;
+  footer?: (props: { element: FlowElementData | null; close: () => void }) => unknown;
+  'node-fields'?: (props: AtengFlowPropertyPanelSlotScope & { isApprovalNode: boolean }) => unknown;
+  'edge-fields'?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
+  extra?: (props: AtengFlowPropertyPanelSlotScope) => unknown;
 }
 
 /**
@@ -1160,6 +1278,11 @@ const handleElementUpdate = (element: FlowElementData) => {
 - **属性原地双向回写与历史栈协同**：
   - 用户在输入框修改名称或业务字段时，内部触发 `updateProperty(key, val)`；
   - 该方法直通底层 LogicFlow 模型的 `model.setProperties()` 与 `model.updateText()`，不仅在内存图谱中实现毫秒级原地同步，还会自动推入命令栈记录，支持通过 `Ctrl+Z` 随时撤销误修改。
+- **精确审批节点白名单与默认流转分支防御**：
+  - 通过精确白名单 `DEFAULT_APPROVAL_NODE_TYPES`（`user-task`、`flow:user-task`、`approval-card`、`flow:approval-card`、`bpmn:userTask`）及扩展 `approvalNodeTypes` 属性判定是否展示“审批配置”，彻底修复原模糊匹配将 `service-task` 与 `cc-task` 误判为审批节点的缺陷；
+  - 针对网关连线新增“设为网关默认分支”（`isDefault` 布尔属性）复选框并对齐 `FlowValidator` 校验契约；切换 `isDefault` 时保留既有 `condition` 文本而不强制清空，避免误删历史表达式。
+- **增量扩展插槽与设计器透传闭环**：
+  - `#node-fields`（含 `isApprovalNode` 标识）、`#edge-fields` 与 `#extra` 均注入 `{ element, disabled, updateProperty, updateProperties }` 且内置 `disabled` 写操作拦截；`AtengFlowDesigner` 原生支持 `#node-fields`、`#edge-fields`、`#panel-extra`（转发至 `#extra`）透传与 `approvalNodeTypes` 下发，无须整面板重写即可扩充字段。
 - **空白区域选区自动清理防御**：
   - 用户点击画布空白处时派发 `@blank:click`，设计器内部自动置空 `currentSelected` 并收起右侧抽屉面板，杜绝因残留脏选中指针导致的表单数据篡改隐患。
 
@@ -1188,12 +1311,14 @@ export interface FlowPanelSlotProps {
   close: () => void;
   /** 获取当前画布全量数据 */
   getGraphData: () => FlowGraph;
+  /** 获取剥离运行态瞬态属性且保留几何坐标的纯净流程定义图 */
+  getDefinitionGraph?: (options?: SanitizeFlowGraphOptions) => FlowGraph;
 }
 ```
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`PropertyPanelSlotScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/PropertyPanelSlotScenario.vue)，演示**利用 Element Plus 表单组件完整接管属性抽屉**的工业级范式：
+以下代码逆向提取自场景看板 [`PropertyPanelSlotScenario.vue`](../../apps/sample-flow-vue/src/scenarios/PropertyPanelSlotScenario.vue)，演示**利用 Element Plus 表单组件完整接管属性抽屉**的工业级范式：
 
 ```vue
 <script setup lang="ts">
@@ -1248,7 +1373,7 @@ const graphData = ref<FlowGraph>({
       <template #panel="{ element, updateProperty, close }">
         <div class="custom-panel-wrapper">
           <div class="custom-panel-header">
-            <h4>{{ element.isNode ? '节点业务属性' : '连线流转条件' }}</h4>
+            <h4>{{ element.elementType === 'node' ? '节点业务属性' : '连线流转条件' }}</h4>
             <el-button link type="primary" size="small" @click="close">关闭</el-button>
           </div>
 
@@ -1259,14 +1384,14 @@ const graphData = ref<FlowGraph>({
 
             <el-form-item label="显示名称">
               <el-input
-                :model-value="element.text || ''"
+                :model-value="element.name || ''"
                 placeholder="请输入图元显示名称"
-                @update:model-value="val => updateProperty('text', val)"
+                @update:model-value="val => updateProperty('name', val)"
               />
             </el-form-item>
 
             <!-- 节点专属属性：审批模式、办理人、会签机制与时效 -->
-            <template v-if="element.isNode">
+            <template v-if="element.elementType === 'node'">
               <el-form-item label="审批人类型">
                 <el-select
                   :model-value="element.properties?.assigneeType || 'user'"
@@ -1417,7 +1542,7 @@ export const FlowValidationRuleCode = {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`ValidatorLayoutScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)，演示**一键静态拓扑校验与异常图元红色脉冲高亮**：
+以下代码逆向提取自场景看板 [`ValidatorLayoutScenario.vue`](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)，演示**一键静态拓扑校验与异常图元红色脉冲高亮**：
 
 ```vue
 <script setup lang="ts">
@@ -1750,7 +1875,7 @@ export declare class BpmnAdapter {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`BpmnAdapterScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/BpmnAdapterScenario.vue)，演示**企业差旅费用报销审批流程一键导出标准 BPMN 2.0 XML 并触发浏览器下载**：
+以下代码逆向提取自场景看板 [`BpmnAdapterScenario.vue`](../../apps/sample-flow-vue/src/scenarios/BpmnAdapterScenario.vue)，演示**企业差旅费用报销审批流程一键导出标准 BPMN 2.0 XML 并触发浏览器下载**：
 
 ```vue
 <script setup lang="ts">
@@ -2028,7 +2153,7 @@ export interface FlowSnapshotOptions {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`SnapshotWatermarkScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/SnapshotWatermarkScenario.vue)，演示**全景高清快照生成与 Data URL 原位预览**：
+以下代码逆向提取自场景看板 [`SnapshotWatermarkScenario.vue`](../../apps/sample-flow-vue/src/scenarios/SnapshotWatermarkScenario.vue)，演示**全景高清快照生成与 Data URL 原位预览**：
 
 ```vue
 <script setup lang="ts">
@@ -2240,7 +2365,7 @@ export interface CustomVueNodeConfig {
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`VueNodeCustomScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)，演示**在设计器中声明式配置注册自定义 Vue 3 SFC 卡片节点**：
+以下代码逆向提取自场景看板 [`VueNodeCustomScenario.vue`](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)，演示**在设计器中声明式配置注册自定义 Vue 3 SFC 卡片节点**：
 
 ```vue
 <script setup lang="ts">
@@ -2337,12 +2462,14 @@ export interface ApprovalCardNodeProps {
   updateProperties?: (patch: Record<string, unknown>) => void;
   /** 是否只读禁用 */
   disabled?: boolean;
+  /** 非只读态下是否显示底部快捷审批操作条（只读态始终强制隐藏） */
+  showActions?: boolean;
 }
 ```
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
 
-以下代码逆向提取自场景看板 [`VueNodeCustomScenario.vue`](file:///d:/My/dev/ateng-ui/apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)，演示**法务合同联合会签流程实战（带卡片进度与快捷审批动作）**：
+以下代码逆向提取自场景看板 [`VueNodeCustomScenario.vue`](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)，演示**法务合同联合会签流程实战（带卡片进度与快捷审批动作）**：
 
 ```vue
 <script setup lang="ts">
@@ -2411,6 +2538,9 @@ const graphData = ref<FlowGraph>({
 - **卡片内快捷操作与属性原地双向回写**：
   - `ApprovalCardNode` 内置头像缩写提取、四态指示胶囊（已通过 / 审批中 / 待处理 / 已驳回）与进度条（0~100%）；
   - 卡片内部按钮调用 `updateProperty('status', 'approved')` 与 `updateProperty('progress', 100)`，数据原地同步至设计器响应式状态，同时自动推入 LogicFlow 历史撤销栈，实现极佳交互体验。
+- **多重只读守卫与操作条强制隐藏防御**：
+  - `VueNodeRegistry` 综合校验 `graphModel.editConfigModel.isSilentMode`、`lf.getEditConfig()?.isSilentMode` 与 `node.properties.readonly` 向下注入 `disabled`；
+  - `ApprovalCardNode` 在任一只读来源成立时强制隐藏底部“通过 / 驳回”操作条并拦截点击写操作，非只读态支持通过 `showActions`（或 `properties.hideActions`）按需控制显隐。
 - **独立命名空间与样式隔离防线**：
   - 卡片样式全部收敛在 `.at-flow-approval-card` 独立命名空间下，并严格开启 `<style scoped>`；
   - 零外部第三方 UI 组件库强依赖，确保即使在极简无 UI 库应用中引入亦能完美渲染。
@@ -2429,20 +2559,21 @@ const graphData = ref<FlowGraph>({
 
 - **Props 契约**：
 
-  | 属性名           | 类型定义                | 默认值                   | 说明                                                             |
-  | :--------------- | :---------------------- | :----------------------- | :--------------------------------------------------------------- |
-  | `modelValue`     | `FlowGraph`             | `undefined`              | 流程图全景双向绑定数据模型（包含 nodes 与 edges）                |
-  | `options`        | `FlowOptions`           | `undefined`              | LogicFlow 底层原始配置参数                                       |
-  | `stencilGroups`  | `StencilGroup[]`        | `DEFAULT_STENCIL_GROUPS` | 物料侧边栏分组图元配置列表                                       |
-  | `beforeConnect`  | `BeforeConnectHook`     | `undefined`              | 连线前置守卫拦截钩子函数（返回 false 阻断连线）                  |
-  | `width`          | `string \| number`      | `'100%'`                 | 容器物理宽度                                                     |
-  | `height`         | `string \| number`      | `'100%'`                 | 容器物理高度                                                     |
-  | `disabled`       | `boolean`               | `false`                  | 是否处于设计禁用（只读）状态                                     |
-  | `customVueNodes` | `CustomVueNodeConfig[]` | `undefined`              | 声明式自定义 Vue 3 SFC 节点配置列表                              |
-  | `showToolbar`    | `boolean`               | `true`                   | 是否启用顶部控制工具栏                                           |
-  | `enableKeyboard` | `boolean`               | `true`                   | 是否启用全局键盘快捷键体系（Delete/Ctrl+Z/Ctrl+Y/Ctrl+C/Ctrl+V） |
-  | `showPanel`      | `boolean`               | `true`                   | 是否启用右侧图元属性配置抽屉                                     |
-  | `panelWidth`     | `string \| number`      | `'320px'`                | 右侧属性配置抽屉宽度                                             |
+  | 属性名              | 类型定义                | 默认值                   | 说明                                                             |
+  | :------------------ | :---------------------- | :----------------------- | :--------------------------------------------------------------- |
+  | `modelValue`        | `FlowGraph`             | `undefined`              | 流程图全景双向绑定数据模型（包含 nodes 与 edges）                |
+  | `options`           | `FlowOptions`           | `undefined`              | LogicFlow 底层原始配置参数                                       |
+  | `stencilGroups`     | `StencilGroup[]`        | `DEFAULT_STENCIL_GROUPS` | 物料侧边栏分组图元配置列表                                       |
+  | `beforeConnect`     | `BeforeConnectHook`     | `undefined`              | 连线前置守卫拦截钩子函数（返回 false 阻断连线）                  |
+  | `width`             | `string \| number`      | `'100%'`                 | 容器物理宽度                                                     |
+  | `height`            | `string \| number`      | `'100%'`                 | 容器物理高度                                                     |
+  | `disabled`          | `boolean`               | `false`                  | 是否处于设计禁用（只读）状态                                     |
+  | `customVueNodes`    | `CustomVueNodeConfig[]` | `undefined`              | 声明式自定义 Vue 3 SFC 节点配置列表                              |
+  | `showToolbar`       | `boolean`               | `true`                   | 是否启用顶部控制工具栏                                           |
+  | `enableKeyboard`    | `boolean`               | `true`                   | 是否启用全局键盘快捷键体系（Delete/Ctrl+Z/Ctrl+Y/Ctrl+C/Ctrl+V） |
+  | `showPanel`         | `boolean`               | `true`                   | 是否启用右侧图元属性配置抽屉                                     |
+  | `panelWidth`        | `string \| number`      | `'320px'`                | 右侧属性配置抽屉宽度                                             |
+  | `approvalNodeTypes` | `readonly string[]`     | `undefined`              | 透传至内置属性面板的自定义人工审批节点类型列表                   |
 
 - **Emits 契约**：
 
@@ -2462,32 +2593,36 @@ const graphData = ref<FlowGraph>({
 
 - **Slots 契约**：
 
-  | 插槽名     | 作用域参数                                                                                                                               | 说明                                                  |
-  | :--------- | :--------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
-  | `#toolbar` | `{ lf, canUndo, canRedo, zoomIn, zoomOut, resetZoom, fitView, undo, redo, clear, autoLayout, toggleGrid, toggleMiniMap, validate, ... }` | 顶部控制工具栏具名插槽反转                            |
-  | `#stencil` | `{ lf, groups, startDrag }`                                                                                                              | 左侧物料面板具名插槽反转                              |
-  | `#panel`   | `FlowPanelSlotProps` (`{ element, lf, updateProperty, updateProperties, close, getGraphData }`)                                          | 右侧属性配置抽屉具名插槽反转（Element Plus 深度接管） |
+  | 插槽名         | 作用域参数                                                                                                                               | 说明                                                  |
+  | :------------- | :--------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
+  | `#toolbar`     | `{ lf, canUndo, canRedo, zoomIn, zoomOut, resetZoom, fitView, undo, redo, clear, autoLayout, toggleGrid, toggleMiniMap, validate, ... }` | 顶部控制工具栏具名插槽反转                            |
+  | `#stencil`     | `{ lf, groups, startDrag }`                                                                                                              | 左侧物料面板具名插槽反转                              |
+  | `#panel`       | `FlowPanelSlotProps` (`{ element, lf, updateProperty, updateProperties, close, getGraphData, getDefinitionGraph }`)                      | 右侧属性配置抽屉全量插槽反转（Element Plus 深度接管） |
+  | `#node-fields` | `{ element, disabled, isApprovalNode, updateProperty, updateProperties }`                                                                | 透传至内置属性面板的节点区域增量扩展插槽              |
+  | `#edge-fields` | `{ element, disabled, updateProperty, updateProperties }`                                                                                | 透传至内置属性面板的连线条件区域增量扩展插槽          |
+  | `#panel-extra` | `{ element, disabled, updateProperty, updateProperties }`                                                                                | 透传至内置属性面板 `#extra` 底部增量扩展插槽          |
 
 - **Expose 门面方法**：
-  | 方法名                     | 签名                                               | 说明                                      |
-  | :------------------------- | :------------------------------------------------- | :---------------------------------------- |
-  | `getLf`                    | `() => LogicFlow \| null`                          | 获取底层 LogicFlow 引擎原生实例引用       |
-  | `getGraphData`             | `() => FlowGraph`                                  | 获取当前画布全量数据快照                  |
-  | `render`                   | `(graph?: FlowGraph) => void`                      | 强制重新渲染指定的图谱数据                |
-  | `clear`                    | `() => void`                                       | 清空画布上所有节点与连线                  |
-  | `zoomIn` / `zoomOut`       | `() => void`                                       | 视口放大 / 缩小                           |
-  | `resetZoom`                | `() => void`                                       | 还原 1:1 视口缩放比例                     |
-  | `fitView`                  | `(vPad?: number, hPad?: number) => void`           | 视口自适应居中对齐                        |
-  | `undo` / `redo`            | `() => void`                                       | 撤销 / 重做上一步操作                     |
-  | `autoLayout`               | `(direction?: LayoutDirection) => void`            | 执行 DAG 自动分层规整排版（'LR' \| 'TB'） |
-  | `toggleGrid`               | `(visible?: boolean) => void`                      | 切换背景辅助网格显隐                      |
-  | `toggleMiniMap`            | `(visible?: boolean) => void`                      | 切换鹰眼小地图显隐                        |
-  | `validate`                 | `() => FlowValidationResult`                       | 运行静态图论校验并自动高亮违规节点        |
-  | `clearValidationHighlight` | `() => void`                                       | 清除画布中所有红色脉冲错误高亮状态        |
-  | `focusElement`             | `(id: string) => void`                             | 平移视口并居中高亮选中指定图元            |
-  | `exportBpmnXml`            | `(options?: BpmnExportOptions) => string`          | 将当前画布导出为标准 BPMN 2.0 XML 字符串  |
-  | `importBpmnXml`            | `(xml: string) => FlowGraph`                       | 解析 BPMN 2.0 XML 并载入画布              |
-  | `downloadSnapshot`         | `(options?: FlowSnapshotOptions) => Promise<void>` | 触发高清全景快照下载                      |
+  | 方法名                     | 签名                                                | 说明                                           |
+  | :------------------------- | :-------------------------------------------------- | :--------------------------------------------- |
+  | `getLf`                    | `() => LogicFlow \| null`                           | 获取底层 LogicFlow 引擎原生实例引用            |
+  | `getGraphData`             | `() => FlowGraph`                                   | 获取当前画布全量数据快照                       |
+  | `getDefinitionGraph`       | `(options?: SanitizeFlowGraphOptions) => FlowGraph` | 导出剥离运行态键且保留几何信息的纯净流程定义图 |
+  | `render`                   | `(graph?: FlowGraph) => void`                       | 强制重新渲染指定的图谱数据                     |
+  | `clear`                    | `() => void`                                        | 清空画布上所有节点与连线                       |
+  | `zoomIn` / `zoomOut`       | `() => void`                                        | 视口放大 / 缩小                                |
+  | `resetZoom`                | `() => void`                                        | 还原 1:1 视口缩放比例                          |
+  | `fitView`                  | `(vPad?: number, hPad?: number) => void`            | 视口自适应居中对齐                             |
+  | `undo` / `redo`            | `() => void`                                        | 撤销 / 重做上一步操作                          |
+  | `autoLayout`               | `(direction?: LayoutDirection) => void`             | 执行 DAG 自动分层规整排版（'LR' \| 'TB'）      |
+  | `toggleGrid`               | `(visible?: boolean) => void`                       | 切换背景辅助网格显隐                           |
+  | `toggleMiniMap`            | `(visible?: boolean) => void`                       | 切换鹰眼小地图显隐                             |
+  | `validate`                 | `() => FlowValidationResult`                        | 运行静态图论校验并自动高亮违规节点             |
+  | `clearValidationHighlight` | `() => void`                                        | 清除画布中所有红色脉冲错误高亮状态             |
+  | `focusElement`             | `(id: string) => void`                              | 平移视口并居中高亮选中指定图元                 |
+  | `exportBpmnXml`            | `(options?: BpmnExportOptions) => string`           | 将当前画布导出为标准 BPMN 2.0 XML 字符串       |
+  | `importBpmnXml`            | `(xml: string) => FlowGraph`                        | 解析 BPMN 2.0 XML 并载入画布                   |
+  | `downloadSnapshot`         | `(options?: FlowSnapshotOptions) => Promise<void>`  | 触发高清全景快照下载                           |
 
 ---
 
@@ -2495,16 +2630,17 @@ const graphData = ref<FlowGraph>({
 
 - **Props 契约**：
 
-  | 属性名             | 类型定义           | 默认值      | 说明                                                          |
-  | :----------------- | :----------------- | :---------- | :------------------------------------------------------------ |
-  | `modelValue`       | `FlowGraph`        | `undefined` | 流程图全景数据模型                                            |
-  | `statusMap`        | `FlowStatusMap`    | `undefined` | 运行态五态执行状态与审计记录映射字典                          |
-  | `focusActiveNode`  | `boolean`          | `false`     | 初始化完成后是否自动平滑居中聚焦流转中节点 (SmartFocus)       |
-  | `focusNodeId`      | `string`           | `undefined` | 显式指定要平滑聚焦居中的图元 ID（优先级高于 focusActiveNode） |
-  | `wheelZoomGuard`   | `boolean`          | `false`     | 是否开启页面滚轮防冲突守卫（普通滚动穿透，按 Ctrl 缩放画布）  |
-  | `showMiniToolbar`  | `boolean`          | `false`     | 是否在视口右下角展示悬浮微型控制条                            |
-  | `width` / `height` | `string \| number` | `'100%'`    | 容器尺寸                                                      |
-  | `options`          | `FlowOptions`      | `undefined` | 底层 LogicFlow 原始配置项（强制锁定只读模式）                 |
+  | 属性名             | 类型定义                | 默认值      | 说明                                                          |
+  | :----------------- | :---------------------- | :---------- | :------------------------------------------------------------ |
+  | `modelValue`       | `FlowGraph`             | `undefined` | 流程图全景数据模型                                            |
+  | `statusMap`        | `FlowStatusMap`         | `undefined` | 运行态五态执行状态与审计记录映射字典                          |
+  | `focusActiveNode`  | `boolean`               | `false`     | 初始化完成后是否自动平滑居中聚焦流转中节点 (SmartFocus)       |
+  | `focusNodeId`      | `string`                | `undefined` | 显式指定要平滑聚焦居中的图元 ID（优先级高于 focusActiveNode） |
+  | `wheelZoomGuard`   | `boolean`               | `true`      | 是否开启页面滚轮防冲突守卫（普通滚动穿透，按 Ctrl 缩放画布）  |
+  | `showMiniToolbar`  | `boolean`               | `true`      | 是否在视口右下角展示悬浮微型控制条                            |
+  | `width` / `height` | `string \| number`      | `'100%'`    | 容器尺寸                                                      |
+  | `customVueNodes`   | `CustomVueNodeConfig[]` | `undefined` | 声明式自定义 Vue 3 SFC 节点配置列表                           |
+  | `options`          | `FlowOptions`           | `undefined` | 底层 LogicFlow 原始配置项（强制锁定只读模式）                 |
 
 - **Emits 契约**：
 
@@ -2525,13 +2661,19 @@ const graphData = ref<FlowGraph>({
   | `#mini-toolbar`  | `{ zoomIn, zoomOut, fitView, resetZoom, focusActive }` | 右下角微型控制条具名插槽反转                                |
 
 - **Expose 门面方法**：
-  | 方法名            | 签名                                                 | 说明                               |
-  | :---------------- | :--------------------------------------------------- | :--------------------------------- |
-  | `fitView`         | `(vPad?: number, hPad?: number) => void`             | 全图自适应视口居中                 |
-  | `focusNode`       | `(nodeId: string) => void`                           | 平移视口聚焦指定 ID 节点           |
-  | `focusActiveNode` | `() => void`                                         | 智能定位首个 PROCESSING 流转中节点 |
-  | `setStatusMap`    | `(statusMap: FlowStatusMap) => void`                 | 动态热更新全图五态执行状态         |
-  | `exportSnapshot`  | `(options?: FlowSnapshotOptions) => Promise<string>` | 导出高清快照 Data URL              |
+  | 方法名               | 签名                                                 | 说明                                           |
+  | :------------------- | :--------------------------------------------------- | :--------------------------------------------- |
+  | `getLf`              | `() => LogicFlow \| null`                            | 获取底层 LogicFlow 画布实例                    |
+  | `getContainer`       | `() => HTMLDivElement \| null`                       | 获取查看器外层 DOM 容器                        |
+  | `fitView`            | `(vPad?: number, hPad?: number) => void`             | 全图自适应视口居中                             |
+  | `focusNode`          | `(nodeId: string) => void`                           | 平移视口聚焦指定 ID 节点                       |
+  | `focusActiveNode`    | `() => void`                                         | 智能定位首个 PROCESSING 流转中节点             |
+  | `zoomIn` / `zoomOut` | `() => void`                                         | 放大 / 缩小画布                                |
+  | `resetZoom`          | `() => void`                                         | 重置视口缩放为 1:1                             |
+  | `setStatusMap`       | `(statusMap: FlowStatusMap) => void`                 | 动态热更新全图五态执行状态并清理陈旧状态       |
+  | `getDefinitionGraph` | `(options?: SanitizeFlowGraphOptions) => FlowGraph`  | 导出剥离运行态键且保留几何信息的纯净流程定义图 |
+  | `exportSnapshot`     | `(options?: FlowSnapshotOptions) => Promise<string>` | 导出高清快照 Data URL                          |
+  | `downloadSnapshot`   | `(options?: FlowSnapshotOptions) => Promise<void>`   | 浏览器触发快照下载                             |
 
 ---
 
@@ -2666,24 +2808,25 @@ export interface FlowWatermarkOptions {
 
 `@atengk/flow-vue` 作为企业流程基础设施核心套件，全面接入现代化自动化测试与沙箱自验流水线，严格恪守 **“DOM 现场严格还原”、“响应式零污染”** 与 **“100% 离线自洽”** 单测三项铁律。
 
-### 11.1 12 大测试套件与 87 项单测全景覆盖
+### 11.1 13 大测试套件全维覆盖
 
 子包所有算法、模型、转译器与 SFC 组件均具备 100% 离线自洽的自动化单测守护：
 
-| 测试套件文件                     | 守护模块              | 测试用例数 | 关键边界守护范围                                                |
-| :------------------------------- | :-------------------- | :--------: | :-------------------------------------------------------------- |
-| `AutoLayoutEngine.test.ts`       | DAG 自动排版引擎      |    5 项    | LR/TB 水平垂直分层、DFS 染色破环、深拷贝纯函数无副作用          |
-| `FlowValidator.test.ts`          | 静态图论校验引擎      |   16 项    | 起止唯一性、连通孤岛、排他网关分支/条件、死循环闭环、自环连线   |
-| `BpmnAdapter.test.ts`            | BPMN 2.0 XML 协议转译 |    7 项    | 标准 XML 序列化、Flowable 办理人、Bounds 几何还原、反序列化容错 |
-| `FlowSnapshot.test.ts`           | 全景快照导出引擎      |    7 项    | 最小外接边界计算、2x/3x DPR 离屏渲染、文本矩阵水印计算          |
-| `VueNodeRegistry.test.ts`        | Vue SFC 节点机制      |    5 项    | createVNode 受管挂载、Props 双向回写、render(null) 确定性销毁   |
-| `presets.test.ts`                | 预设图元与防呆连线    |   10 项    | 事件/任务/网关图元注册、五态样式映射、beforeConnect 拦截        |
-| `useFlow.test.ts`                | 无头画布状态机        |    6 项    | 画布初始化、DOM 销毁、视口缩放控制、Undo/Redo 命令栈感知        |
-| `AtengFlowToolbar.test.ts`       | 顶部控制工具栏        |    7 项    | 按钮渲染、命令历史联动、网格/小地图切换、二次确认防误触         |
-| `AtengFlowPropertyPanel.test.ts` | 属性配置抽屉面板      |    5 项    | 原生表单属性原地回写、空白收起、标题类型映射                    |
-| `AtengFlowDesigner.test.ts`      | 流程编排设计器组件    |    8 项    | 物料拖拽 DND、选区联动、属性回写、快捷键删除与撤销重做          |
-| `AtengFlowViewer.test.ts`        | 运行态流转追踪器      |    9 项    | 物理严格只读模式、五态高亮与流动动画、SmartFocus、悬停浮层      |
-| `AtengFlowCanvas.test.ts`        | 画布底座核心容器      |    2 项    | 容器挂载与 ResizeObserver 尺寸监听响应                          |
+| 测试套件文件                     | 守护模块                 | 关键边界守护范围                                                                    |
+| :------------------------------- | :----------------------- | :---------------------------------------------------------------------------------- |
+| `AutoLayoutEngine.test.ts`       | DAG 自动排版引擎         | LR/TB 水平垂直分层、DFS 染色破环、深拷贝纯函数无副作用                              |
+| `FlowValidator.test.ts`          | 静态图论校验引擎         | 起止唯一性、连通孤岛、排他网关分支/条件、死循环闭环、自环连线                       |
+| `BpmnAdapter.test.ts`            | BPMN 2.0 XML 协议转译    | 标准 XML 序列化、Flowable 办理人、Bounds 几何还原、反序列化容错                     |
+| `FlowSnapshot.test.ts`           | 全景快照导出引擎         | 最小外接边界计算、2x/3x DPR 离屏渲染、文本矩阵水印计算                              |
+| `VueNodeRegistry.test.ts`        | Vue SFC 节点机制         | createVNode 受管挂载、Props 双向回写、render(null) 确定性销毁                       |
+| `presets.test.ts`                | 预设图元与防呆连线       | 事件/任务/网关图元注册、边动画动态开关、审批白名单匹配与 beforeConnect 拦截         |
+| `useFlow.test.ts`                | 无头画布状态机           | 画布初始化、DOM 销毁、视口缩放控制、Undo/Redo 命令栈感知与 MiniMap 默认挂载         |
+| `AtengFlowToolbar.test.ts`       | 顶部控制工具栏           | 按钮渲染、命令历史联动、网格/小地图切换、二次确认防误触                             |
+| `AtengFlowPropertyPanel.test.ts` | 属性配置抽屉面板         | 精确审批节点识别、isDefault 连线配置、插槽回写作用域与空白收起                      |
+| `AtengFlowDesigner.test.ts`      | 流程编排设计器组件       | 物料拖拽 DND、选区联动、属性回写、快捷键删除与撤销重做                              |
+| `AtengFlowViewer.test.ts`        | 运行态流转追踪器         | 严格只读锁定、状态清理、边动画刷新、ApprovalCardNode 只读守卫与纯净定义导出         |
+| `AtengFlowCanvas.test.ts`        | 画布底座核心容器         | 容器挂载、ResizeObserver 尺寸监听响应与外部变更同步                                 |
+| `definitionGraph.test.ts`        | 纯净定义与 ./viewer 入口 | `sanitizeFlowGraph`、`exportDefinitionGraph`、BPMN 净化、`useFlowCore` 与子路径导出 |
 
 ---
 
@@ -2713,7 +2856,7 @@ pnpm --filter @atengk/flow-vue typecheck
 # 2. ESLint 工业级静态代码规范扫描
 pnpm --filter @atengk/flow-vue lint
 
-# 3. Vitest 单元测试套件全量离线自洽回归（12 套件 / 87 项单测）
+# 3. Vitest 单元测试套件全量离线自洽回归（13 套件）
 pnpm --filter @atengk/flow-vue test
 
 # 4. 自验工程全真构建验证

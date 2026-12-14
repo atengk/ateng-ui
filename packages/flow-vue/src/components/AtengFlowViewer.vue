@@ -2,26 +2,28 @@
 /**
  * AtengFlowViewer 流程运行态流转追踪器容器组件。
  *
- * 依据 ADR-0033 与工单 #169，提供专用于业务详情与审批工单的只读流转追踪器：
- * 1. 严格只读模式：锁定图元编辑、连线、删除与文字篡改，仅允许画布平移与缩放；
- * 2. 五态状态映射：支持 completed、processing、rejected、pending、terminated 状态渲染与流动虚线呼吸光效；
+ * 依据 ADR-0033 与工单 #169、#406，提供专用于业务详情与审批工单的轻量只读流转追踪器：
+ * 1. 基于零扩展无快捷键的 useFlowCore 运行，严格只读锁定图元编辑、连线、删除与文字篡改；
+ * 2. 五态状态映射：支持增量变更/移除/清空时彻底清理残留属性并双向刷新流动虚线动画；
  * 3. 悬停审计浮层：鼠标悬停节点展示审批历史与处理意见，支持 #audit-popover 插槽解构接管；
  * 4. 滚轮防冲突守卫 (WheelZoomGuard)：普通滚轮平滑穿透页面，需按 Ctrl + 滚轮缩放画布；
  * 5. 智能待办聚焦 (SmartFocus)：自动识别首个 processing 待办节点并平滑居中聚焦；
- * 6. 微型视口控制条 (Mini Toolbar)：悬浮提供放大、缩小、居中自适应与聚焦待办能力。
+ * 6. 纯净定义导出 (getDefinitionGraph) 与高清全景快照导出 (FlowSnapshot)。
  *
  * @author Ateng
  * @since 2026-10-27
  */
 
-import { ref, computed, watch, onUnmounted, nextTick, type CSSProperties } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, type CSSProperties } from 'vue';
 import type LogicFlow from '@logicflow/core';
-import AtengFlowCanvas from './AtengFlowCanvas.vue';
 import AtengFlowAuditPopover from './AtengFlowAuditPopover.vue';
 import AtengFlowMiniControls from './AtengFlowMiniControls.vue';
+import { useFlowCore } from '../composables/useFlowCore';
 import { useViewerAudit } from '../composables/useViewerAudit';
 import { registerPresetNodes } from '../presets';
-import type { FlowSnapshotOptions } from '../snapshot';
+import { registerVueNode } from '../registry';
+import { FlowSnapshot, type FlowSnapshotOptions } from '../snapshot';
+import { sanitizeFlowGraph, type SanitizeFlowGraphOptions } from '../graph';
 import type {
   FlowNode,
   FlowEdge,
@@ -32,7 +34,6 @@ import type {
   AtengFlowViewerEmits,
   AtengFlowViewerSlots,
   AtengFlowViewerExpose,
-  AtengFlowCanvasExpose,
 } from '../types';
 
 defineOptions({
@@ -54,11 +55,33 @@ const emit = defineEmits<AtengFlowViewerEmits>();
 defineSlots<AtengFlowViewerSlots>();
 
 const viewerRef = ref<HTMLDivElement | null>(null);
-const canvasRef = ref<AtengFlowCanvasExpose | null>(null);
+const canvasViewportRef = ref<HTMLDivElement | null>(null);
+const activeStatusMap = ref<FlowStatusMap>(props.statusMap ?? {});
 
 // 滚轮守卫提示状态
 const showWheelHint = ref(false);
 let wheelHintTimer: ReturnType<typeof setTimeout> | null = null;
+
+// 状态与瞬态 extra 键追踪：用于在状态删除或置空时准确清理模型残留
+const MANAGED_RUNTIME_KEYS = ['status', 'executionStatus', 'audit', 'auditCount'] as const;
+const appliedExtraKeys = new Map<string, Set<string>>();
+let hasAppliedStatusMap = false;
+
+const {
+  lf,
+  init,
+  render,
+  getGraphData,
+  getDefinitionGraph,
+  zoomIn,
+  zoomOut,
+  resetZoom,
+  fitView,
+  destroy,
+} = useFlowCore({
+  autoResize: true,
+  enableKeyboard: false,
+});
 
 // 悬停审计卡片组合式状态机
 const {
@@ -75,7 +98,7 @@ const {
   disposeAudit,
 } = useViewerAudit({
   containerRef: viewerRef,
-  getStatusMap: () => props.statusMap,
+  getStatusMap: () => activeStatusMap.value,
   onNodeHover: (node, auditList, event) => {
     emit('node:hover', node, auditList, event);
   },
@@ -95,12 +118,10 @@ const VIEWER_DEFAULT_OPTIONS: Partial<FlowOptions> = {
   textEdit: false,
   hideAnchors: true,
   hoverOutline: false,
+  keyboard: {
+    enabled: false,
+  },
 };
-
-const mergedCanvasOptions = computed<FlowOptions>(() => ({
-  ...props.options,
-  ...VIEWER_DEFAULT_OPTIONS,
-}));
 
 const rootStyle = computed<CSSProperties>(() => {
   const toDim = (val: string | number): string => (typeof val === 'number' ? `${val}px` : val);
@@ -113,41 +134,181 @@ const rootStyle = computed<CSSProperties>(() => {
 });
 
 /**
- * 将 statusMap 的状态与审计元数据深度同步至 LogicFlow 节点与连线模型属性中。
+ * 安全删除指定图元模型上的运行态属性键。
+ */
+const deleteModelProperty = (instance: LogicFlow, id: string, key: string): void => {
+  if (typeof instance.deleteProperty === 'function') {
+    instance.deleteProperty(id, key);
+    return;
+  }
+  const model = (instance.getNodeModelById(id) ?? instance.getEdgeModelById(id)) as unknown as
+    | { deleteProperty?: (propKey: string) => void; properties?: Record<string, unknown> }
+    | undefined;
+  if (!model) return;
+  if (typeof model.deleteProperty === 'function') {
+    model.deleteProperty(key);
+    return;
+  }
+  if (model.properties && Object.prototype.hasOwnProperty.call(model.properties, key)) {
+    delete model.properties[key];
+  }
+};
+
+/**
+ * 双向同步连线流动动画开关，确保由 processing 切换为其他状态或清空时动画立即停止。
+ */
+const syncEdgeAnimation = (
+  instance: LogicFlow,
+  edgeId: string,
+  status: ExecutionStatus | undefined,
+): void => {
+  const edgeModel = instance.getEdgeModelById(edgeId) as unknown as
+    { isAnimation?: boolean } | undefined;
+  if (!edgeModel) return;
+
+  const animationApi = instance as unknown as {
+    openEdgeAnimation?: (id: string) => void;
+    closeEdgeAnimation?: (id: string) => void;
+  };
+
+  if (status === 'processing') {
+    animationApi.openEdgeAnimation?.(edgeId);
+    edgeModel.isAnimation = true;
+  } else {
+    animationApi.closeEdgeAnimation?.(edgeId);
+    edgeModel.isAnimation = false;
+  }
+};
+
+/**
+ * 清理单个图元上由本查看器托管的运行态属性与历史 extra 字段。
+ */
+const clearElementRuntimeState = (instance: LogicFlow, id: string, isEdge: boolean): void => {
+  for (const key of MANAGED_RUNTIME_KEYS) {
+    deleteModelProperty(instance, id, key);
+  }
+  const prevExtraKeys = appliedExtraKeys.get(id);
+  if (prevExtraKeys) {
+    for (const extraKey of prevExtraKeys) {
+      deleteModelProperty(instance, id, extraKey);
+    }
+    appliedExtraKeys.delete(id);
+  }
+  if (isEdge) {
+    syncEdgeAnimation(instance, id, undefined);
+  }
+};
+
+/**
+ * 将 statusMap 的状态、审计元数据与扩展字段全量同步至画布模型，并彻底清理被移除或置空的历史状态。
  */
 const applyStatusMap = (statusMap: FlowStatusMap): void => {
-  const lf = canvasRef.value?.getLf();
-  if (!lf) return;
+  const nextMap: FlowStatusMap = statusMap ?? {};
+  activeStatusMap.value = nextMap;
+  hasAppliedStatusMap = true;
 
-  for (const [id, item] of Object.entries(statusMap)) {
+  if (isPopoverVisible.value) {
+    closePopover();
+  }
+
+  const instance = lf.value;
+  if (!instance) {
+    emit('status:change', nextMap);
+    return;
+  }
+
+  const graph = getGraphData();
+  const activeIds = new Set<string>();
+
+  const syncTargetElement = (id: string, isEdge: boolean): void => {
+    activeIds.add(id);
+    const hasEntry = Object.prototype.hasOwnProperty.call(nextMap, id);
+    const item = hasEntry ? nextMap[id] : undefined;
+
+    if (!item) {
+      clearElementRuntimeState(instance, id, isEdge);
+      return;
+    }
+
     const status: ExecutionStatus = typeof item === 'string' ? item : item.status;
     const audit = typeof item === 'object' ? item.audit : undefined;
     const extra = typeof item === 'object' ? item.extra : undefined;
 
-    const elementModel = lf.getNodeModelById(id) ?? lf.getEdgeModelById(id);
-    if (elementModel) {
-      lf.setProperties(id, {
-        ...elementModel.getProperties(),
-        status,
-        executionStatus: status,
-        audit,
-        ...extra,
-      });
+    // 1. 删除上次注入但本次已不再包含的 extra 陈旧键
+    const prevExtraKeys = appliedExtraKeys.get(id);
+    if (prevExtraKeys) {
+      for (const oldExtraKey of prevExtraKeys) {
+        if (!extra || !Object.prototype.hasOwnProperty.call(extra, oldExtraKey)) {
+          deleteModelProperty(instance, id, oldExtraKey);
+        }
+      }
+    }
+
+    // 2. 若本次未提供 audit，显式清除可能残留的 audit 与 auditCount
+    if (audit === undefined) {
+      deleteModelProperty(instance, id, 'audit');
+      deleteModelProperty(instance, id, 'auditCount');
+    }
+
+    // 3. 组装无 undefined 幽灵键的更新载荷
+    const nextExtraKeys = new Set<string>();
+    const patch: Record<string, unknown> = {};
+    if (extra && typeof extra === 'object') {
+      for (const [k, v] of Object.entries(extra)) {
+        if (v !== undefined) {
+          patch[k] = v;
+          nextExtraKeys.add(k);
+        } else {
+          deleteModelProperty(instance, id, k);
+        }
+      }
+    }
+
+    patch.status = status;
+    patch.executionStatus = status;
+    if (audit !== undefined) {
+      patch.audit = audit;
+      patch.auditCount = audit.length;
+    }
+
+    instance.setProperties(id, patch);
+
+    if (nextExtraKeys.size > 0) {
+      appliedExtraKeys.set(id, nextExtraKeys);
+    } else {
+      appliedExtraKeys.delete(id);
+    }
+
+    if (isEdge) {
+      syncEdgeAnimation(instance, id, status);
+    }
+  };
+
+  for (const node of graph.nodes) {
+    syncTargetElement(node.id, false);
+  }
+  for (const edge of graph.edges) {
+    syncTargetElement(edge.id, true);
+  }
+
+  for (const trackedId of appliedExtraKeys.keys()) {
+    if (!activeIds.has(trackedId)) {
+      appliedExtraKeys.delete(trackedId);
     }
   }
 
-  emit('status:change', statusMap);
+  emit('status:change', nextMap);
 };
 
 /**
  * 聚焦指定节点并平滑居中。
  */
 const focusNode = (nodeId: string): void => {
-  const lf = canvasRef.value?.getLf();
-  if (!lf) return;
-  const nodeModel = lf.getNodeModelById(nodeId);
+  const instance = lf.value;
+  if (!instance || !nodeId) return;
+  const nodeModel = instance.getNodeModelById(nodeId);
   if (nodeModel) {
-    lf.focusOn({ id: nodeId });
+    instance.focusOn({ id: nodeId });
   }
 };
 
@@ -155,30 +316,30 @@ const focusNode = (nodeId: string): void => {
  * 触发智能待办聚焦 SmartFocus。
  */
 const focusActiveNode = (): void => {
-  const lf = canvasRef.value?.getLf();
-  if (!lf) return;
+  const instance = lf.value;
+  if (!instance) return;
 
   if (props.focusNodeId) {
     focusNode(props.focusNodeId);
     return;
   }
 
-  const nodes = props.modelValue?.nodes || [];
+  const nodes = getGraphData().nodes;
   for (const n of nodes) {
-    const item = props.statusMap?.[n.id];
-    const s = typeof item === 'string' ? item : item?.status;
-    const status = s || (n.properties?.status as ExecutionStatus | undefined);
+    const item = activeStatusMap.value?.[n.id];
+    const mappedStatus = typeof item === 'string' ? item : item?.status;
+    const modelStatus = instance.getNodeModelById(n.id)?.getProperties()?.status as
+      ExecutionStatus | undefined;
+    const fallbackStatus = !hasAppliedStatusMap
+      ? (n.properties?.status as ExecutionStatus | undefined)
+      : undefined;
+    const status = mappedStatus || modelStatus || fallbackStatus;
     if (status === 'processing') {
       focusNode(n.id);
       return;
     }
   }
 };
-
-const fitView = (vPad?: number, hPad?: number): void => canvasRef.value?.fitView(vPad, hPad);
-const zoomIn = (): void => canvasRef.value?.zoomIn();
-const zoomOut = (): void => canvasRef.value?.zoomOut();
-const resetZoom = (): void => canvasRef.value?.resetZoom();
 
 /**
  * 触发滚轮提示气泡。
@@ -203,20 +364,6 @@ const handleWheel = (e: WheelEvent): void => {
   }
 };
 
-/**
- * 响应式同步状态映射与智能待办聚焦。
- */
-const syncStatusAndFocus = (): void => {
-  nextTick(() => {
-    if (props.statusMap && Object.keys(props.statusMap).length > 0) {
-      applyStatusMap(props.statusMap);
-    }
-    if (props.focusActiveNode || props.focusNodeId) {
-      focusActiveNode();
-    }
-  });
-};
-
 const handleNodeMouseEnter = (data: { data: FlowNode; e: MouseEvent }): void => {
   showPopover(data.data, data.e);
 };
@@ -225,43 +372,132 @@ const handleNodeMouseLeave = (): void => {
   scheduleClosePopover();
 };
 
-/**
- * 底层 LogicFlow 画布就绪回调。
- */
-const handleCanvasReady = (lf: LogicFlow): void => {
-  // 1. 注册核心预设节点与防呆规则
-  registerPresetNodes(lf);
-
-  // 2. 注册节点鼠标悬停与离开事件
-  lf.on('node:mouseenter', handleNodeMouseEnter);
-  lf.on('node:mouseleave', handleNodeMouseLeave);
-
-  // 3. 画布数据渲染完成后应用状态字典与智能待办聚焦
-  syncStatusAndFocus();
-
-  emit('ready', lf);
+const handleLfNodeClick = (data: { data: FlowNode; e: MouseEvent }): void => {
+  emit('node:click', data.data, data.e);
 };
 
-const handleNodeClick = (node: FlowNode, event: MouseEvent): void =>
-  emit('node:click', node, event);
-const handleEdgeClick = (edge: FlowEdge, event: MouseEvent): void =>
-  emit('edge:click', edge, event);
-const handleBlankClick = (event: MouseEvent): void => {
+const handleLfEdgeClick = (data: { data: FlowEdge; e: MouseEvent }): void => {
+  emit('edge:click', data.data, data.e);
+};
+
+const handleLfBlankClick = (data: { e: MouseEvent }): void => {
   closePopover();
-  emit('blank:click', event);
+  emit('blank:click', data.e);
 };
+
+const exportSnapshot = async (options?: FlowSnapshotOptions): Promise<string> => {
+  if (!lf.value) {
+    throw new Error('画布尚未初始化');
+  }
+  return FlowSnapshot.getSnapshot(lf.value, options);
+};
+
+const downloadSnapshot = async (options?: FlowSnapshotOptions): Promise<void> => {
+  if (!lf.value) return;
+  const format = options?.format ?? 'png';
+  const filename = options?.filename ? `${options.filename}.${format}` : `flow-snapshot.${format}`;
+  if (format === 'svg') {
+    const svgStr = FlowSnapshot.getSvgString(lf.value, options);
+    FlowSnapshot.download(svgStr, filename);
+  } else {
+    const dataUrl = await FlowSnapshot.getSnapshot(lf.value, options);
+    FlowSnapshot.download(dataUrl, filename);
+  }
+};
+
+onMounted(() => {
+  if (!canvasViewportRef.value) {
+    return;
+  }
+
+  // 1. 初始化零扩展核心画布（严格只读、不绑定快捷键）
+  const instance = init(canvasViewportRef.value, {
+    ...props.options,
+    ...VIEWER_DEFAULT_OPTIONS,
+  });
+
+  // 2. 注册核心预设节点与五态边模型
+  registerPresetNodes(instance);
+
+  // 3. 注册声明式自定义 Vue SFC 节点（在 ready 与首次 render 前完成）
+  if (props.customVueNodes && props.customVueNodes.length > 0) {
+    for (const item of props.customVueNodes) {
+      registerVueNode(instance, item.type, item.component, item.options);
+    }
+  }
+
+  // 4. 注册交互与悬停审计事件监听
+  instance.on('node:click', handleLfNodeClick);
+  instance.on('edge:click', handleLfEdgeClick);
+  instance.on('blank:click', handleLfBlankClick);
+  instance.on('node:mouseenter', handleNodeMouseEnter);
+  instance.on('node:mouseleave', handleNodeMouseLeave);
+
+  // 5. 通知上层就绪（允许注册扩展自定义图元）
+  emit('ready', instance);
+
+  // 6. 渲染初始流程定义图谱
+  if (
+    props.modelValue &&
+    (props.modelValue.nodes.length > 0 || props.modelValue.edges.length > 0)
+  ) {
+    render(props.modelValue);
+  }
+
+  // 7. 仅在首屏显式传入非空 statusMap 时覆盖模型状态，保留 modelValue 预置 status 的回退兼容
+  const initialMap = props.statusMap ?? {};
+  activeStatusMap.value = initialMap;
+  nextTick(() => {
+    if (Object.keys(initialMap).length > 0) {
+      applyStatusMap(initialMap);
+    }
+    if (props.focusActiveNode || props.focusNodeId) {
+      focusActiveNode();
+    }
+  });
+});
 
 watch(
   () => props.statusMap,
   newMap => {
-    if (newMap) applyStatusMap(newMap);
+    const nextMap = newMap ?? {};
+    activeStatusMap.value = nextMap;
+    if (lf.value) {
+      applyStatusMap(nextMap);
+    }
   },
   { deep: true },
 );
+
 watch(
   () => props.modelValue,
-  () => {
-    syncStatusAndFocus();
+  newVal => {
+    if (!lf.value || !newVal) {
+      return;
+    }
+    const current = sanitizeFlowGraph(getGraphData());
+    const incoming = sanitizeFlowGraph(newVal);
+    const isDifferent =
+      current.nodes.length !== incoming.nodes.length ||
+      current.edges.length !== incoming.edges.length ||
+      JSON.stringify(current) !== JSON.stringify(incoming);
+
+    if (!isDifferent) {
+      return;
+    }
+
+    closePopover();
+    appliedExtraKeys.clear();
+    render(newVal);
+
+    nextTick(() => {
+      if (hasAppliedStatusMap || Object.keys(activeStatusMap.value).length > 0) {
+        applyStatusMap(activeStatusMap.value);
+      }
+      if (props.focusActiveNode || props.focusNodeId) {
+        focusActiveNode();
+      }
+    });
   },
   { deep: true },
 );
@@ -272,47 +508,39 @@ onUnmounted(() => {
     clearTimeout(wheelHintTimer);
     wheelHintTimer = null;
   }
-  // 对称注销 LogicFlow 节点悬停物理监听事件，杜绝闭包引用泄漏
-  const lf = canvasRef.value?.getLf();
-  if (lf) {
-    lf.off('node:mouseenter', handleNodeMouseEnter);
-    lf.off('node:mouseleave', handleNodeMouseLeave);
+
+  const instance = lf.value;
+  if (instance) {
+    instance.off('node:click', handleLfNodeClick);
+    instance.off('edge:click', handleLfEdgeClick);
+    instance.off('blank:click', handleLfBlankClick);
+    instance.off('node:mouseenter', handleNodeMouseEnter);
+    instance.off('node:mouseleave', handleNodeMouseLeave);
   }
+  appliedExtraKeys.clear();
+  destroy();
 });
 
 defineExpose<AtengFlowViewerExpose>({
-  getLf: () => canvasRef.value?.getLf() ?? null,
+  getLf: () => lf.value,
   getContainer: () => viewerRef.value,
-  fitView,
+  fitView: (vPad?: number, hPad?: number) => fitView(vPad, hPad),
   focusNode,
   focusActiveNode,
   zoomIn,
   zoomOut,
   resetZoom,
   setStatusMap: applyStatusMap,
-  exportSnapshot: (options?: FlowSnapshotOptions) =>
-    canvasRef.value?.exportSnapshot(options) ?? Promise.resolve(''),
-  downloadSnapshot: (options?: FlowSnapshotOptions) =>
-    canvasRef.value?.downloadSnapshot(options) ?? Promise.resolve(),
+  getDefinitionGraph: (options?: SanitizeFlowGraphOptions) => getDefinitionGraph(options),
+  exportSnapshot,
+  downloadSnapshot,
 });
 </script>
 
 <template>
   <div ref="viewerRef" class="at-flow-viewer" :style="rootStyle" @wheel="handleWheel">
-    <!-- 基础画布层 -->
-    <AtengFlowCanvas
-      ref="canvasRef"
-      :model-value="modelValue"
-      :options="mergedCanvasOptions"
-      :custom-vue-nodes="customVueNodes"
-      :disabled="true"
-      width="100%"
-      height="100%"
-      @ready="handleCanvasReady"
-      @node:click="handleNodeClick"
-      @edge:click="handleEdgeClick"
-      @blank:click="handleBlankClick"
-    />
+    <!-- 轻量运行态视口容器 -->
+    <div ref="canvasViewportRef" class="at-flow-viewer__viewport"></div>
 
     <!-- 滚轮防冲突守卫浮动提示条 -->
     <Transition name="at-flow-fade">
@@ -366,6 +594,13 @@ defineExpose<AtengFlowViewerExpose>({
   border: 1px solid var(--at-flow-viewer-border, #e2e8f0);
   border-radius: 8px;
   user-select: none;
+}
+
+.at-flow-viewer__viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* 滚轮防冲突守卫提示条 */

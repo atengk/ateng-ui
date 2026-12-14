@@ -12,6 +12,8 @@ import {
   FlowNodeType,
   DEFAULT_STENCIL_GROUPS,
   NODE_TYPE_LABEL_MAP,
+  DEFAULT_APPROVAL_NODE_TYPES,
+  isApprovalNodeType,
   getNodeBadgeIcon,
 } from '../src/presets';
 
@@ -274,5 +276,48 @@ describe('Presets & Connection Rules', () => {
     expect(bezTextStyle?.background?.fill).toBe('#ffffff');
     expect(bezTextStyle?.background?.stroke).toBe('#cbd5e1');
     expect(bezTextStyle?.background?.radius).toBe(4);
+  });
+
+  it('折线与贝塞尔连线在动态 setProperties / deleteProperty 时应双向响应切换 isAnimation', () => {
+    registerPresetNodes(lf);
+
+    lf.render({
+      nodes: [
+        { id: 'n-1', type: FlowNodeType.START, x: 100, y: 100, text: '开始' },
+        { id: 'n-2', type: FlowNodeType.END, x: 400, y: 100, text: '结束' },
+      ],
+      edges: [
+        { id: 'e-poly', type: 'polyline', sourceNodeId: 'n-1', targetNodeId: 'n-2' },
+        { id: 'e-bez', type: 'bezier', sourceNodeId: 'n-1', targetNodeId: 'n-2' },
+      ],
+    });
+
+    const polyModel = lf.getEdgeModelById('e-poly');
+    const bezModel = lf.getEdgeModelById('e-bez');
+    expect(polyModel?.isAnimation).toBe(false);
+    expect(bezModel?.isAnimation).toBe(false);
+
+    lf.setProperties('e-poly', { status: 'processing' });
+    lf.setProperties('e-bez', { executionStatus: 'processing' });
+    expect(polyModel?.isAnimation).toBe(true);
+    expect(bezModel?.isAnimation).toBe(true);
+
+    lf.setProperties('e-poly', { status: 'completed' });
+    expect(polyModel?.isAnimation).toBe(false);
+
+    lf.deleteProperty('e-bez', 'executionStatus');
+    expect(bezModel?.isAnimation).toBe(false);
+  });
+
+  it('NODE_TYPE_LABEL_MAP 与 isApprovalNodeType 应准确识别审批卡片与审批白名单', () => {
+    expect(NODE_TYPE_LABEL_MAP['approval-card']).toBe('审批业务卡片');
+    expect(NODE_TYPE_LABEL_MAP['flow:approval-card']).toBe('审批业务卡片');
+    expect(DEFAULT_APPROVAL_NODE_TYPES).toContain('user-task');
+    expect(isApprovalNodeType('flow:user-task')).toBe(true);
+    expect(isApprovalNodeType('approval-card')).toBe(true);
+    expect(isApprovalNodeType('bpmn:userTask')).toBe(true);
+    expect(isApprovalNodeType('flow:service-task')).toBe(false);
+    expect(isApprovalNodeType('cc-task')).toBe(false);
+    expect(isApprovalNodeType('custom-sign', ['custom-sign'])).toBe(true);
   });
 });

@@ -10,7 +10,7 @@
  */
 
 import { computed } from 'vue';
-import { NODE_TYPE_LABEL_MAP } from '../presets';
+import { NODE_TYPE_LABEL_MAP, isApprovalNodeType } from '../presets';
 import type {
   AtengFlowPropertyPanelProps,
   AtengFlowPropertyPanelEmits,
@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<AtengFlowPropertyPanelProps>(), {
   disabled: false,
   title: undefined,
   width: '320px',
+  approvalNodeTypes: undefined,
 });
 
 const emit = defineEmits<AtengFlowPropertyPanelEmits>();
@@ -56,9 +57,14 @@ const typeLabel = computed(() => {
   );
 });
 
-const isTaskNode = computed(() => {
+const isNode = computed(() => {
+  if (!props.element) return false;
+  return props.element.elementType === 'node';
+});
+
+const isApprovalNode = computed(() => {
   if (!props.element || props.element.elementType !== 'node') return false;
-  return props.element.type === 'user-task' || props.element.type.includes('task');
+  return isApprovalNodeType(props.element.type, props.approvalNodeTypes);
 });
 
 const isEdge = computed(() => {
@@ -66,9 +72,31 @@ const isEdge = computed(() => {
   return props.element.elementType === 'edge';
 });
 
+const isDefaultEdge = computed(() => {
+  if (!props.element || props.element.elementType !== 'edge') return false;
+  return Boolean(props.element.properties.isDefault || props.element.properties.default);
+});
+
+const emitUpdateProperty = (key: string, value: unknown): void => {
+  if (props.disabled) return;
+  emit('update:property', key, value);
+};
+
+const emitUpdateProperties = (patch: Record<string, unknown>): void => {
+  if (props.disabled) return;
+  emit('update:properties', patch);
+};
+
 const handlePropertyInput = (key: string, e: Event) => {
+  if (props.disabled) return;
   const target = e.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   emit('update:property', key, target.value);
+};
+
+const handleBooleanPropertyChange = (key: string, e: Event) => {
+  if (props.disabled) return;
+  const target = e.target as HTMLInputElement;
+  emit('update:property', key, target.checked);
 };
 
 const handleClose = () => {
@@ -161,10 +189,34 @@ defineExpose<AtengFlowPropertyPanelExpose>({
             当来自排他网关时，满足此表达式的分支将被优先流转。
           </span>
         </div>
+
+        <div class="at-flow-property-panel__item">
+          <label class="at-flow-property-panel__checkbox-row">
+            <input
+              type="checkbox"
+              class="at-flow-property-panel__checkbox"
+              :checked="isDefaultEdge"
+              :disabled="disabled"
+              @change="handleBooleanPropertyChange('isDefault', $event)"
+            />
+            <span class="at-flow-property-panel__checkbox-text">设为网关默认分支</span>
+          </label>
+          <span class="at-flow-property-panel__hint">
+            开启后标记为默认流转路径（isDefault），当网关其余条件均不匹配时自动兜底流转此分支。
+          </span>
+        </div>
+
+        <slot
+          name="edge-fields"
+          :element="element"
+          :disabled="disabled"
+          :update-property="emitUpdateProperty"
+          :update-properties="emitUpdateProperties"
+        />
       </section>
 
       <!-- 审批任务专属配置 -->
-      <section v-if="isTaskNode" class="at-flow-property-panel__section">
+      <section v-if="isApprovalNode" class="at-flow-property-panel__section">
         <h4 class="at-flow-property-panel__section-title">审批配置</h4>
         <div class="at-flow-property-panel__item">
           <label class="at-flow-property-panel__label">审批人 / 角色</label>
@@ -192,8 +244,25 @@ defineExpose<AtengFlowPropertyPanelExpose>({
         </div>
       </section>
 
+      <!-- 节点专属扩展插槽 -->
+      <slot
+        v-if="isNode"
+        name="node-fields"
+        :element="element"
+        :disabled="disabled"
+        :is-approval-node="isApprovalNode"
+        :update-property="emitUpdateProperty"
+        :update-properties="emitUpdateProperties"
+      />
+
       <!-- 额外插槽 -->
-      <slot name="extra" :element="element" />
+      <slot
+        name="extra"
+        :element="element"
+        :disabled="disabled"
+        :update-property="emitUpdateProperty"
+        :update-properties="emitUpdateProperties"
+      />
     </div>
 
     <!-- 面板底部状态栏 -->
@@ -363,8 +432,34 @@ defineExpose<AtengFlowPropertyPanelExpose>({
 
 .at-flow-property-panel__hint {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-flow-text-secondary, #94a3b8);
   line-height: 1.4;
+}
+
+.at-flow-property-panel__checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.at-flow-property-panel__checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--at-flow-primary, #3b82f6);
+  cursor: pointer;
+}
+
+.at-flow-property-panel__checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.at-flow-property-panel__checkbox-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--at-flow-text, #334155);
 }
 
 .at-flow-property-panel__footer {
