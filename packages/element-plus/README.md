@@ -55,6 +55,7 @@
 | **智能终端** | 实时日志滚屏终端       | `AtengLogViewer`                                                                                                                                                                                                                                                                                           | `logs`, `webSocket`, `maxLines`, `theme: 'dark' \| 'light'`, `autoScroll`, `height`, `title`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 2000 行环形内存缓冲防 DOM 膨胀；原生贴底滚动与手动回滚暂停；关键字高亮检索与日志下载；双轨对接 `useWebSocket`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [`AtengLogViewer.test.ts`](./test/AtengLogViewer.test.ts)<br>`/business/log-viewer`                                                            |
 | **智能终端** | 金融级动效统计指标卡片 | `AtengStatistic`                                                                                                                                                                                                                                                                                           | `value`, `title`, `precision`, `separator`, `prefix`, `suffix`, `duration`, `trend`, `loading`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 纯原生 requestAnimationFrame 驱动平滑数字翻牌动效；内置千分位格式化；支持 up / down 趋势微标高亮                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [`AtengStatistic.test.ts`](./test/AtengStatistic.test.ts)<br>`/business/statistic`                                                             |
 | **智能终端** | 结构化代码数据查看器   | `AtengCodeView`                                                                                                                                                                                                                                                                                            | `code`, `language`, `theme`, `lineNumbers`, `copyable`, `height`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 具备自适应行号栏、JSON 树形折叠展开与格式化一键复制的轻量结构化代码展示组件；纯原生高亮分词，零大型高亮库依赖                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [`AtengCodeView.test.ts`](./test/AtengCodeView.test.ts)<br>`/business/code-view`                                                               |
+| **审计对比** | 结构化字段变更对比表格 | `AtengFieldDiffTable`                                                                                                                                                                                                                                                                                      | `items`, `v-model:layout: 'split' \| 'inline'`, `v-model:onlyChanged`, `expandMode: 'inline' \| 'dialog'`, `collapseLength`, `maxVisibleChips`, `actionMap`, `copyable`, 插槽: `#toolbar`, `#toolbar-extra`, `#field`, `#action`, `#old-value`, `#new-value`, `#inline-value`, `#empty`, 实例暴露 `copyValue()`, `expandRow()`, `collapseRow()`, `expandAll()`, `collapseAll()`, `openDetailDialog()`, `closeDetailDialog()`, `getVisibleItems()`                                                                                                                                                                                                                                                                                                                    | 零 `monaco-editor` 依赖轻量结构化字段对比表格；支持五态动作 Tag、正交 `masked` 脱敏保护与敏感字段强制禁复制、集合增删芯片与 `+N 项` 溢出折叠、服务端 `truncated` 徽标、前端超长文本就地/弹窗 JSON 美化对照与 `onlyChanged` 筛选双态空兜底                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | [`AtengFieldDiffTable.test.ts`](./test/AtengFieldDiffTable.test.ts)<br>`/business/field-diff-table`                                            |
 | **主题引擎** | 可选现代极客多主题包   | `@atengk/element-plus/theme-pro.css`                                                                                                                                                                                                                                                                       | `data-theme="indigo \| emerald \| violet \| ocean \| rose"`, `class="dark"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 可选视觉主题层，覆盖 5 款高反差科技预设与 Slate 深空暗黑基底；对齐 Element Plus 二级 CSS 变量体系；与 `style.css` 解耦，仅引入 `style.css` 时全部组件及加载/切换功能样式完整可用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [`baseStyleBundle.test.ts`](./test/theme/baseStyleBundle.test.ts)<br>[`themeBundle.test.ts`](./test/theme/themeBundle.test.ts)<br>`/theme-pro` |
 | **主题引擎** | 客户端主题生命周期编排 | `initTheme`                                                                                                                                                                                                                                                                                                | `options?: InitThemeOptions: { themeColor?, storageKey?, listenSystemPreference?, defaultMode?, target? }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | 自动化管理客户端主题流转（light / dark / auto）；全自动监听系统 prefers-color-scheme 偏好变化；内置 `html.is-theme-switching` 与 `.is-theme-switching` 动效风暴冻结锁（已下沉至 `style.css`）；自动联动 setThemeColor 色阶演算；提供确定性 cleanup 销毁门面                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | [`setThemeColor.test.ts`](./test/theme/setThemeColor.test.ts)<br>`/theme/tenant`                                                               |
 | **主题引擎** | 租户品牌色动态换肤     | `setThemeColor`                                                                                                                                                                                                                                                                                            | `hex: string`, `options?: ThemeColorOptions: { target?, updateDark?, isDark? }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 纯原生高精度色阶演算（对齐 Element Plus 官方 Sass 混合算法）；运行时动态生成 1~9 阶 light 与 dark-2 色阶及 -rgb 通道；具备暗黑模式感知与自适应色阶演算；支持微前端与多租户 target 容器隔离挂载                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [`setThemeColor.test.ts`](./test/theme/setThemeColor.test.ts)<br>`/theme/tenant`                                                               |
@@ -105,7 +106,7 @@ pnpm add @atengk/element-plus @atengk/vue @atengk/core element-plus vue
 | **模态加载** | `AtengDialog`、`AtengDrawer`、`AtengEmpty`、`AtengLoading`                                                                                                                  | `AtDialog`、`AtDrawer`、`AtEmpty`、`AtLoading`                                                                                                   |
 | **表格检索** | `AtengTable`、`AtengQueryForm`                                                                                                                                              | `AtTable`、`AtQueryForm`                                                                                                                         |
 | **字典详情** | `AtengDictSelect`、`AtengDictRadio`、`AtengDictCheckbox`、`AtengDictTag`、`AtengDescriptions`、`AtengDescriptionsItem`、`AtengDateRange`、`AtengCaptcha`、`AtengIconSelect` | `AtDictSelect`、`AtDictRadio`、`AtDictCheckbox`、`AtDictTag`、`AtDescriptions`、`AtDescriptionsItem`、`AtDateRange`、`AtCaptcha`、`AtIconSelect` |
-| **文件终端** | `AtengExcelFeedback`、`AtengExcelExport`、`AtengUpload`、`AtengFilePreview`、`AtengStreamText`、`AtengLogViewer`、`AtengStatistic`、`AtengCodeView`                         | `AtExcelFeedback`、`AtExcelExport`、`AtUpload`、`AtFilePreview`、`AtStreamText`、`AtLogViewer`、`AtStatistic`、`AtCodeView`                      |
+| **文件终端** | `AtengExcelFeedback`、`AtengExcelExport`、`AtengUpload`、`AtengFilePreview`、`AtengStreamText`、`AtengLogViewer`、`AtengStatistic`、`AtengCodeView`、`AtengFieldDiffTable`  | `AtExcelFeedback`、`AtExcelExport`、`AtUpload`、`AtFilePreview`、`AtStreamText`、`AtLogViewer`、`AtStatistic`、`AtCodeView`、`AtFieldDiffTable`  |
 
 ### 1.4 全量注册与单一样式引入 (ADR-0015)
 
@@ -4694,6 +4695,144 @@ const handleUnfoldAll = () => codeViewRef.value?.unfoldAll();
 
 ---
 
+### 10.5 零 Monaco 轻量结构化字段变更对比表格 (`AtengFieldDiffTable`)
+
+面向后台操作日志、审计追踪与配置变更详情页，`AtengFieldDiffTable` 提供**零 `monaco-editor` 依赖的轻量结构化字段变更对比表格**，支持分列（`split`）与紧凑同格（`inline`）双模对比、集合标签芯片差异、脱敏加密字段保护以及超长文本折叠与弹窗 JSON 美化对照。
+
+#### 本节专属 TypeScript 契约
+
+```ts
+export type FieldDiffChangeType = 'ADDED' | 'UPDATED' | 'REMOVED' | 'UNCHANGED' | 'REDACTED';
+export type FieldDiffLayout = 'split' | 'inline';
+export type FieldDiffExpandMode = 'inline' | 'dialog';
+
+export interface FieldDiffItem {
+  fieldName: string; // 字段唯一键名
+  fieldLabel?: string; // 中文展示名称（缺省回退 fieldName）
+  changeType: FieldDiffChangeType; // 变更动作枚举
+  oldDisplayValue?: string | number | boolean | null; // 变更前展示值
+  newDisplayValue?: string | number | boolean | null; // 变更后展示值
+  oldRawValue?: unknown; // 变更前原始值（非脱敏时优先用于复制与全文对比）
+  newRawValue?: unknown; // 变更后原始值（非脱敏时优先用于复制与全文对比）
+  addedItems?: readonly string[]; // 集合新增项（渲染绿色 + 芯片）
+  removedItems?: readonly string[]; // 集合移除项（渲染红色 - 芯片）
+  masked?: boolean; // 脱敏受保护标记（附加锁盾并强制禁复制）
+  truncated?: boolean; // 服务端截断标记（展示“已截断”提示徽标）
+  description?: string; // 审计补充说明
+}
+
+export interface AtengFieldDiffTableProps {
+  items?: readonly FieldDiffItem[]; // 结构化字段变更列表，默认 []
+  layout?: FieldDiffLayout; // 布局模式：'split' 四列 | 'inline' 三列同格，默认 'split'
+  onlyChanged?: boolean; // 仅看发生变更的字段（保留 REDACTED），默认 false
+  expandMode?: FieldDiffExpandMode; // 超长文本展开模式：'inline' | 'dialog'，默认 'inline'
+  collapseLength?: number; // 字符折叠阈值，默认 120
+  collapseLines?: number; // 行数折叠阈值，默认 3
+  maxVisibleChips?: number; // 单侧集合芯片最多显示数量，默认 8
+  copyable?: boolean; // 非脱敏非空值是否允许复制，默认 true
+}
+
+export interface AtengFieldDiffTableExpose {
+  copyValue: (fieldName: string, side?: 'old' | 'new') => Promise<boolean>;
+  expandRow: (fieldName: string) => boolean;
+  collapseRow: (fieldName: string) => boolean;
+  expandAll: () => void;
+  collapseAll: () => void;
+  openDetailDialog: (fieldName: string) => boolean;
+  closeDetailDialog: () => void;
+  getVisibleItems: () => FieldDiffItem[];
+}
+```
+
+#### 业务实战 Vue 代码示例
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { ElMessage } from 'element-plus';
+import {
+  AtengFieldDiffTable,
+  type AtengFieldDiffTableInstance,
+  type FieldDiffCopyPayload,
+  type FieldDiffItem,
+} from '@atengk/element-plus';
+
+const diffTableRef = ref<AtengFieldDiffTableInstance>();
+const onlyChanged = ref(false);
+
+const auditItems: FieldDiffItem[] = [
+  {
+    fieldName: 'displayName',
+    fieldLabel: '用户姓名',
+    changeType: 'UPDATED',
+    oldDisplayValue: '张明远',
+    newDisplayValue: '张明远（架构组）',
+  },
+  {
+    fieldName: 'assignedRoles',
+    fieldLabel: '分配角色',
+    changeType: 'UPDATED',
+    removedItems: ['访客只读'],
+    addedItems: ['安全审计员', '发布审核员'],
+  },
+  {
+    fieldName: 'mobilePhone',
+    fieldLabel: '绑定手机号',
+    changeType: 'UPDATED',
+    masked: true,
+    oldDisplayValue: '138****1024',
+    newDisplayValue: '139****8899',
+    oldRawValue: '13800131024',
+    newRawValue: '13900138899',
+  },
+  {
+    fieldName: 'loginPassword',
+    fieldLabel: '登录密码',
+    changeType: 'REDACTED',
+    oldDisplayValue: '***[ENCRYPTED]',
+    newDisplayValue: '***[ENCRYPTED_CHANGED]',
+  },
+  {
+    fieldName: 'accessPolicyRule',
+    fieldLabel: '访问控制策略 JSON',
+    changeType: 'UPDATED',
+    oldDisplayValue: '{"effect":"allow","actions":["audit:read"]}',
+    newDisplayValue: '{"effect":"allow","actions":["audit:read","audit:export"],"requireMfa":true}',
+    newRawValue: {
+      effect: 'allow',
+      actions: ['audit:read', 'audit:export'],
+      requireMfa: true,
+    },
+  },
+];
+
+const handleCopy = (payload: FieldDiffCopyPayload) => {
+  ElMessage.success(`已复制 ${payload.fieldLabel}（${payload.side}）`);
+};
+</script>
+
+<template>
+  <AtengFieldDiffTable
+    ref="diffTableRef"
+    v-model:only-changed="onlyChanged"
+    :items="auditItems"
+    layout="split"
+    expand-mode="dialog"
+    :collapse-length="72"
+    show-layout-toggle
+    @copy="handleCopy"
+  />
+</template>
+```
+
+#### 核心机制与生产边界说明
+
+1. **正交脱敏语义与审计禁复制红线**：`changeType`（`'ADDED' \| 'UPDATED' \| 'REMOVED' \| 'UNCHANGED' \| 'REDACTED'`）与 `masked: boolean` 正交协同；开启 `onlyChanged` 时仅过滤 `UNCHANGED`，保留 `REDACTED`。凡命中 `masked: true` 或 `REDACTED` 的字段强制附加锁盾标识并隐藏禁用复制按钮，即使存在 `oldRawValue`/`newRawValue` 也绝不暴露至剪贴板或全文弹窗。
+2. **集合差集与双态空兜底**：集合字段直接以 `+ 新增项` / `- 移除项` 芯片可视化呈现并按 `maxVisibleChips` 自动折叠，彻底告别逗号长串；源列表为空或 `onlyChanged` 筛选全部为未变更时分别呈现 `AtengEmpty` 的 `empty` 与 `search` 自愈态（附一键“显示全部字段”恢复按钮）。
+3. **绝对零 `monaco-editor` 轻量化**：不绑定 `monaco-editor` 及其 Worker 资产，普通长文本与 JSON 字符串采用等宽 `<pre>` 就地折叠或 `AtengDialog` 双栏格式化对比，纯 CSS 变量驱动亮/暗黑模式自适应。
+
+---
+
 ## 11. 现代多主题设计引擎与科技风定制套件 (Modern Theme Pro & Tech Styling Suite)
 
 现代企业级中后台对于视觉设计系统的诉求，已从单一的“浅色 / 暗黑”二元切换，演进至**多租户定制、科技感高反差、微动效触觉反馈与 GPU 级流畅渲染**。
@@ -5162,12 +5301,13 @@ Theme Pro 架构推行 **零 `backdrop-filter` 强依赖** 的高质感微透暗
 
 ### 12.8 现代智能流式与终端监控套件 (StreamText, LogViewer, Statistic, CodeView)
 
-| 组件              | 核心 Props                                                                     | 核心机制与 Expose                                                |
-| :---------------- | :----------------------------------------------------------------------------- | :--------------------------------------------------------------- |
-| `AtengStreamText` | `stream`, `text`, `speed=30`, `cursor=true`, `cursorChar='\|'`, `showCopy`     | 增量平滑字符队列切片输出，`flush()` 极速直出，正文一键复制       |
-| `AtengLogViewer`  | `logs`, `webSocket`, `maxLines=2000`, `theme='dark'`, `autoScroll=true`        | 2000 行环形 FIFO 内存防爆防崩，智能贴底感知滚动，安全高亮过滤    |
-| `AtengStatistic`  | `value`, `precision`, `thousands=true`, `duration=1500`, `trend`, `trendValue` | `requestAnimationFrame` 缓动翻牌，金融千分位，红涨绿跌与国际反转 |
-| `AtengCodeView`   | `code`, `language='json'`, `theme='dark'`, `lineNumbers`, `collapsible`        | 0 外部重型依赖纯正则词法高亮，多层括号树形折叠，原始纯文本复制   |
+| 组件                  | 核心 Props                                                                                                 | 核心机制与 Expose                                                                                            |
+| :-------------------- | :--------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| `AtengStreamText`     | `stream`, `text`, `speed=30`, `cursor=true`, `cursorChar='\|'`, `showCopy`                                 | 增量平滑字符队列切片输出，`flush()` 极速直出，正文一键复制                                                   |
+| `AtengLogViewer`      | `logs`, `webSocket`, `maxLines=2000`, `theme='dark'`, `autoScroll=true`                                    | 2000 行环形 FIFO 内存防爆防崩，智能贴底感知滚动，安全高亮过滤                                                |
+| `AtengStatistic`      | `value`, `precision`, `thousands=true`, `duration=1500`, `trend`, `trendValue`                             | `requestAnimationFrame` 缓动翻牌，金融千分位，红涨绿跌与国际反转                                             |
+| `AtengCodeView`       | `code`, `language='json'`, `theme='dark'`, `lineNumbers`, `collapsible`                                    | 0 外部重型依赖纯正则词法高亮，多层括号树形折叠，原始纯文本复制                                               |
+| `AtengFieldDiffTable` | `items`, `v-model:layout='split'`, `v-model:onlyChanged=false`, `expandMode='inline'`, `maxVisibleChips=8` | 零 Monaco 结构化字段对比，正交脱敏禁复制保护，集合芯片折叠与 JSON 弹窗对比，对称 `expandAll()`/`copyValue()` |
 
 ---
 

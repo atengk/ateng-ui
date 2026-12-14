@@ -29,6 +29,7 @@ import AtengElementPlus, {
   AtengDescriptionsItem,
   AtengDateRange,
   AtengExcelFeedback,
+  AtengFieldDiffTable,
   AtengUpload,
   AtengOtpInput,
   AtengTemplateEditor,
@@ -61,6 +62,7 @@ import AtengElementPlus, {
   AtDescriptionsItem,
   AtDateRange,
   AtExcelFeedback,
+  AtFieldDiffTable,
   AtUpload,
   AtOtpInput,
   AtTemplateEditor,
@@ -115,6 +117,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtengDescriptionsItem).toBeDefined();
     expect(AtengDateRange).toBeDefined();
     expect(AtengExcelFeedback).toBeDefined();
+    expect(AtengFieldDiffTable).toBeDefined();
     expect(AtengUpload).toBeDefined();
     expect(AtengOtpInput).toBeDefined();
     expect(AtengTemplateEditor).toBeDefined();
@@ -143,6 +146,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(AtDescriptionsItem).toBe(AtengDescriptionsItem);
     expect(AtDateRange).toBe(AtengDateRange);
     expect(AtExcelFeedback).toBe(AtengExcelFeedback);
+    expect(AtFieldDiffTable).toBe(AtengFieldDiffTable);
     expect(AtUpload).toBe(AtengUpload);
     expect(AtOtpInput).toBe(AtengOtpInput);
     expect(AtTemplateEditor).toBe(AtengTemplateEditor);
@@ -181,6 +185,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(dummyApp.component('AtengDescriptionsItem')).toBeDefined();
     expect(dummyApp.component('AtengDateRange')).toBeDefined();
     expect(dummyApp.component('AtengExcelFeedback')).toBeDefined();
+    expect(dummyApp.component('AtengFieldDiffTable')).toBeDefined();
     expect(dummyApp.component('AtengUpload')).toBeDefined();
     expect(dummyApp.component('AtengOtpInput')).toBeDefined();
     expect(dummyApp.component('AtengTemplateEditor')).toBeDefined();
@@ -204,6 +209,7 @@ describe('全局插件安装器与统一导出规范测试', () => {
     expect(dummyApp.component('AtDescriptionsItem')).toBeDefined();
     expect(dummyApp.component('AtDateRange')).toBeDefined();
     expect(dummyApp.component('AtExcelFeedback')).toBeDefined();
+    expect(dummyApp.component('AtFieldDiffTable')).toBeDefined();
     expect(dummyApp.component('AtUpload')).toBeDefined();
     expect(dummyApp.component('AtOtpInput')).toBeDefined();
     expect(dummyApp.component('AtTemplateEditor')).toBeDefined();

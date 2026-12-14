@@ -50,6 +50,7 @@ export {
   AtengLogViewer as AtLogViewer,
   AtengStatistic as AtStatistic,
   AtengCodeView as AtCodeView,
+  AtengFieldDiffTable as AtFieldDiffTable,
   AtengIconSelect as AtIconSelect,
   AtengCaptcha as AtCaptcha,
   AtengOtpInput as AtOtpInput,

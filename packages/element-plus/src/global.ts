@@ -1,7 +1,7 @@
 /**
  * Vue 全局组件类型声明扩展（Volar / vue-tsc 支持）。
  *
- * 为通过 `app.use(AtengElementPlus)` 全局注册的全部 42 个 `Ateng*` 组件及对应 `At*` 别名
+ * 为通过 `app.use(AtengElementPlus)` 全局注册的全部 43 个 `Ateng*` 组件及对应 `At*` 别名
  * 提供强类型模板提示（Props / Emits / Slots / Ref 实例）。
  *
  * @author Ateng
@@ -35,6 +35,7 @@ import type {
   AtengLogViewer,
   AtengStatistic,
   AtengCodeView,
+  AtengFieldDiffTable,
   AtengIconSelect,
   AtengCaptcha,
   AtengOtpInput,
@@ -109,6 +110,8 @@ declare module 'vue' {
     AtStatistic: typeof AtengStatistic;
     AtengCodeView: typeof AtengCodeView;
     AtCodeView: typeof AtengCodeView;
+    AtengFieldDiffTable: typeof AtengFieldDiffTable;
+    AtFieldDiffTable: typeof AtengFieldDiffTable;
     AtengIconSelect: typeof AtengIconSelect;
     AtIconSelect: typeof AtengIconSelect;
     AtengCaptcha: typeof AtengCaptcha;

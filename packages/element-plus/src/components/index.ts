@@ -26,6 +26,7 @@ export * from './stream-text';
 export * from './log-viewer';
 export * from './statistic';
 export * from './code-view';
+export * from './field-diff-table';
 export * from './icon-select';
 export * from './captcha';
 export * from './otp-input';

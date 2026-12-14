@@ -136,6 +136,10 @@ _Avoid_: IconPicker, IconSelector, AtengIconPicker
 具备自适应行号栏、JSON 树形折叠展开与格式化一键复制的轻量结构化代码展示组件。
 _Avoid_: CodeMirrorWrapper, HighlightBox, PreCode, JsonViewer
 
+**AtengFieldDiffTable**:
+零 `monaco-editor` 依赖的轻量结构化字段变更对比展示组件，面向审计与操作日志详情，支持分列（`split`）与同格（`inline`）双模视图、正交变更动作与脱敏保护（敏感字段强制禁复制）、集合增删芯片差异、服务端截断提示与前端超长文本折叠以及 `onlyChanged` 过滤。
+_Avoid_: DiffTable, FieldDiff, ChangeLogTable, AuditDiff
+
 **AtengCaptcha**:
 具备 60 秒防刷新倒计时状态机、前置校验钩子与防刷互斥锁的验证码输入组件。
 _Avoid_: VerifyCode, SafeInput, PwdMeter, CaptchaInput
@@ -313,7 +317,7 @@ _Avoid_: GrayOverlay, HeavyMask, BlurBackdrop
 ## 插件入口与导出契约
 
 **`At*` 组件短别名 (Component Short Aliases)**:
-全量插件 `installer` 与子包顶层入口为 42 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtSecretOnceDialog`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
+全量插件 `installer` 与子包顶层入口为 43 个 SFC 组件统一提供的兼容简化别名导出（如 `AtTable`、`AtDialog`、`AtSecretOnceDialog`、`AtFieldDiffTable`、`AtDrawer`、`AtUpload` 等，不含非 SFC 单例门面 `AtengLoadingBar`、`DictManager`）；内部研发与文档规范仍以 `Ateng*` 为标准通用术语，新增或维护别名时须与 `README.md` 导出矩阵对齐。
 _Avoid_: AliasOnlyNaming, UnsyncedShortName
 
 **`installer` / `install` / `VERSION`**:

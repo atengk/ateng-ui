@@ -2,8 +2,8 @@
  * `@atengk/element-plus` 类型声明产物与泛型契约回归门禁测试。
  *
  * 验证：
- * 1. `dist/` 目录为 42 个公开 SFC 组件与 9 个内部子组件生成完整 `.vue.d.ts` 文件（共 51 个）；
- * 2. `dist/index.d.ts` 导出 `./global`，且 `dist/global.d.ts` 注册全部 42 组 `Ateng*` + `At*`（84 个）全局组件声明，同时排除内部子组件；
+ * 1. `dist/` 目录为 43 个公开 SFC 组件与 10 个内部子组件生成完整 `.vue.d.ts` 文件（共 53 个）；
+ * 2. `dist/index.d.ts` 导出 `./global`，且 `dist/global.d.ts` 注册全部 43 组 `Ateng*` + `At*`（86 个）全局组件声明，同时排除内部子组件；
  * 3. `AtengTable`、`AtengQueryForm`、`AtengDescriptions` 维持 `T extends object` 泛型约束与无 `slots: any` / `& any` 退化；
  * 4. 全部 `.d.ts` 产物不包含 `.pnpm/` 不可移植路径（防 TS2742）；
  * 5. 通过 TypeScript 编译器验证下游消费端在无索引签名 `interface`、`UsePaginationResult<Row, Query>`、`QueryFormPagination<T>`、`ProMenuRawItem` 与 `GlobalComponents` 场景下零诊断错误。
@@ -21,7 +21,7 @@ import ts from 'typescript';
 const PKG_ROOT = path.resolve(__dirname, '../..');
 const DIST_DIR = path.join(PKG_ROOT, 'dist');
 
-/** 42 个公开 SFC 组件及其相对于 dist/ 的声明路径 */
+/** 43 个公开 SFC 组件及其相对于 dist/ 的声明路径 */
 const PUBLIC_COMPONENT_DTS: ReadonlyArray<{
   atengName: string;
   atName: string;
@@ -146,6 +146,11 @@ const PUBLIC_COMPONENT_DTS: ReadonlyArray<{
     relPath: 'components/code-view/AtengCodeView.vue.d.ts',
   },
   {
+    atengName: 'AtengFieldDiffTable',
+    atName: 'AtFieldDiffTable',
+    relPath: 'components/field-diff-table/AtengFieldDiffTable.vue.d.ts',
+  },
+  {
     atengName: 'AtengIconSelect',
     atName: 'AtIconSelect',
     relPath: 'components/icon-select/AtengIconSelect.vue.d.ts',
@@ -215,8 +220,9 @@ const PUBLIC_COMPONENT_DTS: ReadonlyArray<{
   { atengName: 'AtengLoading', atName: 'AtLoading', relPath: 'loading/AtengLoading.vue.d.ts' },
 ];
 
-/** 9 个内部子组件路径 */
+/** 10 个内部子组件路径 */
 const INTERNAL_SUBCOMPONENT_DTS: ReadonlyArray<{ name: string; relPath: string }> = [
+  { name: 'FieldDiffCell', relPath: 'components/field-diff-table/FieldDiffCell.vue.d.ts' },
   { name: 'IconPanel', relPath: 'components/icon-select/IconPanel.vue.d.ts' },
   { name: 'ProLayoutAside', relPath: 'components/pro-layout/ProLayoutAside.vue.d.ts' },
   { name: 'ProLayoutHeader', relPath: 'components/pro-layout/ProLayoutHeader.vue.d.ts' },
@@ -242,7 +248,7 @@ function collectDtsFiles(dir: string): string[] {
 }
 
 describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
-  it('dist/ 产出全部 51 个 .vue.d.ts 声明文件', () => {
+  it('dist/ 产出全部 53 个 .vue.d.ts 声明文件', () => {
     expect(fs.existsSync(DIST_DIR)).toBe(true);
 
     for (const item of PUBLIC_COMPONENT_DTS) {
@@ -256,10 +262,10 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
     }
 
     const vueDtsCount = collectDtsFiles(DIST_DIR).filter(file => file.endsWith('.vue.d.ts')).length;
-    expect(vueDtsCount).toBe(51);
+    expect(vueDtsCount).toBe(53);
   });
 
-  it('dist/index.d.ts 导出 global 且 GlobalComponents 覆盖 42 组 84 个组件并排除内部子组件', () => {
+  it('dist/index.d.ts 导出 global 且 GlobalComponents 覆盖 43 组 86 个组件并排除内部子组件', () => {
     const indexDts = fs.readFileSync(path.join(DIST_DIR, 'index.d.ts'), 'utf-8');
     expect(indexDts).toContain("export * from './global';");
 
@@ -355,6 +361,8 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
         AtOtpInput,
         AtengTemplateEditor,
         AtTemplateEditor,
+        AtengFieldDiffTable,
+        AtFieldDiffTable,
         AtengProLayout,
         type AtengTableProps,
         type AtengTableInstance,
@@ -362,6 +370,9 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
         type AtengQueryFormInstance,
         type AtengDescriptionsProps,
         type AtengDescriptionsInstance,
+        type FieldDiffItem,
+        type AtengFieldDiffTableProps,
+        type AtengFieldDiffTableInstance,
         type QueryFormPagination,
         type ProMenuRawItem,
         type AsyncExportReceipt,
@@ -392,6 +403,8 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
       type CheckGlobalAtOtpInput = GlobalComponents['AtOtpInput'];
       type CheckGlobalAtengTemplateEditor = GlobalComponents['AtengTemplateEditor'];
       type CheckGlobalAtTemplateEditor = GlobalComponents['AtTemplateEditor'];
+      type CheckGlobalAtengFieldDiffTable = GlobalComponents['AtengFieldDiffTable'];
+      type CheckGlobalAtFieldDiffTable = GlobalComponents['AtFieldDiffTable'];
       type CheckGlobalAtengSecretOnceDialog = GlobalComponents['AtengSecretOnceDialog'];
       type CheckGlobalAtSecretOnceDialog = GlobalComponents['AtSecretOnceDialog'];
       type CheckGlobalAtLoading = GlobalComponents['AtLoading'];
@@ -403,23 +416,31 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
       const _verifyAtOtpAlias: CheckGlobalAtOtpInput = AtOtpInput;
       const _verifyTemplateAlias: CheckGlobalAtengTemplateEditor = AtengTemplateEditor;
       const _verifyAtTemplateAlias: CheckGlobalAtTemplateEditor = AtTemplateEditor;
+      const _verifyFieldDiffAlias: CheckGlobalAtengFieldDiffTable = AtengFieldDiffTable;
+      const _verifyAtFieldDiffAlias: CheckGlobalAtFieldDiffTable = AtFieldDiffTable;
       const _verifySecretDialogAlias: CheckGlobalAtengSecretOnceDialog = AtengSecretOnceDialog;
       const _verifyAtSecretDialogAlias: CheckGlobalAtSecretOnceDialog = AtSecretOnceDialog;
       const _asyncReceipt: AsyncExportReceipt = { taskId: '100', status: 'PENDING' };
 
       // 2. 实例契约验证（非泛型 SFC InstanceType 与泛型 SFC Instance 接口）
       type DialogInst = InstanceType<typeof AtengDialog>;
+      type FieldDiffInst = AtengFieldDiffTableInstance;
       type TableInst = AtengTableInstance<UserRow>;
       type QueryFormInst = AtengQueryFormInstance<UserQuery>;
       type DescriptionsInst = AtengDescriptionsInstance;
       declare const dialogInst: DialogInst;
+      declare const fieldDiffInst: FieldDiffInst;
       declare const tableInst: TableInst;
       declare const queryFormInst: QueryFormInst;
+      fieldDiffInst.expandAll();
       tableInst.refresh();
       queryFormInst.search();
       void dialogInst;
 
       // 3. 无索引签名 interface 传参至 Table / QueryForm / Descriptions / ProLayout
+      const _diffProps: AtengFieldDiffTableProps = {
+        items: [{ fieldName: 'roleIds', fieldLabel: '角色集合', changeType: 'UPDATED', addedItems: ['ADMIN'] }] satisfies FieldDiffItem[],
+      };
       const _tableProps: AtengTableProps<UserRow, UserQuery> = {
         data: [{ id: '1', name: 'Alice', status: 1 }],
       };
@@ -458,8 +479,11 @@ describe('@atengk/element-plus 类型声明产物与泛型回归门禁', () => {
         _verifyAtOtpAlias,
         _verifyTemplateAlias,
         _verifyAtTemplateAlias,
+        _verifyFieldDiffAlias,
+        _verifyAtFieldDiffAlias,
         _verifySecretDialogAlias,
         _verifyAtSecretDialogAlias,
+        _diffProps,
         _asyncReceipt,
         _tableProps,
         _queryFormProps,

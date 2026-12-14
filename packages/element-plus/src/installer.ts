@@ -37,6 +37,7 @@ import { AtengStreamText } from './components/stream-text';
 import { AtengLogViewer } from './components/log-viewer';
 import { AtengStatistic } from './components/statistic';
 import { AtengCodeView } from './components/code-view';
+import { AtengFieldDiffTable } from './components/field-diff-table';
 import { AtengIconSelect } from './components/icon-select';
 import { AtengCaptcha } from './components/captcha';
 import { AtengOtpInput } from './components/otp-input';
@@ -104,6 +105,7 @@ const components: Record<string, Component> = {
   AtengLogViewer,
   AtengStatistic,
   AtengCodeView,
+  AtengFieldDiffTable,
   AtengIconSelect,
   AtengCaptcha,
   AtengOtpInput,

@@ -325,6 +325,12 @@ onBeforeUnmount(() => {
                     源码数据高亮 (AtengCodeView)
                   </ElMenuItem>
                   <ElMenuItem
+                    index="/business/field-diff-table"
+                    title="字段变更对比 (AtengFieldDiffTable)"
+                  >
+                    字段变更对比 (AtengFieldDiffTable)
+                  </ElMenuItem>
+                  <ElMenuItem
                     index="/business/icon-select"
                     title="通用图标选择器 (AtengIconSelect)"
                   >

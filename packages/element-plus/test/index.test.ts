@@ -40,6 +40,7 @@ import AtengElementPlus, {
   AtengLogViewer,
   AtengStatistic,
   AtengCodeView,
+  AtengFieldDiffTable,
   AtengIconSelect,
   AtengCaptcha,
   AtengOtpInput,
@@ -65,6 +66,7 @@ import AtengElementPlus, {
   AtLogViewer,
   AtStatistic,
   AtCodeView,
+  AtFieldDiffTable,
   AtIconSelect,
   AtCaptcha,
   AtOtpInput,
@@ -90,6 +92,10 @@ import AtengElementPlus, {
   type AtengStatisticInstance,
   type AtengCodeViewProps,
   type AtengCodeViewInstance,
+  type FieldDiffChangeType,
+  type FieldDiffItem,
+  type AtengFieldDiffTableProps,
+  type AtengFieldDiffTableInstance,
   type AtengIconSelectProps,
   type AtengIconSelectSlots,
   type AtengIconSelectInstance,
@@ -131,7 +137,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(vWatermark).toBeDefined();
   });
 
-  it('完整导出 Stage 1、Stage 2 与 Stage 3 全部 21 项核心组件与门面', () => {
+  it('完整导出 Stage 1、Stage 2 与 Stage 3 全部 22 项核心组件与门面', () => {
     // Stage 1 & Stage 2
     expect(AtengEmpty).toBeDefined();
     expect(AtengDialog).toBeDefined();
@@ -155,6 +161,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtengLogViewer).toBeDefined();
     expect(AtengStatistic).toBeDefined();
     expect(AtengCodeView).toBeDefined();
+    expect(AtengFieldDiffTable).toBeDefined();
     expect(AtengIconSelect).toBeDefined();
     expect(AtengCaptcha).toBeDefined();
     expect(AtengOtpInput).toBeDefined();
@@ -162,7 +169,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtengFilePreview).toBeDefined();
   });
 
-  it('完整导出全部 21 项基础组件的 At 规范别名', () => {
+  it('完整导出全部 22 项基础组件的 At 规范别名', () => {
     expect(AtDialog).toBe(AtengDialog);
     expect(AtSecretOnceDialog).toBe(AtengSecretOnceDialog);
     expect(AtDrawer).toBe(AtengDrawer);
@@ -182,6 +189,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtLogViewer).toBe(AtengLogViewer);
     expect(AtStatistic).toBe(AtengStatistic);
     expect(AtCodeView).toBe(AtengCodeView);
+    expect(AtFieldDiffTable).toBe(AtengFieldDiffTable);
     expect(AtIconSelect).toBe(AtengIconSelect);
     expect(AtCaptcha).toBe(AtengCaptcha);
     expect(AtOtpInput).toBe(AtengOtpInput);
@@ -189,7 +197,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
     expect(AtFilePreview).toBe(AtengFilePreview);
   });
 
-  it('全量导出 42 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
+  it('全量导出 43 组双轨别名且命名空间模块表覆盖完整（AtengLoadingBar 除外）', () => {
     const expectedPairs: Array<[keyof typeof EntryModule, keyof typeof EntryModule]> = [
       ['AtengDialog', 'AtDialog'],
       ['AtengSecretOnceDialog', 'AtSecretOnceDialog'],
@@ -217,6 +225,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       ['AtengLogViewer', 'AtLogViewer'],
       ['AtengStatistic', 'AtStatistic'],
       ['AtengCodeView', 'AtCodeView'],
+      ['AtengFieldDiffTable', 'AtFieldDiffTable'],
       ['AtengIconSelect', 'AtIconSelect'],
       ['AtengCaptcha', 'AtCaptcha'],
       ['AtengOtpInput', 'AtOtpInput'],
@@ -235,7 +244,7 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       ['AtengLoading', 'AtLoading'],
     ];
 
-    expect(expectedPairs).toHaveLength(42);
+    expect(expectedPairs).toHaveLength(43);
     for (const [fullName, aliasName] of expectedPairs) {
       expect(EntryModule[fullName]).toBeDefined();
       expect(EntryModule[aliasName]).toBe(EntryModule[fullName]);
@@ -330,6 +339,26 @@ describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
       unfoldAll: vi.fn(),
     };
     expect(mockCodeViewInstance.foldAll).toBeDefined();
+
+    const mockDiffAction: FieldDiffChangeType = 'REDACTED';
+    const mockDiffItem: FieldDiffItem = {
+      fieldName: 'secretKey',
+      fieldLabel: '密钥',
+      changeType: mockDiffAction,
+      masked: true,
+    };
+    const mockFieldDiffProps: AtengFieldDiffTableProps = {
+      items: [mockDiffItem],
+      layout: 'split',
+      onlyChanged: true,
+    };
+    const mockFieldDiffInstance: Partial<AtengFieldDiffTableInstance> = {
+      copyValue: vi.fn(),
+      expandAll: vi.fn(),
+      collapseAll: vi.fn(),
+    };
+    expect(mockFieldDiffProps.layout).toBe('split');
+    expect(mockFieldDiffInstance.expandAll).toBeDefined();
 
     const mockIconSelectProps: AtengIconSelectProps = { placeholder: '请选择', mode: 'dialog' };
     expect(mockIconSelectProps.mode).toBe('dialog');

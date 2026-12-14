@@ -218,6 +218,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '源码数据高亮 AtengCodeView' },
   },
   {
+    path: '/business/field-diff-table',
+    name: 'BusinessFieldDiffTable',
+    component: () => import('../views/business/FieldDiffTableView.vue'),
+    meta: { title: '字段变更对比 AtengFieldDiffTable' },
+  },
+  {
     path: '/business/icon-select',
     name: 'BusinessIconSelect',
     component: () => import('../views/business/IconSelectView.vue'),

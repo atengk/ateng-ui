@@ -73,6 +73,10 @@ Accepted (已接受)
 5. **`AtengFilePreview` (多格式统一轻量文件预览弹窗)**：
    - 纯原生识别文件类型：图片调用大图灯箱预览（旋转/缩放）；PDF 使用原生 iframe/embed 内嵌渲染；音视频使用原生 HTML5 播放器；文本/JSON 联动 `AtengCodeView`；
    - 无法在线预览的格式自动降级为文件摘要卡片与一键安全下载。
+6. **`AtengFieldDiffTable` (零 Monaco 轻量结构化字段变更对比表格，2026-12-14 增量修订 / Issue #405)**：
+   - 纯展示单一受控输入 `items: readonly FieldDiffItem[]`（严禁引入 `monaco-editor` 或在组件内暗箱执行双对象深比较），支持分列（`split`）与紧凑同格（`inline`）双模视图、集合增删标签芯片与 `maxVisibleChips` 溢出折叠、服务端 `truncated` 截断徽标与前端超长文本折叠（`inline` 就地 / `dialog` 复用 `AtengDialog` 对照）及 `v-model:onlyChanged` 过滤；
+   - 确立 `changeType`（`'ADDED' | 'UPDATED' | 'REMOVED' | 'UNCHANGED' | 'REDACTED'`）与 `masked: boolean` 正交语义，`REDACTED` 在开启 `onlyChanged` 时保留展示；
+   - **审计脱敏防泄露边界（与 ADR-0017 区分）**：不同于 `AtengDescriptions` 面向详情回显的“复制内存真明文”契约，审计对比场景中凡命中 `masked: true` 或 `changeType === 'REDACTED'` 的字段强制禁用并隐藏复制按钮，严禁将可选 `oldRawValue`/`newRawValue` 暴露至剪贴板；普通非脱敏字段复制时优先取 `rawValue` 再回退 `displayValue` 或集合芯片文本。
 
 ### 4. 架构红线裁定
 
@@ -91,4 +95,5 @@ Accepted (已接受)
   - 表格列拖拽与视口高度自适应从底层消灭了长久困扰开发者的工程瑕疵。
 - **代价与权衡 (Trade-offs)**：
   - 纯原生 HTML5 拖拽在移动端触控屏上不支持触摸拖拽，但定位为企业级桌面端管理系统，权衡可接受；
-  - `AtengCodeView` 与 `AtengFilePreview` 放弃了对 docx/xlsx 在线渲染与 Monaco 复杂语法的支持，换取了 0 字节外部膨胀与毫秒级初始化体验。
+  - `AtengCodeView` 与 `AtengFilePreview` 放弃了对 docx/xlsx 在线渲染与 Monaco 复杂语法的支持，换取了 0 字节外部膨胀与毫秒级初始化体验；
+  - `AtengFieldDiffTable` 放弃内建任意 JSON 对象的自动深比较与行级文本 Diff 算法，换取与后端审计日志契约 1:1 对齐的零重依赖轻量渲染，并在脱敏字段上显式收紧复制权限以优先保障审计合规安全。
