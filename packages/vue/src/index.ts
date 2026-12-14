@@ -10,6 +10,7 @@ export const VERSION: string = '0.1.0';
 export * from './context';
 export * from './utils';
 export * from './request';
+export * from './async-task';
 export * from './pagination';
 export * from './latest';
 export * from './auth';

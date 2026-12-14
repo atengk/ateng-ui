@@ -42,6 +42,10 @@ _Avoid_: useEvent, addEvent, bindEvent
 异步数据请求响应式包装 Hook，提供 loading、data、error 状态机流转、防抖/节流/轮询、响应式依赖自动刷新（refreshDeps）及只读保护。
 _Avoid_: useFetch, useHttp, useApi, useQuery
 
+**useAsyncTask**:
+通用长耗时异步任务轮询状态机 Hook，支持提交转轮询（`submit`）与断点接管（`attach`）、终态条件（`stopWhen`）自动停轮、阶段式/指数退避调度、`document.hidden` 失焦暂停与回前台补偿拉取、物理取消（`cancel`）及 `onScopeDispose` 确定性清理。
+_Avoid_: usePollingTask, useJob, useTaskPoller, useLongTask
+
 **usePagination**:
 双向绑定 `PageQuery`（`current` / `size` / `sorts`）入参与 `PageResult`（`records` / `total`）响应的分页状态调度 Hook，基于 `useRequest` 深度组合，结果集 `records` 与排序列表 `sorts` 硬性保底空数组 `[]`。提供五维原子语义动作（翻页、改条数、条件搜索、多字段排序、全量重置）与响应式依赖自动刷新（`refreshDeps`）。
 _Avoid_: usePage, useTablePagination, usePager

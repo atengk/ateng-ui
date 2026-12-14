@@ -13,9 +13,11 @@ describe('@atengk/vue 顶级具名导出收敛', () => {
     expect(VueModule.VERSION).toBe('0.1.0');
   });
 
-  it('应纯声明式导出全部 10 大核心 Composables', () => {
+  it('应纯声明式导出全部核心 Composables 与退避工具', () => {
     const requiredComposables = [
       VueModule.useRequest,
+      VueModule.useAsyncTask,
+      VueModule.resolveAsyncTaskBackoffDelay,
       VueModule.usePagination,
       VueModule.useLatest,
       VueModule.useAuth,
@@ -30,6 +32,7 @@ describe('@atengk/vue 顶级具名导出收敛', () => {
     for (const fn of requiredComposables) {
       expect(typeof fn).toBe('function');
     }
+    expect(VueModule.DEFAULT_ASYNC_TASK_BACKOFF).toEqual([1000, 2000, 5000]);
   });
 
   it('应纯声明式导出全局配置与插件安装器', () => {
