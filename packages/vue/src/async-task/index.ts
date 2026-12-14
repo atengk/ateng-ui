@@ -5,5 +5,6 @@
  * @since 2026-12-14
  */
 
+export * from './backoff';
 export * from './types';
 export * from './useAsyncTask';

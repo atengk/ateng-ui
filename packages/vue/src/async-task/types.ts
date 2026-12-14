@@ -123,6 +123,12 @@ export interface UseAsyncTaskOptions<
   stopWhen: (task: TTask) => boolean;
 
   /**
+   * 业务失败终态判定条件（如 task.state === 'FAILED'）。
+   * 返回 true 时确定性停轮、跳过 onSuccess，且未配置 getStatus 时缺省将 status 置为 'failed'。
+   */
+  isFailed?: (task: TTask) => boolean;
+
+  /**
    * 从任务实体中提取进度百分比（内部夹紧至 0~100）。
    */
   getProgress?: (task: TTask) => number;
@@ -263,7 +269,7 @@ export interface UseAsyncTaskResult<
   reset: () => void;
 
   /**
-   * 立即执行一次手动校准拉取。
+   * 立即执行一次手动校准拉取（仅在任务处于活跃运行期 isRunning === true 时生效，终态安全返回 undefined）。
    */
   refresh: () => Promise<TTask | undefined>;
 }

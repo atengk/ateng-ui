@@ -7,9 +7,10 @@
  * @since 2026-12-14
  */
 
-import { readonly, ref, toValue, type DeepReadonly, type Ref } from 'vue';
+import { readonly, ref, toValue, watch, type DeepReadonly, type Ref } from 'vue';
 import { useAtengConfig } from '../context';
 import { tryOnScopeDispose, useEventListener } from '../utils/lifecycle';
+import { compileAsyncTaskBackoff, DEFAULT_ASYNC_TASK_BACKOFF } from './backoff';
 import type {
   AsyncTaskBackoffStrategy,
   AsyncTaskBuiltinStatus,
@@ -17,102 +18,14 @@ import type {
   UseAsyncTaskResult,
 } from './types';
 
-/** 默认阶段式渐进退避间隔序列（毫秒）：1s ➔ 2s ➔ 5s 封顶。 */
-export const DEFAULT_ASYNC_TASK_BACKOFF: readonly number[] = [1000, 2000, 5000];
-
-/** 默认指数退避最大间隔上限（毫秒）。 */
-export const DEFAULT_ASYNC_TASK_MAX_INTERVAL: number = 30_000;
-
-function isBackoffArray(strategy: AsyncTaskBackoffStrategy): strategy is readonly number[] {
-  return Array.isArray(strategy);
-}
-
 function isEmptyTaskId(value: unknown): boolean {
   return (
     value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
   );
 }
 
-function assertPositiveFinite(value: number, label: string): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`[useAsyncTask] ${label} must be a positive finite number`);
-  }
-}
-
 function clampProgress(value: number): number {
   return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
-}
-
-function validateBackoffStrategy(strategy: AsyncTaskBackoffStrategy): void {
-  if (typeof strategy === 'number') {
-    assertPositiveFinite(strategy, 'options.backoff');
-    return;
-  }
-  if (typeof strategy === 'function') {
-    return;
-  }
-  if (isBackoffArray(strategy)) {
-    if (strategy.length === 0) {
-      throw new RangeError('[useAsyncTask] options.backoff array must not be empty');
-    }
-    for (const [i, item] of strategy.entries()) {
-      assertPositiveFinite(item, `options.backoff[${i}]`);
-    }
-    return;
-  }
-  if (typeof strategy === 'object' && strategy !== null) {
-    assertPositiveFinite(strategy.initialInterval, 'options.backoff.initialInterval');
-    if (
-      strategy.factor !== undefined &&
-      (typeof strategy.factor !== 'number' ||
-        !Number.isFinite(strategy.factor) ||
-        strategy.factor < 1)
-    ) {
-      throw new RangeError('[useAsyncTask] options.backoff.factor must be a finite number >= 1');
-    }
-    if (strategy.maxInterval !== undefined) {
-      assertPositiveFinite(strategy.maxInterval, 'options.backoff.maxInterval');
-    }
-    return;
-  }
-  throw new TypeError('[useAsyncTask] options.backoff must be a valid backoff strategy');
-}
-
-/**
- * 根据退避策略与当前步进序号计算下一次轮询延迟毫秒数。
- *
- * @param strategy 退避策略（固定毫秒、阶段数组、指数退避配置或策略函数）
- * @param attempt 退避步进次数（从 0 开始）
- * @param maxInterval 可选全局最大间隔上限（毫秒）
- * @returns 规范化后的正整数延迟毫秒数（至少 1ms）
- */
-export function resolveAsyncTaskBackoffDelay(
-  strategy: AsyncTaskBackoffStrategy,
-  attempt: number,
-  maxInterval?: number,
-): number {
-  const step = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 0;
-  let delay: number;
-
-  if (typeof strategy === 'number') {
-    delay = strategy;
-  } else if (isBackoffArray(strategy)) {
-    const lastIndex = Math.max(0, strategy.length - 1);
-    const clampedIndex = Math.min(step, lastIndex);
-    delay = strategy[clampedIndex] ?? strategy[lastIndex] ?? 1000;
-  } else if (typeof strategy === 'function') {
-    const customDelay = strategy(step);
-    delay = Number.isFinite(customDelay) && customDelay > 0 ? customDelay : 1000;
-  } else {
-    const factor = strategy.factor ?? 2;
-    const cap = strategy.maxInterval ?? DEFAULT_ASYNC_TASK_MAX_INTERVAL;
-    delay = Math.min(strategy.initialInterval * Math.pow(factor, step), cap);
-  }
-
-  if (maxInterval !== undefined && Number.isFinite(maxInterval) && maxInterval > 0) {
-    delay = Math.min(delay, maxInterval);
-  }
-  return Math.max(1, Math.round(delay));
 }
 
 /**
@@ -145,10 +58,7 @@ export function useAsyncTask<
   }
 
   const backoffStrategy: AsyncTaskBackoffStrategy = options.backoff ?? DEFAULT_ASYNC_TASK_BACKOFF;
-  validateBackoffStrategy(backoffStrategy);
-  if (options.maxInterval !== undefined) {
-    assertPositiveFinite(options.maxInterval, 'options.maxInterval');
-  }
+  const computeBackoffDelay = compileAsyncTaskBackoff(backoffStrategy, options.maxInterval);
   if (
     typeof options.maxConsecutiveErrors === 'number' &&
     (!Number.isInteger(options.maxConsecutiveErrors) || options.maxConsecutiveErrors < 1)
@@ -241,7 +151,7 @@ export function useAsyncTask<
     isPaused.value = false;
     isPolling.value = true;
     const delayStep = isImmediatePoll() ? Math.max(0, pollCount - 1) : pollCount;
-    const delay = resolveAsyncTaskBackoffDelay(backoffStrategy, delayStep, options.maxInterval);
+    const delay = computeBackoffDelay(delayStep);
 
     pollTimer = setTimeout(() => {
       pollTimer = null;
@@ -286,9 +196,12 @@ export function useAsyncTask<
         progress.value = clampProgress(options.getProgress(task));
       }
 
-      const reachedTerminal = Boolean(options.stopWhen(task));
+      const isFailedTask = Boolean(options.isFailed?.(task));
+      const reachedTerminal = isFailedTask || Boolean(options.stopWhen(task));
       if (options.getStatus) {
         status.value = options.getStatus(task);
+      } else if (isFailedTask) {
+        status.value = 'failed';
       } else if (reachedTerminal) {
         status.value = 'completed';
       } else if (isRunning.value) {
@@ -303,7 +216,9 @@ export function useAsyncTask<
       if (reachedTerminal) {
         isRunning.value = false;
         stopPollingLoop();
-        options.onSuccess?.(task);
+        if (!isFailedTask) {
+          options.onSuccess?.(task);
+        }
         return task;
       }
 
@@ -352,24 +267,45 @@ export function useAsyncTask<
     return Promise.resolve(undefined);
   };
 
-  // 4. 页面可见性联动：后台隐藏暂停定时器，回到前台立即补偿拉取校准
+  // 4. 页面可见性联动：后台隐藏暂停定时器，回到前台立即补偿拉取校准（支持 pauseWhenHidden 动态响应）
+  const resumeFromPause = (): void => {
+    if (!isPaused.value) {
+      return;
+    }
+    isPaused.value = false;
+    isPolling.value = true;
+    void executePoll(sessionSeq, false);
+  };
+
   const handleVisibilityChange = (): void => {
-    if (disposed || !isPauseWhenHidden() || !isRunning.value || taskId.value === undefined) {
+    if (disposed || !isRunning.value || taskId.value === undefined) {
       return;
     }
     if (isDocumentHidden()) {
-      pausePollingLoop();
+      if (isPauseWhenHidden()) {
+        pausePollingLoop();
+      }
       return;
     }
-    if (isPaused.value) {
-      isPaused.value = false;
-      isPolling.value = true;
-      void executePoll(sessionSeq, false);
-    }
+    resumeFromPause();
   };
 
   if (options.pauseWhenHidden !== false && typeof document !== 'undefined') {
     useEventListener(document, 'visibilitychange', handleVisibilityChange);
+    watch(isPauseWhenHidden, enabled => {
+      if (disposed || !isRunning.value || taskId.value === undefined) {
+        return;
+      }
+      if (enabled && isDocumentHidden()) {
+        if (!isPaused.value) {
+          pausePollingLoop();
+        }
+        return;
+      }
+      if (!enabled) {
+        resumeFromPause();
+      }
+    });
   }
 
   // 5. 五维门面控制动作
@@ -449,7 +385,7 @@ export function useAsyncTask<
   };
 
   const refresh = (): Promise<TTask | undefined> => {
-    if (disposed || taskId.value === undefined) {
+    if (disposed || taskId.value === undefined || !isRunning.value) {
       return Promise.resolve(undefined);
     }
     clearPollTimer();
@@ -465,16 +401,21 @@ export function useAsyncTask<
       return;
     }
 
+    const cancelSessionSeq = sessionSeq;
     status.value = 'canceled';
     if (currentId !== undefined && typeof options.cancelFn === 'function') {
       try {
         await options.cancelFn(currentId);
       } catch (err: unknown) {
-        reportError(err);
+        if (!disposed && cancelSessionSeq === sessionSeq) {
+          reportError(err);
+        }
         throw err;
       }
     }
-    options.onCancel?.(currentId);
+    if (!disposed && cancelSessionSeq === sessionSeq) {
+      options.onCancel?.(currentId);
+    }
   };
 
   const reset = (): void => {

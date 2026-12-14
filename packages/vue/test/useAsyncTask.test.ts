@@ -387,6 +387,53 @@ describe('useAsyncTask', () => {
 
       scope.stop();
     });
+
+    it('pauseWhenHidden 动态从 true 切为 false 时应立即唤醒已暂停的轮询且不死锁', async () => {
+      const pauseWhenHidden = ref(true);
+      const pollFn = vi.fn(async (id: string) => ({
+        id,
+        state: 'PROCESSING' as const,
+        progress: 40,
+      }));
+
+      const scope = effectScope();
+      let task!: ReturnType<typeof useAsyncTask<DemoTask>>;
+
+      scope.run(() => {
+        task = useAsyncTask<DemoTask>({
+          pollFn,
+          stopWhen: item => item.state === 'DONE',
+          pauseWhenHidden,
+        });
+      });
+
+      await task.attach('job-dyn-vis');
+      expect(pollFn).toHaveBeenCalledTimes(1);
+
+      setDocumentHidden(true);
+      expect(task.isPaused.value).toBe(true);
+      expect(task.isRunning.value).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+
+      // 后台期间动态关闭 pauseWhenHidden -> watch 应立即唤醒恢复轮询
+      pauseWhenHidden.value = false;
+      await flushMicrotasks();
+      expect(task.isPaused.value).toBe(false);
+      expect(task.isPolling.value).toBe(true);
+      expect(pollFn).toHaveBeenCalledTimes(2);
+
+      // 若暂停后切为 false 时在可见态恢复也应不卡死
+      pauseWhenHidden.value = true;
+      await flushMicrotasks();
+      expect(task.isPaused.value).toBe(true);
+      pauseWhenHidden.value = false;
+      setDocumentHidden(false);
+      await flushMicrotasks();
+      expect(task.isPaused.value).toBe(false);
+      expect(pollFn).toHaveBeenCalledTimes(3);
+
+      scope.stop();
+    });
   });
 
   describe('Seam 5: cancel / refresh / reset 与竞态丢弃', () => {
@@ -486,6 +533,139 @@ describe('useAsyncTask', () => {
       expect(task.data.value?.id).toBe('init');
       expect(task.isRunning.value).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
+
+      scope.stop();
+    });
+
+    it('cancel() 在途期间若作用域销毁或开启新会话，过期 cancelFn 决议与拒绝均不得触发滞后回调', async () => {
+      const deferredCancel1 = createDeferred<void>();
+      const deferredCancel2 = createDeferred<void>();
+      const onCancel = vi.fn();
+      const onError = vi.fn();
+      let cancelCall = 0;
+
+      const cancelFn = vi.fn(() => {
+        cancelCall++;
+        return cancelCall === 1 ? deferredCancel1.promise : deferredCancel2.promise;
+      });
+      const pollFn = vi.fn(async (id: string) => ({
+        id,
+        state: 'PROCESSING' as const,
+        progress: 20,
+      }));
+
+      const scope = effectScope();
+      let task!: ReturnType<typeof useAsyncTask<DemoTask>>;
+
+      scope.run(() => {
+        task = useAsyncTask<DemoTask>({
+          pollFn,
+          cancelFn,
+          stopWhen: item => item.state === 'DONE',
+          immediatePoll: false,
+          onCancel,
+          onError,
+        });
+      });
+
+      // 场景 A：cancel() 未决期间开启新 attach() 会话
+      void task.attach('job-old');
+      const cancelPromise1 = task.cancel();
+      void task.attach('job-new');
+      expect(task.status.value).toBe('running');
+
+      deferredCancel1.reject(new Error('Old cancel timeout'));
+      await expect(cancelPromise1).rejects.toThrow('Old cancel timeout');
+      expect(onError).not.toHaveBeenCalled();
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(task.error.value).toBeUndefined();
+      expect(task.status.value).toBe('running');
+
+      // 场景 B：cancel() 未决期间卸载作用域
+      const cancelPromise2 = task.cancel();
+      scope.stop();
+      deferredCancel2.resolve(undefined);
+      await cancelPromise2;
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('命中 isFailed 业务失败终态应置为 failed 并跳过 onSuccess，且终态下 refresh() 不得覆写终态或清空 error', async () => {
+      const onSuccess = vi.fn();
+      const pollFn = vi.fn(async (id: string) => ({
+        id,
+        state: 'FAILED' as const,
+        progress: 60,
+      }));
+
+      const scope = effectScope();
+      let task!: ReturnType<typeof useAsyncTask<DemoTask>>;
+
+      scope.run(() => {
+        task = useAsyncTask<DemoTask>({
+          pollFn,
+          stopWhen: item => item.state === 'DONE',
+          isFailed: item => item.state === 'FAILED',
+          getProgress: item => item.progress,
+          onSuccess,
+        });
+      });
+
+      await task.attach('job-biz-fail');
+      expect(task.status.value).toBe('failed');
+      expect(task.isRunning.value).toBe(false);
+      expect(task.progress.value).toBe(60);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+
+      // 终态后调用 refresh() 安全返回 undefined 且不触发新请求
+      const refreshed = await task.refresh();
+      expect(refreshed).toBeUndefined();
+      expect(pollFn).toHaveBeenCalledTimes(1);
+      expect(task.status.value).toBe('failed');
+
+      // 网络异常进入 failed 终态后，refresh() 同样不得清空 error 或覆写 status
+      const networkError = new Error('Fatal 500');
+      const failPollFn = vi.fn(async () => {
+        throw networkError;
+      });
+      let errTask!: ReturnType<typeof useAsyncTask<DemoTask>>;
+      scope.run(() => {
+        errTask = useAsyncTask<DemoTask>({
+          pollFn: failPollFn,
+          stopWhen: item => item.state === 'DONE',
+        });
+      });
+
+      await errTask.attach('job-net-fail');
+      expect(errTask.status.value).toBe('failed');
+      expect(errTask.error.value).toBe(networkError);
+      const errRefreshed = await errTask.refresh();
+      expect(errRefreshed).toBeUndefined();
+      expect(failPollFn).toHaveBeenCalledTimes(1);
+      expect(errTask.status.value).toBe('failed');
+      expect(errTask.error.value).toBe(networkError);
+
+      // canceled 终态后 refresh() 也应安全无操作
+      let cancelTask!: ReturnType<typeof useAsyncTask<DemoTask>>;
+      const cancelPollFn = vi.fn(async (id: string) => ({
+        id,
+        state: 'PROCESSING' as const,
+        progress: 10,
+      }));
+      scope.run(() => {
+        cancelTask = useAsyncTask<DemoTask>({
+          pollFn: cancelPollFn,
+          stopWhen: item => item.state === 'DONE',
+          immediatePoll: false,
+        });
+      });
+      void cancelTask.attach('job-canceled-refresh');
+      await cancelTask.cancel();
+      expect(cancelTask.status.value).toBe('canceled');
+      expect(await cancelTask.refresh()).toBeUndefined();
+      expect(cancelPollFn).not.toHaveBeenCalled();
+      expect(cancelTask.status.value).toBe('canceled');
 
       scope.stop();
     });
