@@ -569,5 +569,75 @@ describe('HttpClient Integration Suite (Issue #9)', () => {
       expect(JSON.parse(String(capturedConfig?.data))).toEqual({ year: 2026 });
       expect(progressEvents).toEqual([2048]);
     });
+
+    it('download 传入空白 filename 时应继续解析 Content-Disposition 或回退 config.filename', async () => {
+      const originalWindow = (globalThis as Record<string, unknown>).window;
+      const originalDocument = (globalThis as Record<string, unknown>).document;
+      const originalURL = (globalThis as Record<string, unknown>).URL;
+      const mockLink = {
+        href: '',
+        download: '',
+        style: {} as Record<string, string>,
+        click: vi.fn(),
+      };
+
+      (globalThis as Record<string, unknown>).window = {};
+      (globalThis as Record<string, unknown>).URL = {
+        createObjectURL: vi.fn().mockReturnValue('blob:mock-download'),
+        revokeObjectURL: vi.fn(),
+      };
+      (globalThis as Record<string, unknown>).document = {
+        createElement: vi.fn().mockReturnValue(mockLink),
+        body: {
+          appendChild: vi.fn(),
+          removeChild: vi.fn(),
+        },
+      };
+
+      try {
+        const client = createHttpClient();
+        mockAdapter(client, async cfg => ({
+          data: new Blob(['excel-bytes']),
+          status: 200,
+          statusText: 'OK',
+          headers: {
+            'content-disposition': "attachment; filename*=UTF-8''%e6%8a%a5%e8%a1%a8.xlsx",
+          },
+          config: cfg,
+        }));
+
+        const ok1 = await client.download('/export/excel', '   ');
+        expect(ok1).toBe(true);
+        expect(mockLink.download).toBe('报表.xlsx');
+
+        mockAdapter(client, async cfg => ({
+          data: new Blob(['excel-bytes']),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: cfg,
+        }));
+
+        const ok2 = await client.download('/export/excel', '', { filename: '  fallback.xlsx  ' });
+        expect(ok2).toBe(true);
+        expect(mockLink.download).toBe('fallback.xlsx');
+      } finally {
+        if (originalWindow === undefined) {
+          delete (globalThis as Record<string, unknown>).window;
+        } else {
+          (globalThis as Record<string, unknown>).window = originalWindow;
+        }
+        if (originalDocument === undefined) {
+          delete (globalThis as Record<string, unknown>).document;
+        } else {
+          (globalThis as Record<string, unknown>).document = originalDocument;
+        }
+        if (originalURL === undefined) {
+          delete (globalThis as Record<string, unknown>).URL;
+        } else {
+          (globalThis as Record<string, unknown>).URL = originalURL;
+        }
+      }
+    });
   });
 });

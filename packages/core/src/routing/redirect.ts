@@ -5,6 +5,8 @@
  * @since 2026-12-14
  */
 
+import { hasControlChar } from '../internal/control-char';
+
 const INTERNAL_BASE_ORIGIN = 'https://redirect.ateng.invalid';
 
 /**
@@ -27,19 +29,6 @@ export interface SanitizeRedirectOptions {
    * 是否允许站内相对路径（以单个 '/' 开头），默认 true。
    */
   allowRelative?: boolean;
-}
-
-/**
- * 检测字符串中是否包含 ASCII 控制字符（0x00-0x1F 及 0x7F）。
- */
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -103,6 +92,56 @@ function matchesAllowedPathPrefixes(
 }
 
 /**
+ * 校验并解析安全的兜底重定向地址，防止调用方传入不安全 fallback 导致开放重定向。
+ */
+function resolveSafeFallback(fallback: string, allowedOrigins: ReadonlySet<string>): string {
+  if (typeof fallback !== 'string' || hasControlChar(fallback)) {
+    return '/';
+  }
+
+  const trimmed = fallback.trim();
+  if (!trimmed || trimmed.includes('\\') || trimmed.startsWith('//')) {
+    return '/';
+  }
+
+  if (trimmed.startsWith('/')) {
+    try {
+      const parsed = new URL(trimmed, INTERNAL_BASE_ORIGIN);
+      if (
+        parsed.origin !== INTERNAL_BASE_ORIGIN ||
+        parsed.username !== '' ||
+        parsed.password !== '' ||
+        parsed.pathname.startsWith('//')
+      ) {
+        return '/';
+      }
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return '/';
+    }
+  }
+
+  if (allowedOrigins.size === 0) {
+    return '/';
+  }
+
+  try {
+    const parsedAbsolute = new URL(trimmed);
+    if (
+      (parsedAbsolute.protocol !== 'http:' && parsedAbsolute.protocol !== 'https:') ||
+      parsedAbsolute.username !== '' ||
+      parsedAbsolute.password !== '' ||
+      !allowedOrigins.has(parsedAbsolute.origin.toLowerCase())
+    ) {
+      return '/';
+    }
+    return parsedAbsolute.href;
+  } catch {
+    return '/';
+  }
+}
+
+/**
  * 校验并清洗登录/授权回调后的重定向目标地址，防范开放重定向（Open Redirect）。
  *
  * 严格拦截 `//evil.com`、`/\evil.com`、`/.//evil.com`、外部域 URL、控制字符及高危伪协议，
@@ -118,10 +157,8 @@ export function sanitizeRedirectTarget(
   fallback: string = '/',
   options?: SanitizeRedirectOptions,
 ): string {
-  const safeFallback =
-    typeof fallback === 'string' && fallback.trim() && !hasControlChar(fallback)
-      ? fallback.trim()
-      : '/';
+  const allowedOrigins = normalizeAllowedOrigins(options?.allowedOrigins);
+  const safeFallback = resolveSafeFallback(fallback, allowedOrigins);
 
   if (typeof target !== 'string' || hasControlChar(target)) {
     return safeFallback;
@@ -150,14 +187,13 @@ export function sanitizeRedirectTarget(
       if (!matchesAllowedPathPrefixes(parsed.pathname, options?.allowedPathPrefixes)) {
         return safeFallback;
       }
-      return trimmed;
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     } catch {
       return safeFallback;
     }
   }
 
   // 2. 绝对 URL 仅在显式配置 allowedOrigins 白名单时受控放行
-  const allowedOrigins = normalizeAllowedOrigins(options?.allowedOrigins);
   if (allowedOrigins.size === 0) {
     return safeFallback;
   }

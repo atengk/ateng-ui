@@ -9,19 +9,7 @@
  */
 
 import type { SaveBlobOptions, TriggerUrlDownloadOptions } from './types';
-
-/**
- * 检测字符串中是否包含 ASCII 控制字符（0x00-0x1F 及 0x7F）。
- */
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
+import { hasControlChar } from '../internal/control-char';
 
 /**
  * 校验目标下载链接是否属于安全协议或站内相对路径。
@@ -46,19 +34,34 @@ export function isSafeDownloadUrl(url: unknown): boolean {
   if (schemeMatch) {
     const scheme = (schemeMatch[1] ?? '').toLowerCase();
     if (scheme === 'http' || scheme === 'https') {
-      return /^https?:\/\/[^/\s]+/i.test(trimmed);
+      try {
+        const parsed = new URL(trimmed);
+        return (
+          (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+          parsed.hostname.length > 0
+        );
+      } catch {
+        return false;
+      }
     }
     if (scheme === 'blob') {
       const rest = trimmed.slice(5);
-      if (!rest || rest.startsWith('//')) {
+      if (!rest || /^\s/.test(rest) || rest.startsWith('//')) {
         return false;
       }
-      const restLower = rest.toLowerCase();
-      return (
-        !restLower.startsWith('javascript:') &&
-        !restLower.startsWith('data:') &&
-        !restLower.startsWith('vbscript:')
-      );
+      if (/^null\/[^\s]+$/i.test(rest)) {
+        return true;
+      }
+      try {
+        const inner = new URL(rest);
+        return (
+          (inner.protocol === 'http:' || inner.protocol === 'https:') &&
+          inner.hostname.length > 0 &&
+          inner.pathname.length > 1
+        );
+      } catch {
+        return false;
+      }
     }
     return false;
   }
@@ -98,8 +101,9 @@ export function triggerUrlDownload(
 
   const link = document.createElement('a');
   link.href = cleanUrl;
-  if (cleanFilename) {
-    link.download = cleanFilename;
+  link.download = cleanFilename;
+  if (!cleanFilename && typeof link.setAttribute === 'function') {
+    link.setAttribute('download', '');
   }
   link.rel = options?.rel?.trim() || 'noopener noreferrer';
   if (options?.target) {

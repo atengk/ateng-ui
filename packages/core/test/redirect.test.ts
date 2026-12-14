@@ -92,6 +92,11 @@ describe('sanitizeRedirectTarget (站内安全重定向白名单清洗)', () => 
     expect(sanitizeRedirectTarget('/admin/../secret', '/fallback', options)).toBe('/fallback');
     expect(sanitizeRedirectTarget('/public/home', '/fallback', options)).toBe('/fallback');
 
+    // 点段折叠后命中白名单时应返回规范化路径而非含 .. 的原始字符串
+    expect(sanitizeRedirectTarget('/public/../admin?x=1#h', '/fallback', options)).toBe(
+      '/admin?x=1#h',
+    );
+
     // allowRelative: false 时拒绝相对路径，仅允许白名单 origin
     expect(
       sanitizeRedirectTarget('/admin', '/fallback', {
@@ -106,5 +111,19 @@ describe('sanitizeRedirectTarget (站内安全重定向白名单清洗)', () => 
         allowedPathPrefixes: ['/admin'],
       }),
     ).toBe('https://app.example.com/admin/panel');
+  });
+
+  it('应对 fallback 本身执行安全校验，防止不安全兜底地址引发开放重定向', () => {
+    expect(sanitizeRedirectTarget('//evil.com', '//attacker.com')).toBe('/');
+    expect(sanitizeRedirectTarget('//evil.com', '/\\attacker.com')).toBe('/');
+    expect(sanitizeRedirectTarget('//evil.com', 'javascript:alert(1)')).toBe('/');
+    expect(sanitizeRedirectTarget('//evil.com', 'https://evil.com/phish')).toBe('/');
+
+    expect(sanitizeRedirectTarget('//evil.com', '/login?from=sso#top')).toBe('/login?from=sso#top');
+    expect(
+      sanitizeRedirectTarget('//evil.com', 'https://app.example.com/login', {
+        allowedOrigins: ['https://app.example.com'],
+      }),
+    ).toBe('https://app.example.com/login');
   });
 });

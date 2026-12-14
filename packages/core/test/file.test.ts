@@ -235,6 +235,8 @@ describe('Blob Dual-State & File Download (Blob 双态异常与安全下载)', (
       expect(isSafeDownloadUrl('https://cdn.example.com/export/users.xlsx?sign=abc')).toBe(true);
       expect(isSafeDownloadUrl('http://localhost:8080/files/demo.csv')).toBe(true);
       expect(isSafeDownloadUrl('blob:https://app.example.com/uuid-1234')).toBe(true);
+      expect(isSafeDownloadUrl('blob:http://localhost:3000/abc-123')).toBe(true);
+      expect(isSafeDownloadUrl('blob:null/550e8400-e29b-41d4-a716-446655440000')).toBe(true);
       expect(isSafeDownloadUrl('/api/files/download/123?raw=1')).toBe(true);
       expect(isSafeDownloadUrl('./report.pdf')).toBe(true);
 
@@ -244,7 +246,13 @@ describe('Blob Dual-State & File Download (Blob 双态异常与安全下载)', (
       expect(isSafeDownloadUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
       expect(isSafeDownloadUrl('vbscript:msgbox(1)')).toBe(false);
       expect(isSafeDownloadUrl('file:///etc/passwd')).toBe(false);
+      expect(isSafeDownloadUrl('https://:')).toBe(false);
+      expect(isSafeDownloadUrl('http://')).toBe(false);
       expect(isSafeDownloadUrl('blob:javascript:alert(1)')).toBe(false);
+      expect(isSafeDownloadUrl('blob:  javascript:alert(1)')).toBe(false);
+      expect(isSafeDownloadUrl('blob:file:///etc/passwd')).toBe(false);
+      expect(isSafeDownloadUrl('blob:data:text/plain,hi')).toBe(false);
+      expect(isSafeDownloadUrl('blob:https://example.com')).toBe(false);
       expect(isSafeDownloadUrl('//evil.com/payload.exe')).toBe(false);
       expect(isSafeDownloadUrl('/\\evil.com/payload.exe')).toBe(false);
       expect(isSafeDownloadUrl('   ')).toBe(false);
@@ -318,6 +326,35 @@ describe('Blob Dual-State & File Download (Blob 双态异常与安全下载)', (
       });
       expect(() => triggerUrlDownload('/files/demo.pdf')).toThrow('Click blocked');
       expect(removeChildMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('缺省 filename 时应挂载空 download 属性以防止同源直链整页跳转', () => {
+      const clickMock = vi.fn();
+      const setAttributeMock = vi.fn();
+      const mockLink = {
+        href: '',
+        download: 'preset',
+        rel: '',
+        target: '',
+        style: {} as Record<string, string>,
+        click: clickMock,
+        setAttribute: setAttributeMock,
+      };
+
+      (globalThis as Record<string, unknown>).window = {};
+      (globalThis as Record<string, unknown>).document = {
+        createElement: vi.fn().mockReturnValue(mockLink),
+        body: {
+          appendChild: vi.fn(),
+          removeChild: vi.fn(),
+        },
+      };
+
+      const ok = triggerUrlDownload('/api/export/stream');
+      expect(ok).toBe(true);
+      expect(mockLink.download).toBe('');
+      expect(setAttributeMock).toHaveBeenCalledWith('download', '');
+      expect(clickMock).toHaveBeenCalledTimes(1);
     });
   });
 });

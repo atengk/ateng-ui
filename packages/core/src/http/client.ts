@@ -256,8 +256,9 @@ export class DefaultHttpClient implements HttpClient {
         ? (config ?? {})
         : filenameOrConfig;
     const { filename: configFilename, method = 'GET', ...restConfig } = resolvedConfig;
-    const explicitFilename =
-      typeof filenameOrConfig === 'string' ? filenameOrConfig : configFilename;
+    const trimmedArgFilename = typeof filenameOrConfig === 'string' ? filenameOrConfig.trim() : '';
+    const trimmedConfigFilename = typeof configFilename === 'string' ? configFilename.trim() : '';
+    const explicitFilename = trimmedArgFilename || trimmedConfigFilename;
     const normalizedMethod = String(method).trim().toUpperCase() || 'GET';
 
     const raw = await this.request<Blob, D>({
