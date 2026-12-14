@@ -41,34 +41,6 @@ export interface AsyncExportReceipt {
 }
 
 /**
- * 判断 action 返回结果是否为异步导出任务回执。
- *
- * @param value action 返回值
- * @returns 若属于有效异步任务回执返回 true，否则返回 false
- */
-export function isAsyncExportReceipt(value: unknown): value is AsyncExportReceipt {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    (typeof Blob !== 'undefined' && value instanceof Blob)
-  ) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  if (record.async === false) {
-    return false;
-  }
-  if (record.async === true) {
-    return true;
-  }
-  const taskId = record.taskId;
-  if (typeof taskId === 'string') {
-    return taskId.trim().length > 0;
-  }
-  return typeof taskId === 'number' && Number.isFinite(taskId);
-}
-
-/**
  * AtengExcelExport 属性契约。
  */
 export interface AtengExcelExportProps {

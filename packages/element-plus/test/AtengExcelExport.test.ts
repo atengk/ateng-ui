@@ -436,16 +436,64 @@ describe('AtengExcelExport 流式导出按钮组件交互与契约测试', () =>
     expect(successSpy).not.toHaveBeenCalled();
     expect(createObjectURLMock).not.toHaveBeenCalled();
     expect(wrapper.emitted('export-success')).toBeUndefined();
+    expect(onAsyncQueued).toHaveBeenCalledTimes(1);
     expect(onAsyncQueued).toHaveBeenCalledWith(receipt);
+    expect(wrapper.emitted('async-queued')).toHaveLength(1);
     expect(wrapper.emitted('async-queued')?.[0]).toEqual([receipt]);
 
-    // 类型守卫边界核验
+    // 类型守卫边界核验：必须含有效非空 taskId
     expect(isAsyncExportReceipt(receipt)).toBe(true);
-    expect(isAsyncExportReceipt({ taskId: '', async: true })).toBe(true);
+    expect(isAsyncExportReceipt({ taskId: 1001, async: true })).toBe(true);
+    expect(isAsyncExportReceipt({ taskId: '', async: true })).toBe(false);
+    expect(isAsyncExportReceipt({ taskId: '   ', async: true })).toBe(false);
+    expect(isAsyncExportReceipt({ async: true })).toBe(false);
+    expect(isAsyncExportReceipt({ taskId: Number.NaN, async: true })).toBe(false);
     expect(isAsyncExportReceipt({ total: 100 })).toBe(false);
     expect(isAsyncExportReceipt({ taskId: '1', async: false })).toBe(false);
     expect(isAsyncExportReceipt(new Blob(['ok']))).toBe(false);
 
     wrapper.unmount();
+  });
+
+  it('模板 @async-queued 事件绑定与 :on-async-queued 属性绑定均只触发 1 次回调', async () => {
+    const receipt: AsyncExportReceipt = { taskId: 'task-once-01', status: 'QUEUED' };
+
+    const onEmitQueued = vi.fn();
+    const wrapperEvent = mount({
+      components: { AtengExcelExport },
+      setup() {
+        return {
+          action: vi.fn().mockResolvedValue(receipt),
+          onEmitQueued,
+        };
+      },
+      template: '<AtengExcelExport :action="action" @async-queued="onEmitQueued" />',
+    });
+
+    await wrapperEvent.find('.el-button').trigger('click');
+    await vi.waitFor(() => {
+      expect(onEmitQueued).toHaveBeenCalledTimes(1);
+    });
+    expect(onEmitQueued).toHaveBeenCalledWith(receipt);
+    wrapperEvent.unmount();
+
+    const onPropQueued = vi.fn();
+    const wrapperProp = mount({
+      components: { AtengExcelExport },
+      setup() {
+        return {
+          action: vi.fn().mockResolvedValue(receipt),
+          onPropQueued,
+        };
+      },
+      template: '<AtengExcelExport :action="action" :on-async-queued="onPropQueued" />',
+    });
+
+    await wrapperProp.find('.el-button').trigger('click');
+    await vi.waitFor(() => {
+      expect(onPropQueued).toHaveBeenCalledTimes(1);
+    });
+    expect(onPropQueued).toHaveBeenCalledWith(receipt);
+    wrapperProp.unmount();
   });
 });

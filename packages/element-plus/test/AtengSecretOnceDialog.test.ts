@@ -17,6 +17,15 @@ import {
 
 describe('AtengSecretOnceDialog 一次性敏感凭据弹窗测试', () => {
   let wrapper: VueWrapper | null = null;
+  const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+  const mockClipboard = (writeText: (text: string) => Promise<void>): void => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+  };
 
   const sampleItems: SecretOnceItem[] = [
     {
@@ -46,6 +55,11 @@ describe('AtengSecretOnceDialog 一次性敏感凭据弹窗测试', () => {
     if (wrapper) {
       wrapper.unmount();
       wrapper = null;
+    }
+    if (originalClipboardDescriptor) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
     }
     document.body.innerHTML = '';
     vi.useRealTimers();
@@ -112,11 +126,7 @@ describe('AtengSecretOnceDialog 一次性敏感凭据弹窗测试', () => {
 
   it('单项复制与复制全部应写入剪贴板、派发 copy 事件并维持按钮可聚焦与实时播报', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: writeTextMock },
-      configurable: true,
-      writable: true,
-    });
+    mockClipboard(writeTextMock);
 
     wrapper = mount(AtengSecretOnceDialog, {
       props: {
@@ -172,13 +182,9 @@ describe('AtengSecretOnceDialog 一次性敏感凭据弹窗测试', () => {
     expect(wrapper.find('[role="status"]').text()).toBe('');
   });
 
-  it('开启 requireAcknowledge 时须勾选后才能关闭，关闭时应清空明文、清空剪贴板并幂等派发 clear', async () => {
+  it('开启 requireAcknowledge 时须勾选后才能关闭，关闭时应清空明文、按需清空剪贴板并幂等派发 clear', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: writeTextMock },
-      configurable: true,
-      writable: true,
-    });
+    mockClipboard(writeTextMock);
 
     wrapper = mount(AtengSecretOnceDialog, {
       props: {
@@ -240,5 +246,111 @@ describe('AtengSecretOnceDialog 一次性敏感凭据弹窗测试', () => {
     await nextTick();
     expect(wrapper.findAll('.at-secret-once__item')).toHaveLength(0);
     expect(wrapper.emitted('clear')).toHaveLength(1);
+  });
+
+  it('默认 clearClipboardOnClose=false 时复制后关闭弹窗不应清空剪贴板，且卸载应清理反馈定时器', async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    mockClipboard(writeTextMock);
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+    wrapper = mount(AtengSecretOnceDialog, {
+      props: {
+        modelValue: true,
+        items: sampleItems,
+        appendToBody: false,
+      },
+    });
+    await nextTick();
+
+    const exposed = wrapper.vm as unknown as AtengSecretOnceDialogExpose;
+    await exposed.copyItem('appKey');
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(writeTextMock).toHaveBeenCalledWith('ak_live_9876543210');
+
+    const firstTimerCallIdx = setTimeoutSpy.mock.calls.findIndex(call => call[1] === 2000);
+    expect(firstTimerCallIdx).toBeGreaterThanOrEqual(0);
+    const firstTimerHandle = setTimeoutSpy.mock.results[firstTimerCallIdx]?.value;
+
+    // 默认关闭弹窗不抹除剪贴板内容，并清理当前 2000ms 反馈定时器
+    const closeBtn = wrapper
+      .findAllComponents(ElButton)
+      .find(btn => btn.text().includes('我已妥善保存并关闭'));
+    await closeBtn?.trigger('click');
+    await nextTick();
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(firstTimerHandle);
+
+    // 模拟受控 v-model 同步为 false 后再次打开，复制并直接卸载组件，应确定性释放反馈定时器
+    setTimeoutSpy.mockClear();
+    clearTimeoutSpy.mockClear();
+    await wrapper.setProps({ modelValue: false });
+    await wrapper.setProps({ modelValue: true });
+    await nextTick();
+    expect(await exposed.copyItem('appKey')).toBe(true);
+
+    const secondTimerCallIdx = setTimeoutSpy.mock.calls.findIndex(call => call[1] === 2000);
+    expect(secondTimerCallIdx).toBeGreaterThanOrEqual(0);
+    const secondTimerHandle = setTimeoutSpy.mock.results[secondTimerCallIdx]?.value;
+
+    wrapper.unmount();
+    wrapper = null;
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(secondTimerHandle);
+  });
+
+  it('异步复制在途期间关闭或卸载组件，决议后不得创建滞后定时器或派发 copy 事件', async () => {
+    let resolveWrite!: () => void;
+    const writeTextMock = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveWrite = resolve;
+        }),
+    );
+    mockClipboard(writeTextMock);
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    wrapper = mount(AtengSecretOnceDialog, {
+      props: {
+        modelValue: true,
+        items: sampleItems,
+        appendToBody: false,
+      },
+    });
+    await nextTick();
+
+    const exposed = wrapper.vm as unknown as AtengSecretOnceDialogExpose;
+    const pendingCopy = exposed.copyItem('appKey');
+
+    // 复制未决期间关闭弹窗
+    await wrapper.setProps({ modelValue: false });
+    await nextTick();
+    setTimeoutSpy.mockClear();
+
+    resolveWrite();
+    const copied = await pendingCopy;
+    expect(copied).toBe(false);
+    expect(wrapper.emitted('copy')).toBeUndefined();
+    expect(setTimeoutSpy.mock.calls.filter(call => call[1] === 2000)).toHaveLength(0);
+  });
+
+  it('剪贴板写入与降级均失败时应向 copy-error 透传原始 Error 实例', async () => {
+    mockClipboard(vi.fn().mockRejectedValue(new Error('NotAllowedError')));
+
+    wrapper = mount(AtengSecretOnceDialog, {
+      props: {
+        modelValue: true,
+        items: sampleItems,
+        appendToBody: false,
+      },
+    });
+    await nextTick();
+
+    const exposed = wrapper.vm as unknown as AtengSecretOnceDialogExpose;
+    const ok = await exposed.copyItem('appKey');
+    expect(ok).toBe(false);
+
+    const emittedError = wrapper.emitted('copy-error')?.[0]?.[0];
+    expect(emittedError).toBeInstanceOf(Error);
+    expect((emittedError as Error).message).toBe('execCommand copy unavailable');
   });
 });

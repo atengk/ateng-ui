@@ -12,7 +12,7 @@
  * @since 2026-10-21
  */
 
-import { ref, computed, inject } from 'vue';
+import { ref, computed, inject, getCurrentInstance } from 'vue';
 import { ElButton, ElDropdown, ElDropdownMenu, ElDropdownItem, ElMessage } from 'element-plus';
 import {
   checkBlobForJsonError,
@@ -22,13 +22,13 @@ import {
 } from '@atengk/core';
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../shared/context';
 import { IconExport } from './icons';
-import {
-  isAsyncExportReceipt,
-  type AtengExcelExportProps,
-  type AtengExcelExportEmits,
-  type AtengExcelExportSlots,
-  type AtengExcelExportExpose,
-  type ExcelExportType,
+import { isAsyncExportReceipt } from './utils';
+import type {
+  AtengExcelExportProps,
+  AtengExcelExportEmits,
+  AtengExcelExportSlots,
+  AtengExcelExportExpose,
+  ExcelExportType,
 } from './types';
 
 defineOptions({
@@ -56,6 +56,7 @@ const props = withDefaults(defineProps<AtengExcelExportProps>(), {
 const emit = defineEmits<AtengExcelExportEmits>();
 defineSlots<AtengExcelExportSlots>();
 
+const currentInstance = getCurrentInstance();
 const tableContext = inject<AtengTableContext | null>(ATENG_TABLE_CONTEXT_KEY, null);
 
 const internalLoading = ref(false);
@@ -126,9 +127,19 @@ async function triggerExport(exportType?: ExcelExportType): Promise<void> {
         }
         emit('export-success', result);
       } else if (isAsyncExportReceipt(result)) {
-        // 异步导出入队回执分支：避免向未完成下载的异步任务误弹成功 toast
-        props.onAsyncQueued?.(result);
+        // 异步导出入队回执分支：避免向未完成下载的异步任务误弹成功 toast，并防止 prop/emit 重复触发
+        const rawVNodeProps = currentInstance?.vnode.props;
+        const hasEmitListener = Boolean(
+          rawVNodeProps &&
+          (typeof rawVNodeProps.onAsyncQueued === 'function' ||
+            Array.isArray(rawVNodeProps.onAsyncQueued) ||
+            typeof rawVNodeProps['onAsync-queued'] === 'function' ||
+            Array.isArray(rawVNodeProps['onAsync-queued'])),
+        );
         emit('async-queued', result);
+        if (!hasEmitListener && typeof props.onAsyncQueued === 'function') {
+          props.onAsyncQueued(result);
+        }
       } else {
         if (!props.silentSuccessMessage) {
           ElMessage.success('导出数据成功');

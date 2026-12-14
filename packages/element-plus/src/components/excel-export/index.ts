@@ -9,4 +9,5 @@ import AtengExcelExport from './AtengExcelExport.vue';
 
 export { AtengExcelExport };
 export * from './types';
+export * from './utils';
 export default AtengExcelExport;

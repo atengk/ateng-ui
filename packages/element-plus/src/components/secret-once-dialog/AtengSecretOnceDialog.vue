@@ -10,12 +10,12 @@ import { ref, shallowRef, computed, watch, onUnmounted } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElMessage } from 'element-plus';
 import AtengDialog from '../dialog/AtengDialog.vue';
 import type { AtengDialogInstance } from '../dialog';
+import { writeClipboard } from '../../directives/copy';
 import {
   buildRevealedMap,
   clearClipboardBestEffort,
   formatSecretOnceBundle,
   normalizeSecretOnceItems,
-  writeTextToClipboard,
   type NormalizedSecretOnceItem,
 } from './utils';
 import type {
@@ -45,7 +45,7 @@ const props = withDefaults(defineProps<AtengSecretOnceDialogProps>(), {
   confirmCloseText: '我已妥善保存并关闭',
   requireAcknowledge: false,
   acknowledgeText: '我已确认安全保存以上全部敏感凭据，知悉关闭后不再展示明文',
-  clearClipboardOnClose: true,
+  clearClipboardOnClose: false,
   closeOnClickModal: false,
   closeOnPressEscape: false,
   destroyOnClose: true,
@@ -65,6 +65,8 @@ const statusAnnouncement = ref<string>('');
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 let hasCopiedAny = false;
 let hasEmittedClear = false;
+let isUnmounted = false;
+let sessionSeq = 0;
 let lastAnnouncement = '';
 
 const hasCopyableBundle = computed(() => formatSecretOnceBundle(displayItems.value).length > 0);
@@ -78,9 +80,15 @@ function clearFeedbackTimer(): void {
 }
 
 function announceStatus(message: string): void {
-  const nextText = message === lastAnnouncement ? `${message}\u00A0` : message;
-  lastAnnouncement = nextText;
-  statusAnnouncement.value = nextText;
+  lastAnnouncement = message === lastAnnouncement ? `${message}\u00A0` : message;
+  statusAnnouncement.value = lastAnnouncement;
+}
+
+function resetTransientState(): void {
+  hasCopiedAny = false;
+  acknowledged.value = false;
+  copiedKey.value = '';
+  statusAnnouncement.value = '';
 }
 
 function syncItemsForOpen(resetSession: boolean): void {
@@ -88,23 +96,19 @@ function syncItemsForOpen(resetSession: boolean): void {
   displayItems.value = normalized;
   revealedMap.value = buildRevealedMap(normalized, resetSession ? undefined : revealedMap.value);
   if (resetSession) {
+    sessionSeq++;
     hasEmittedClear = false;
-    hasCopiedAny = false;
-    acknowledged.value = false;
-    copiedKey.value = '';
-    statusAnnouncement.value = '';
+    resetTransientState();
   }
 }
 
 function performCleanup(emitClearEvent: boolean): void {
+  sessionSeq++;
   clearFeedbackTimer();
   const shouldClearClipboard = emitClearEvent && hasCopiedAny && props.clearClipboardOnClose;
   displayItems.value = [];
   revealedMap.value = {};
-  acknowledged.value = false;
-  copiedKey.value = '';
-  statusAnnouncement.value = '';
-  hasCopiedAny = false;
+  resetTransientState();
   if (shouldClearClipboard) {
     void clearClipboardBestEffort();
   }
@@ -127,13 +131,11 @@ watch(
   { immediate: true, deep: true },
 );
 
-function isRevealed(item: NormalizedSecretOnceItem): boolean {
-  return revealedMap.value[item.key] ?? !item.masked;
-}
-
-function toggleReveal(key: string): void {
+const isRevealed = (item: NormalizedSecretOnceItem): boolean =>
+  revealedMap.value[item.key] ?? !item.masked;
+const toggleReveal = (key: string): void => {
   revealedMap.value[key] = !revealedMap.value[key];
-}
+};
 
 async function executeCopy(
   key: string,
@@ -141,11 +143,19 @@ async function executeCopy(
   text: string,
   isAll: boolean,
 ): Promise<boolean> {
-  if (!text) {
+  if (!text || isUnmounted || !props.modelValue) {
     return false;
   }
-  const ok = await writeTextToClipboard(text);
-  if (ok) {
+  const mySessionSeq = sessionSeq;
+  try {
+    await writeClipboard(text);
+    // 若等待剪贴板写入期间弹窗关闭、会话重置或组件卸载，严禁创建滞后定时器或派发延迟事件
+    if (isUnmounted || mySessionSeq !== sessionSeq || !props.modelValue) {
+      if (props.clearClipboardOnClose && !isUnmounted) {
+        void clearClipboardBestEffort();
+      }
+      return false;
+    }
     hasCopiedAny = true;
     copiedKey.value = key;
     announceStatus(props.copiedText);
@@ -158,56 +168,56 @@ async function executeCopy(
     emit('copy', { key, label, text, isAll });
     ElMessage.success(props.copiedText);
     return true;
+  } catch (err: unknown) {
+    if (isUnmounted || mySessionSeq !== sessionSeq || !props.modelValue) {
+      return false;
+    }
+    announceStatus('复制失败，请手动复制');
+    emit('copy-error', err);
+    ElMessage.error('复制失败，请手动选择文本复制');
+    return false;
   }
-  announceStatus('复制失败，请手动复制');
-  emit('copy-error', new Error('Clipboard write failed'));
-  ElMessage.error('复制失败，请手动选择文本复制');
-  return false;
 }
 
-async function copyItem(key: string): Promise<boolean> {
+const copyItem = (key: string): Promise<boolean> => {
   const target = displayItems.value.find(item => item.key === key);
   return target && target.copyable && target.copyText
     ? executeCopy(target.key, target.label, target.copyText, false)
-    : false;
-}
-
-async function copyAll(): Promise<boolean> {
+    : Promise.resolve(false);
+};
+const copyAll = (): Promise<boolean> => {
   const bundle = formatSecretOnceBundle(displayItems.value);
-  return bundle ? executeCopy(COPY_ALL_KEY, props.copyAllText, bundle, true) : false;
-}
+  return bundle
+    ? executeCopy(COPY_ALL_KEY, props.copyAllText, bundle, true)
+    : Promise.resolve(false);
+};
 
 function ensureAcknowledged(): boolean {
-  if (!canConfirmClose.value) {
-    ElMessage.warning('请先勾选确认已妥善保存敏感凭据');
-    return false;
-  }
-  return true;
+  if (canConfirmClose.value) return true;
+  ElMessage.warning('请先勾选确认已妥善保存敏感凭据');
+  return false;
 }
 
-function handleDialogBeforeClose(done: () => void): void {
-  if (ensureAcknowledged()) {
-    done();
-  }
-}
+const handleDialogBeforeClose = (done: () => void): void => {
+  if (ensureAcknowledged()) done();
+};
 
-function handleConfirmClose(): void {
-  if (!ensureAcknowledged()) {
-    return;
-  }
+const handleConfirmClose = (): void => {
+  if (!ensureAcknowledged()) return;
   performCleanup(true);
   emit('update:modelValue', false);
   emit('close');
-}
+};
 
-function handleVisibleChange(visible: boolean): void {
-  if (!visible) {
-    performCleanup(true);
-  }
+const handleVisibleChange = (visible: boolean): void => {
+  if (!visible) performCleanup(true);
   emit('update:modelValue', visible);
-}
+};
 
-onUnmounted(() => performCleanup(false));
+onUnmounted(() => {
+  isUnmounted = true;
+  performCleanup(false);
+});
 
 defineExpose<AtengSecretOnceDialogExpose>({
   copyItem,
@@ -259,9 +269,8 @@ defineExpose<AtengSecretOnceDialogExpose>({
                 text
                 :aria-label="isRevealed(item) ? `隐藏${item.label}` : `显示${item.label}`"
                 @click="toggleReveal(item.key)"
+                >{{ isRevealed(item) ? '隐藏' : '显示' }}</el-button
               >
-                {{ isRevealed(item) ? '隐藏' : '显示' }}
-              </el-button>
               <el-button
                 v-if="item.copyable && item.copyText"
                 size="small"
@@ -271,9 +280,8 @@ defineExpose<AtengSecretOnceDialogExpose>({
                   copiedKey === item.key ? `${item.label}${copiedText}` : `复制${item.label}`
                 "
                 @click="copyItem(item.key)"
+                >{{ copiedKey === item.key ? copiedText : copyText }}</el-button
               >
-                {{ copiedKey === item.key ? copiedText : copyText }}
-              </el-button>
             </div>
           </div>
           <pre class="at-secret-once__item-value" :class="{ 'is-masked': !isRevealed(item) }">{{
@@ -286,9 +294,9 @@ defineExpose<AtengSecretOnceDialogExpose>({
       <div v-if="requireAcknowledge" class="at-secret-once__ack">
         <el-checkbox v-model="acknowledged">{{ acknowledgeText }}</el-checkbox>
       </div>
-      <span class="at-secret-once__sr-only" role="status" aria-live="polite">
-        {{ statusAnnouncement }}
-      </span>
+      <span class="at-secret-once__sr-only" role="status" aria-live="polite">{{
+        statusAnnouncement
+      }}</span>
     </div>
     <template #footer>
       <slot
@@ -304,9 +312,8 @@ defineExpose<AtengSecretOnceDialogExpose>({
             plain
             :aria-label="copiedKey === COPY_ALL_KEY ? `${copyAllText}${copiedText}` : copyAllText"
             @click="copyAll"
+            >{{ copiedKey === COPY_ALL_KEY ? copiedText : copyAllText }}</el-button
           >
-            {{ copiedKey === COPY_ALL_KEY ? copiedText : copyAllText }}
-          </el-button>
           <el-button type="primary" :disabled="!canConfirmClose" @click="handleConfirmClose">
             {{ confirmCloseText }}
           </el-button>
@@ -324,34 +331,31 @@ defineExpose<AtengSecretOnceDialogExpose>({
     flex-direction: column;
     gap: 12px;
   }
-
   &__item {
     padding: 12px 14px;
     border: 1px solid var(--el-border-color-light);
     border-radius: var(--el-border-radius-base);
     background-color: var(--el-fill-color-lighter);
   }
-
-  &__item-header {
+  &__item-header,
+  &__item-actions,
+  &__footer {
     display: flex;
     align-items: center;
+  }
+  &__item-header {
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 8px;
   }
-
   &__item-label {
     font-size: 13px;
     font-weight: 600;
     color: var(--el-text-color-primary);
   }
-
   &__item-actions {
-    display: flex;
-    align-items: center;
     gap: 4px;
   }
-
   &__item-value {
     margin: 0;
     padding: 10px 12px;
@@ -366,28 +370,25 @@ defineExpose<AtengSecretOnceDialogExpose>({
     word-break: break-all;
     user-select: all;
     transition: border-color 0.2s ease;
-
     &.is-masked {
       user-select: none;
       color: var(--el-text-color-secondary);
       letter-spacing: 0.08em;
     }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
-
   &__item-desc {
     margin: 6px 0 0;
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
-
   &__footer {
-    display: flex;
-    align-items: center;
     justify-content: flex-end;
     gap: 10px;
     width: 100%;
   }
-
   &__sr-only {
     position: absolute;
     width: 1px;
@@ -395,12 +396,6 @@ defineExpose<AtengSecretOnceDialogExpose>({
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .at-secret-once__item-value {
-    transition: none;
   }
 }
 </style>

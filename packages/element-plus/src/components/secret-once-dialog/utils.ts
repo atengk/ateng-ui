@@ -99,46 +99,6 @@ export function formatSecretOnceBundle(items: readonly NormalizedSecretOnceItem[
 }
 
 /**
- * 写入文本至系统剪贴板（Async Clipboard API 优先，降级 readonly textarea 并恢复原有焦点）。
- */
-export async function writeTextToClipboard(text: string): Promise<boolean> {
-  if (!text || typeof window === 'undefined' || typeof document === 'undefined') {
-    return false;
-  }
-
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // 权限受限或非 HTTPS 上下文时回退至 execCommand
-    }
-  }
-
-  if (!document.body || typeof document.createElement !== 'function') {
-    return false;
-  }
-
-  const previousFocus =
-    document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const field = document.createElement('textarea');
-  field.value = text;
-  field.setAttribute('readonly', '');
-  field.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;opacity:0;';
-  document.body.appendChild(field);
-  field.select();
-
-  try {
-    return typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(field);
-    previousFocus?.focus({ preventScroll: true });
-  }
-}
-
-/**
  * 尽力清空剪贴板中的一次性敏感内容（无权限或不支持时静默降级）。
  */
 export async function clearClipboardBestEffort(): Promise<boolean> {

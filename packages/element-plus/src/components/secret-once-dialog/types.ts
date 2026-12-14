@@ -151,7 +151,8 @@ export interface AtengSecretOnceDialogProps {
 
   /**
    * 若本次会话执行过复制，关闭窗口时是否尽力清空系统剪贴板。
-   * @default true
+   * 默认 false，避免打断“复制 ➔ 关闭弹窗 ➔ 粘贴使用”的常规交互链路。
+   * @default false
    */
   clearClipboardOnClose?: boolean;
 
