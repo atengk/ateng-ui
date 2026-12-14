@@ -21,7 +21,7 @@ export interface FieldDiffMixedChip {
 const props = withDefaults(
   defineProps<{
     side: FieldDiffSide;
-    fieldLabel: string;
+    fieldLabel?: string;
     displayText?: string;
     copyText?: string;
     chips?: readonly string[];
@@ -41,6 +41,7 @@ const props = withDefaults(
     truncatedText?: string;
   }>(),
   {
+    fieldLabel: '',
     displayText: '',
     copyText: '',
     chips: () => [],

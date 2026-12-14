@@ -86,6 +86,7 @@ describe('AtengFormPropertyPanel 可视化选项/数据源与校验规则编辑�
         'onUpdate-widget': (patch: Partial<FormWidget>) => {
           patches.push(patch);
           activeWidget.value = { ...activeWidget.value, ...patch };
+          void wrapper?.setProps({ activeWidget: activeWidget.value });
         },
       },
     });
@@ -123,11 +124,33 @@ describe('AtengFormPropertyPanel 可视化选项/数据源与校验规则编辑�
 
     const dictInput = wrapper.find('.at-prop-ds-form input');
     await dictInput.setValue('sys_role_dict');
+    await nextTick();
     const dictPatch = patches[patches.length - 1];
     expect(dictPatch?.props?.dataSource).toEqual(
       expect.objectContaining({
         type: 'dict',
         dictCode: 'sys_role_dict',
+      }),
+    );
+
+    // 切换到远程接口模式并填写 url
+    const apiBtn = wrapper
+      .findAll('.at-prop-mode-btn')
+      .find(btn => btn.text().includes('远程接口'));
+    if (!apiBtn) {
+      throw new Error('未找到远程接口模式按钮');
+    }
+    await apiBtn.trigger('click');
+    await nextTick();
+
+    const apiUrlInput = wrapper.find('.at-prop-ds-form input');
+    await apiUrlInput.setValue('/api/roles');
+    await nextTick();
+    const apiPatch = patches[patches.length - 1];
+    expect(apiPatch?.props?.dataSource).toEqual(
+      expect.objectContaining({
+        type: 'api',
+        url: '/api/roles',
       }),
     );
   });
@@ -156,6 +179,7 @@ describe('AtengFormPropertyPanel 可视化选项/数据源与校验规则编辑�
         'onUpdate-widget': (patch: Partial<FormWidget>) => {
           patches.push(patch);
           activeWidget.value = { ...activeWidget.value, ...patch };
+          void wrapper?.setProps({ activeWidget: activeWidget.value });
         },
       },
     });

@@ -11,7 +11,7 @@
  * @since 2026-10-27
  */
 
-import { createVNode, render, type Component, type AppContext } from 'vue';
+import { createVNode, markRaw, render, toRaw, type Component, type AppContext } from 'vue';
 import LogicFlow, { HtmlNode, HtmlNodeModel } from '@logicflow/core';
 import type { FlowNode, FlowGraph } from '../types';
 
@@ -93,6 +93,9 @@ export class VueNodeRegistry {
     if (!target || !type || !component) {
       throw new Error('registerVueNode 缺少必填参数 (target, type, component)');
     }
+
+    // 剥离外部传入组件对象的响应式代理并标记 markRaw，防止 Vue 运行时警告与开销
+    const rawComponent = markRaw(toRaw(component));
 
     const boundLf =
       typeof target === 'object' && target !== null && 'render' in target
@@ -203,7 +206,7 @@ export class VueNodeRegistry {
         };
 
         // 3. 利用 Vue 3 原生 createVNode 与 render 进行渲染与原地 Diff 更新
-        const vnode = createVNode(component, props);
+        const vnode = createVNode(rawComponent, props);
         if (options.appContext) {
           vnode.appContext = options.appContext;
         }

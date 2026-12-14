@@ -226,6 +226,10 @@ function getRowKey(row: NormalizedFieldDiffItem): string {
   return row.rowKey;
 }
 
+function isValidRow(raw: unknown): raw is NormalizedFieldDiffItem {
+  return Boolean(raw && typeof raw === 'object' && 'rowKey' in raw && 'raw' in raw);
+}
+
 function asRow(raw: unknown): NormalizedFieldDiffItem {
   return raw as NormalizedFieldDiffItem;
 }
@@ -513,20 +517,22 @@ defineExpose<AtengFieldDiffTableExpose>({
       <!-- 字段名列 -->
       <ElTableColumn :label="fieldColumnLabel" :width="fieldColumnWidth" min-width="140">
         <template #default="{ row, $index }">
-          <slot name="field" :item="asRow(row).raw" :row-index="$index">
-            <div class="at-field-diff__field">
-              <span class="at-field-diff__field-label">{{ asRow(row).fieldLabel }}</span>
-              <span
-                v-if="showFieldName && asRow(row).showSubtitle"
-                class="at-field-diff__field-name"
-              >
-                {{ asRow(row).fieldName }}
-              </span>
-              <span v-if="asRow(row).description" class="at-field-diff__field-desc">
-                {{ asRow(row).description }}
-              </span>
-            </div>
-          </slot>
+          <template v-if="isValidRow(row)">
+            <slot name="field" :item="asRow(row).raw" :row-index="$index">
+              <div class="at-field-diff__field">
+                <span class="at-field-diff__field-label">{{ asRow(row).fieldLabel }}</span>
+                <span
+                  v-if="showFieldName && asRow(row).showSubtitle"
+                  class="at-field-diff__field-name"
+                >
+                  {{ asRow(row).fieldName }}
+                </span>
+                <span v-if="asRow(row).description" class="at-field-diff__field-desc">
+                  {{ asRow(row).description }}
+                </span>
+              </div>
+            </slot>
+          </template>
         </template>
       </ElTableColumn>
 
@@ -538,24 +544,26 @@ defineExpose<AtengFieldDiffTableExpose>({
         min-width="96"
       >
         <template #default="{ row, $index }">
-          <slot
-            name="action"
-            :item="asRow(row).raw"
-            :meta="getActionMeta(asRow(row))"
-            :row-index="$index"
-          >
-            <ElTag
-              size="small"
-              effect="light"
-              :type="getElTagType(getActionMeta(asRow(row)).tagType)"
-              class="at-field-diff__tag"
-              :class="{
-                'at-field-diff__tag--redacted': getActionMeta(asRow(row)).tagType === 'redacted',
-              }"
+          <template v-if="isValidRow(row)">
+            <slot
+              name="action"
+              :item="asRow(row).raw"
+              :meta="getActionMeta(asRow(row))"
+              :row-index="$index"
             >
-              {{ getActionMeta(asRow(row)).label }}
-            </ElTag>
-          </slot>
+              <ElTag
+                size="small"
+                effect="light"
+                :type="getElTagType(getActionMeta(asRow(row)).tagType)"
+                class="at-field-diff__tag"
+                :class="{
+                  'at-field-diff__tag--redacted': getActionMeta(asRow(row)).tagType === 'redacted',
+                }"
+              >
+                {{ getActionMeta(asRow(row)).label }}
+              </ElTag>
+            </slot>
+          </template>
         </template>
       </ElTableColumn>
 
@@ -563,77 +571,81 @@ defineExpose<AtengFieldDiffTableExpose>({
       <template v-if="internalLayout === 'split'">
         <ElTableColumn :label="oldColumnLabel" min-width="200">
           <template #default="{ row, $index }">
-            <slot
-              name="old-value"
-              :item="asRow(row).raw"
-              :value="asRow(row).oldDisplayText"
-              :copy="() => copySideValue(asRow(row), 'old')"
-              :is-masked="asRow(row).isMasked"
-              :is-redacted="asRow(row).isRedacted"
-              :row-index="$index"
-            >
-              <FieldDiffCell
-                side="old"
-                :field-label="asRow(row).fieldLabel"
-                :display-text="asRow(row).oldDisplayText"
-                :copy-text="asRow(row).oldCopyText"
-                :chips="asRow(row).removedItems"
+            <template v-if="isValidRow(row)">
+              <slot
+                name="old-value"
+                :item="asRow(row).raw"
+                :value="asRow(row).oldDisplayText"
+                :copy="() => copySideValue(asRow(row), 'old')"
                 :is-masked="asRow(row).isMasked"
                 :is-redacted="asRow(row).isRedacted"
-                :truncated="asRow(row).truncated"
-                :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-                :expand-mode="expandMode"
-                :collapse-length="collapseLength"
-                :collapse-lines="collapseLines"
-                :max-visible-chips="maxVisibleChips"
-                :copyable="copyable"
-                :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
-                :empty-value-text="emptyValueText"
-                :redacted-text="redactedText"
-                :truncated-text="truncatedText"
-                @copy="copySideValue(asRow(row), 'old')"
-                @toggle-expand="toggleRowExpand(asRow(row))"
-                @open-dialog="openDetailDialog(asRow(row).fieldName)"
-              />
-            </slot>
+                :row-index="$index"
+              >
+                <FieldDiffCell
+                  side="old"
+                  :field-label="asRow(row).fieldLabel"
+                  :display-text="asRow(row).oldDisplayText"
+                  :copy-text="asRow(row).oldCopyText"
+                  :chips="asRow(row).removedItems"
+                  :is-masked="asRow(row).isMasked"
+                  :is-redacted="asRow(row).isRedacted"
+                  :truncated="asRow(row).truncated"
+                  :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                  :expand-mode="expandMode"
+                  :collapse-length="collapseLength"
+                  :collapse-lines="collapseLines"
+                  :max-visible-chips="maxVisibleChips"
+                  :copyable="copyable"
+                  :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
+                  :empty-value-text="emptyValueText"
+                  :redacted-text="redactedText"
+                  :truncated-text="truncatedText"
+                  @copy="copySideValue(asRow(row), 'old')"
+                  @toggle-expand="toggleRowExpand(asRow(row))"
+                  @open-dialog="openDetailDialog(asRow(row).fieldName)"
+                />
+              </slot>
+            </template>
           </template>
         </ElTableColumn>
 
         <ElTableColumn :label="newColumnLabel" min-width="200">
           <template #default="{ row, $index }">
-            <slot
-              name="new-value"
-              :item="asRow(row).raw"
-              :value="asRow(row).newDisplayText"
-              :copy="() => copySideValue(asRow(row), 'new')"
-              :is-masked="asRow(row).isMasked"
-              :is-redacted="asRow(row).isRedacted"
-              :row-index="$index"
-            >
-              <FieldDiffCell
-                side="new"
-                :field-label="asRow(row).fieldLabel"
-                :display-text="asRow(row).newDisplayText"
-                :copy-text="asRow(row).newCopyText"
-                :chips="asRow(row).addedItems"
+            <template v-if="isValidRow(row)">
+              <slot
+                name="new-value"
+                :item="asRow(row).raw"
+                :value="asRow(row).newDisplayText"
+                :copy="() => copySideValue(asRow(row), 'new')"
                 :is-masked="asRow(row).isMasked"
                 :is-redacted="asRow(row).isRedacted"
-                :truncated="asRow(row).truncated"
-                :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-                :expand-mode="expandMode"
-                :collapse-length="collapseLength"
-                :collapse-lines="collapseLines"
-                :max-visible-chips="maxVisibleChips"
-                :copyable="copyable"
-                :is-copied="isCopiedCell(asRow(row).rowKey, 'new')"
-                :empty-value-text="emptyValueText"
-                :redacted-text="redactedText"
-                :truncated-text="truncatedText"
-                @copy="copySideValue(asRow(row), 'new')"
-                @toggle-expand="toggleRowExpand(asRow(row))"
-                @open-dialog="openDetailDialog(asRow(row).fieldName)"
-              />
-            </slot>
+                :row-index="$index"
+              >
+                <FieldDiffCell
+                  side="new"
+                  :field-label="asRow(row).fieldLabel"
+                  :display-text="asRow(row).newDisplayText"
+                  :copy-text="asRow(row).newCopyText"
+                  :chips="asRow(row).addedItems"
+                  :is-masked="asRow(row).isMasked"
+                  :is-redacted="asRow(row).isRedacted"
+                  :truncated="asRow(row).truncated"
+                  :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                  :expand-mode="expandMode"
+                  :collapse-length="collapseLength"
+                  :collapse-lines="collapseLines"
+                  :max-visible-chips="maxVisibleChips"
+                  :copyable="copyable"
+                  :is-copied="isCopiedCell(asRow(row).rowKey, 'new')"
+                  :empty-value-text="emptyValueText"
+                  :redacted-text="redactedText"
+                  :truncated-text="truncatedText"
+                  @copy="copySideValue(asRow(row), 'new')"
+                  @toggle-expand="toggleRowExpand(asRow(row))"
+                  @open-dialog="openDetailDialog(asRow(row).fieldName)"
+                />
+              </slot>
+            </template>
           </template>
         </ElTableColumn>
       </template>
@@ -641,128 +653,64 @@ defineExpose<AtengFieldDiffTableExpose>({
       <!-- 紧凑同格对比模式 -->
       <ElTableColumn v-else :label="inlineColumnLabel" min-width="280">
         <template #default="{ row, $index }">
-          <slot
-            name="inline-value"
-            :item="asRow(row).raw"
-            :old-value="asRow(row).oldDisplayText"
-            :new-value="asRow(row).newDisplayText"
-            :copy-old="() => copySideValue(asRow(row), 'old')"
-            :copy-new="() => copySideValue(asRow(row), 'new')"
-            :is-masked="asRow(row).isMasked"
-            :is-redacted="asRow(row).isRedacted"
-            :row-index="$index"
-          >
-            <FieldDiffCell
-              v-if="asRow(row).addedItems.length > 0 || asRow(row).removedItems.length > 0"
-              :side="asRow(row).addedItems.length > 0 ? 'new' : 'old'"
-              :field-label="asRow(row).fieldLabel"
-              :mixed-chips="getMixedChips(asRow(row))"
-              :copy-text="asRow(row).newCopyText || asRow(row).oldCopyText"
+          <template v-if="isValidRow(row)">
+            <slot
+              name="inline-value"
+              :item="asRow(row).raw"
+              :old-value="asRow(row).oldDisplayText"
+              :new-value="asRow(row).newDisplayText"
+              :copy-old="() => copySideValue(asRow(row), 'old')"
+              :copy-new="() => copySideValue(asRow(row), 'new')"
               :is-masked="asRow(row).isMasked"
               :is-redacted="asRow(row).isRedacted"
-              :truncated="asRow(row).truncated"
-              :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-              :expand-mode="expandMode"
-              :collapse-length="collapseLength"
-              :collapse-lines="collapseLines"
-              :max-visible-chips="maxVisibleChips"
-              :copyable="copyable"
-              :is-copied="isCopiedCell(asRow(row).rowKey, asRow(row).newCopyText ? 'new' : 'old')"
-              :empty-value-text="emptyValueText"
-              :redacted-text="redactedText"
-              :truncated-text="truncatedText"
-              @copy="copySideValue(asRow(row), asRow(row).newCopyText ? 'new' : 'old')"
-              @toggle-expand="toggleRowExpand(asRow(row))"
-              @open-dialog="openDetailDialog(asRow(row).fieldName)"
-            />
-
-            <FieldDiffCell
-              v-else-if="asRow(row).isRedacted"
-              side="new"
-              :field-label="asRow(row).fieldLabel"
-              :display-text="asRow(row).newDisplayText || asRow(row).oldDisplayText"
-              :is-masked="true"
-              :is-redacted="true"
-              :truncated="asRow(row).truncated"
-              :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-              :expand-mode="expandMode"
-              :collapse-length="collapseLength"
-              :collapse-lines="collapseLines"
-              :copyable="false"
-              :empty-value-text="emptyValueText"
-              :redacted-text="redactedText"
-              :truncated-text="truncatedText"
-              @toggle-expand="toggleRowExpand(asRow(row))"
-              @open-dialog="openDetailDialog(asRow(row).fieldName)"
-            />
-
-            <FieldDiffCell
-              v-else-if="asRow(row).changeType === 'ADDED'"
-              side="new"
-              :field-label="asRow(row).fieldLabel"
-              :display-text="asRow(row).newDisplayText"
-              :copy-text="asRow(row).newCopyText"
-              :is-masked="asRow(row).isMasked"
-              :truncated="asRow(row).truncated"
-              :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-              :expand-mode="expandMode"
-              :collapse-length="collapseLength"
-              :collapse-lines="collapseLines"
-              :copyable="copyable"
-              :is-copied="isCopiedCell(asRow(row).rowKey, 'new')"
-              :empty-value-text="emptyValueText"
-              :redacted-text="redactedText"
-              :truncated-text="truncatedText"
-              @copy="copySideValue(asRow(row), 'new')"
-              @toggle-expand="toggleRowExpand(asRow(row))"
-              @open-dialog="openDetailDialog(asRow(row).fieldName)"
-            />
-
-            <FieldDiffCell
-              v-else-if="asRow(row).changeType === 'REMOVED'"
-              side="old"
-              :field-label="asRow(row).fieldLabel"
-              :display-text="asRow(row).oldDisplayText"
-              :copy-text="asRow(row).oldCopyText"
-              :is-masked="asRow(row).isMasked"
-              :truncated="asRow(row).truncated"
-              :expanded="Boolean(expandedMap[asRow(row).rowKey])"
-              :expand-mode="expandMode"
-              :collapse-length="collapseLength"
-              :collapse-lines="collapseLines"
-              :copyable="copyable"
-              :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
-              :empty-value-text="emptyValueText"
-              :redacted-text="redactedText"
-              :truncated-text="truncatedText"
-              @copy="copySideValue(asRow(row), 'old')"
-              @toggle-expand="toggleRowExpand(asRow(row))"
-              @open-dialog="openDetailDialog(asRow(row).fieldName)"
-            />
-
-            <div v-else class="at-field-diff__inline-pair">
+              :row-index="$index"
+            >
               <FieldDiffCell
-                side="old"
+                v-if="asRow(row).addedItems.length > 0 || asRow(row).removedItems.length > 0"
+                :side="asRow(row).addedItems.length > 0 ? 'new' : 'old'"
                 :field-label="asRow(row).fieldLabel"
-                :display-text="asRow(row).oldDisplayText"
-                :copy-text="asRow(row).oldCopyText"
+                :mixed-chips="getMixedChips(asRow(row))"
+                :copy-text="asRow(row).newCopyText || asRow(row).oldCopyText"
                 :is-masked="asRow(row).isMasked"
-                :truncated="false"
+                :is-redacted="asRow(row).isRedacted"
+                :truncated="asRow(row).truncated"
                 :expanded="Boolean(expandedMap[asRow(row).rowKey])"
                 :expand-mode="expandMode"
                 :collapse-length="collapseLength"
                 :collapse-lines="collapseLines"
+                :max-visible-chips="maxVisibleChips"
                 :copyable="copyable"
-                :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
+                :is-copied="isCopiedCell(asRow(row).rowKey, asRow(row).newCopyText ? 'new' : 'old')"
                 :empty-value-text="emptyValueText"
                 :redacted-text="redactedText"
                 :truncated-text="truncatedText"
-                @copy="copySideValue(asRow(row), 'old')"
+                @copy="copySideValue(asRow(row), asRow(row).newCopyText ? 'new' : 'old')"
                 @toggle-expand="toggleRowExpand(asRow(row))"
                 @open-dialog="openDetailDialog(asRow(row).fieldName)"
               />
-              <span class="at-field-diff__inline-arrow" aria-hidden="true">➔</span>
+
               <FieldDiffCell
+                v-else-if="asRow(row).isRedacted"
+                side="new"
+                :field-label="asRow(row).fieldLabel"
+                :display-text="asRow(row).newDisplayText || asRow(row).oldDisplayText"
+                :is-masked="true"
+                :is-redacted="true"
+                :truncated="asRow(row).truncated"
+                :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                :expand-mode="expandMode"
+                :collapse-length="collapseLength"
+                :collapse-lines="collapseLines"
+                :copyable="false"
+                :empty-value-text="emptyValueText"
+                :redacted-text="redactedText"
+                :truncated-text="truncatedText"
+                @toggle-expand="toggleRowExpand(asRow(row))"
+                @open-dialog="openDetailDialog(asRow(row).fieldName)"
+              />
+
+              <FieldDiffCell
+                v-else-if="asRow(row).changeType === 'ADDED'"
                 side="new"
                 :field-label="asRow(row).fieldLabel"
                 :display-text="asRow(row).newDisplayText"
@@ -782,8 +730,74 @@ defineExpose<AtengFieldDiffTableExpose>({
                 @toggle-expand="toggleRowExpand(asRow(row))"
                 @open-dialog="openDetailDialog(asRow(row).fieldName)"
               />
-            </div>
-          </slot>
+
+              <FieldDiffCell
+                v-else-if="asRow(row).changeType === 'REMOVED'"
+                side="old"
+                :field-label="asRow(row).fieldLabel"
+                :display-text="asRow(row).oldDisplayText"
+                :copy-text="asRow(row).oldCopyText"
+                :is-masked="asRow(row).isMasked"
+                :truncated="asRow(row).truncated"
+                :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                :expand-mode="expandMode"
+                :collapse-length="collapseLength"
+                :collapse-lines="collapseLines"
+                :copyable="copyable"
+                :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
+                :empty-value-text="emptyValueText"
+                :redacted-text="redactedText"
+                :truncated-text="truncatedText"
+                @copy="copySideValue(asRow(row), 'old')"
+                @toggle-expand="toggleRowExpand(asRow(row))"
+                @open-dialog="openDetailDialog(asRow(row).fieldName)"
+              />
+
+              <div v-else class="at-field-diff__inline-pair">
+                <FieldDiffCell
+                  side="old"
+                  :field-label="asRow(row).fieldLabel"
+                  :display-text="asRow(row).oldDisplayText"
+                  :copy-text="asRow(row).oldCopyText"
+                  :is-masked="asRow(row).isMasked"
+                  :truncated="false"
+                  :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                  :expand-mode="expandMode"
+                  :collapse-length="collapseLength"
+                  :collapse-lines="collapseLines"
+                  :copyable="copyable"
+                  :is-copied="isCopiedCell(asRow(row).rowKey, 'old')"
+                  :empty-value-text="emptyValueText"
+                  :redacted-text="redactedText"
+                  :truncated-text="truncatedText"
+                  @copy="copySideValue(asRow(row), 'old')"
+                  @toggle-expand="toggleRowExpand(asRow(row))"
+                  @open-dialog="openDetailDialog(asRow(row).fieldName)"
+                />
+                <span class="at-field-diff__inline-arrow" aria-hidden="true">➔</span>
+                <FieldDiffCell
+                  side="new"
+                  :field-label="asRow(row).fieldLabel"
+                  :display-text="asRow(row).newDisplayText"
+                  :copy-text="asRow(row).newCopyText"
+                  :is-masked="asRow(row).isMasked"
+                  :truncated="asRow(row).truncated"
+                  :expanded="Boolean(expandedMap[asRow(row).rowKey])"
+                  :expand-mode="expandMode"
+                  :collapse-length="collapseLength"
+                  :collapse-lines="collapseLines"
+                  :copyable="copyable"
+                  :is-copied="isCopiedCell(asRow(row).rowKey, 'new')"
+                  :empty-value-text="emptyValueText"
+                  :redacted-text="redactedText"
+                  :truncated-text="truncatedText"
+                  @copy="copySideValue(asRow(row), 'new')"
+                  @toggle-expand="toggleRowExpand(asRow(row))"
+                  @open-dialog="openDetailDialog(asRow(row).fieldName)"
+                />
+              </div>
+            </slot>
+          </template>
         </template>
       </ElTableColumn>
     </ElTable>

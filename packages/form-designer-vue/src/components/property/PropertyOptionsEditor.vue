@@ -10,7 +10,7 @@
  * @since 2026-12-14
  */
 
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { FormWidget } from '../../types';
 import type { DataSourceConfig, DataSourceOption } from '../../datasource/types';
 import { getWidgetOptions } from '../../utils/widget';
@@ -44,6 +44,16 @@ const sourceMode = computed<SourceMode>(() => {
   return 'static';
 });
 
+const activeMode = ref<SourceMode>(sourceMode.value);
+
+watch(
+  () => [props.widget.id, props.widget.props?.dataSource],
+  () => {
+    activeMode.value = sourceMode.value;
+  },
+  { immediate: true, deep: true },
+);
+
 const staticOptions = computed<DataSourceOption[]>(() => getWidgetOptions(props.widget));
 
 const commitStaticOptions = (nextOptions: DataSourceOption[], debounced = true): void => {
@@ -64,7 +74,8 @@ const commitDataSource = (nextDs: DataSourceConfig, debounced = true): void => {
 };
 
 const switchSourceMode = (mode: SourceMode): void => {
-  if (mode === sourceMode.value) return;
+  if (mode === activeMode.value) return;
+  activeMode.value = mode;
   if (mode === 'static') {
     const existing = staticOptions.value;
     commitStaticOptions(
@@ -177,7 +188,7 @@ const handleApiFieldInput = (
       <button
         type="button"
         class="at-prop-mode-btn"
-        :class="{ 'is-active': sourceMode === 'static' }"
+        :class="{ 'is-active': activeMode === 'static' }"
         @click="switchSourceMode('static')"
       >
         静态选项
@@ -185,7 +196,7 @@ const handleApiFieldInput = (
       <button
         type="button"
         class="at-prop-mode-btn"
-        :class="{ 'is-active': sourceMode === 'dict' }"
+        :class="{ 'is-active': activeMode === 'dict' }"
         @click="switchSourceMode('dict')"
       >
         数据字典
@@ -193,7 +204,7 @@ const handleApiFieldInput = (
       <button
         type="button"
         class="at-prop-mode-btn"
-        :class="{ 'is-active': sourceMode === 'api' }"
+        :class="{ 'is-active': activeMode === 'api' }"
         @click="switchSourceMode('api')"
       >
         远程接口
@@ -201,7 +212,7 @@ const handleApiFieldInput = (
     </div>
 
     <!-- 1. 静态选项编辑器 -->
-    <div v-if="sourceMode === 'static'" class="at-prop-opts-list">
+    <div v-if="activeMode === 'static'" class="at-prop-opts-list">
       <div v-for="(opt, idx) in staticOptions" :key="idx" class="at-prop-opt-row">
         <input
           class="at-prop-mini-input"
@@ -229,7 +240,7 @@ const handleApiFieldInput = (
     </div>
 
     <!-- 2. 数据字典配置 -->
-    <div v-else-if="sourceMode === 'dict'" class="at-prop-ds-form">
+    <div v-else-if="activeMode === 'dict'" class="at-prop-ds-form">
       <div class="at-prop-field">
         <label class="at-prop-label">字典编码 (dictCode)</label>
         <input
