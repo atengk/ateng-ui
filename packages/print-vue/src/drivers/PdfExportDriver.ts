@@ -8,11 +8,11 @@
  * @since 2026-11-10
  */
 
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { PrintErrorCode, PrintException } from '../errors/PrintException';
 import { type PaperPreset, type PaperOrientation, resolvePaperDimensions } from '../types/paper';
 import type { PrintDriver, PrintOptions, PdfExportOptions } from '../types';
+
+type Html2CanvasFn = (typeof import('html2canvas'))['default'];
 
 export class PdfExportDriver implements PrintDriver {
   public readonly name = 'pdf';
@@ -76,7 +76,13 @@ export class PdfExportDriver implements PrintDriver {
     const dim = resolvePaperDimensions(preset, undefined, undefined, orientation);
     const pdfFormat: [number, number] = [dim.widthMm, dim.heightMm > 0 ? dim.heightMm : 297];
 
-    // 4. 初始化 jsPDF 实例
+    // 4. 按需动态加载 jsPDF 与 html2canvas 并初始化实例
+    const [{ jsPDF }, html2canvasModule] = await Promise.all([
+      import('jspdf'),
+      import('html2canvas'),
+    ]);
+    const html2canvas: Html2CanvasFn = html2canvasModule.default;
+
     const doc = new jsPDF({
       orientation,
       unit: 'mm',
@@ -113,7 +119,13 @@ export class PdfExportDriver implements PrintDriver {
         });
       } catch (renderError) {
         // 捕获跨域图片引发的异常并尝试安全降级重试
-        canvas = await this.renderFallbackCanvas(pageEl, scale, backgroundColor, renderError);
+        canvas = await this.renderFallbackCanvas(
+          pageEl,
+          scale,
+          backgroundColor,
+          renderError,
+          html2canvas,
+        );
       }
 
       try {
@@ -176,6 +188,7 @@ export class PdfExportDriver implements PrintDriver {
     scale: number,
     backgroundColor: string,
     cause: unknown,
+    html2canvas: Html2CanvasFn,
   ): Promise<HTMLCanvasElement> {
     const remoteImages = Array.from(el.querySelectorAll<HTMLImageElement>('img')).filter(img => {
       return img.src && !img.src.startsWith('data:') && !img.src.startsWith('blob:');

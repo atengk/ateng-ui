@@ -10,8 +10,7 @@
 import { ref, type Ref } from 'vue';
 import { PrintErrorCode, PrintException } from '../errors/PrintException';
 import { BrowserIframeDriver } from '../drivers/BrowserIframeDriver';
-import { PdfExportDriver } from '../drivers/PdfExportDriver';
-import { LodopDriver } from '../drivers/LodopDriver';
+import type { PdfExportDriver } from '../drivers/PdfExportDriver';
 import { PrintQueueCoordinator } from '../services/PrintQueueCoordinator';
 import type {
   PrintDriver,
@@ -26,13 +25,57 @@ import type {
 /** 全局驱动单例注册表 */
 const driverRegistry = new Map<string, PrintDriver>();
 
-// 默认注册浏览器无头 iframe 驱动、PDF 导出驱动与 C-Lodop 静默驱动
+/** 正在进行的按需动态加载 Promise 缓存（防止并发重复实例化） */
+const pendingDriverLoads = new Map<string, Promise<PrintDriver | undefined>>();
+
+// 默认仅同步注册轻量的浏览器无头 iframe 驱动；pdf 与 lodop 驱动按需动态导入与懒实例化
 const defaultBrowserDriver = new BrowserIframeDriver();
-const defaultPdfDriver = new PdfExportDriver();
-const defaultLodopDriver = new LodopDriver({ fallbackToBrowser: true });
 driverRegistry.set(defaultBrowserDriver.name, defaultBrowserDriver);
-driverRegistry.set(defaultPdfDriver.name, defaultPdfDriver);
-driverRegistry.set(defaultLodopDriver.name, defaultLodopDriver);
+
+/**
+ * 按需异步解析并懒加载内置重型/硬件打印驱动。
+ *
+ * @param name 驱动标识名
+ * @returns 已注册或懒加载得到的驱动实例
+ */
+async function resolveDriver(name: string): Promise<PrintDriver | undefined> {
+  const existing = driverRegistry.get(name);
+  if (existing) {
+    return existing;
+  }
+
+  if (name !== 'pdf' && name !== 'lodop') {
+    return undefined;
+  }
+
+  const inflight = pendingDriverLoads.get(name);
+  if (inflight) {
+    return inflight;
+  }
+
+  const loadPromise = (async (): Promise<PrintDriver | undefined> => {
+    if (name === 'pdf') {
+      const { PdfExportDriver } = await import('../drivers/PdfExportDriver');
+      const cached = driverRegistry.get('pdf');
+      if (cached) return cached;
+      const instance = new PdfExportDriver();
+      driverRegistry.set(instance.name, instance);
+      return instance;
+    }
+
+    const { LodopDriver } = await import('../drivers/LodopDriver');
+    const cached = driverRegistry.get('lodop');
+    if (cached) return cached;
+    const instance = new LodopDriver({ fallbackToBrowser: true });
+    driverRegistry.set(instance.name, instance);
+    return instance;
+  })().finally(() => {
+    pendingDriverLoads.delete(name);
+  });
+
+  pendingDriverLoads.set(name, loadPromise);
+  return loadPromise;
+}
 
 export interface UsePrintReturn {
   /** 当前是否正在执行打印任务 */
@@ -98,21 +141,41 @@ export function usePrint(defaultOptions?: PrintOptions): UsePrintReturn {
 
     const targetDriverName = mergedOptions.driver || currentDriver.value || 'browser';
     let driver = getDriver(targetDriverName);
+    let loadError: unknown = null;
 
-    // 若目标驱动未找到
+    if (!driver) {
+      try {
+        driver = await resolveDriver(targetDriverName);
+      } catch (err) {
+        loadError = err;
+      }
+    }
+
+    // 若目标驱动未找到或动态加载失败
     if (!driver) {
       // 若开启降级且目标并非 browser，尝试回退至 browser
       if (mergedOptions.fallbackToBrowser && targetDriverName !== 'browser') {
-        mergedOptions.onFallback?.(`目标驱动 ${targetDriverName} 未注册，自动降级至 browser 驱动`);
+        mergedOptions.onFallback?.(
+          loadError
+            ? `目标驱动 ${targetDriverName} 按需加载失败，自动降级至 browser 驱动`
+            : `目标驱动 ${targetDriverName} 未注册，自动降级至 browser 驱动`,
+        );
         driver = getDriver('browser');
       }
 
       if (!driver) {
-        const err = new PrintException(
-          `未找到名为 "${targetDriverName}" 的打印驱动，请确认是否已完成注册`,
-          PrintErrorCode.DRIVER_NOT_FOUND,
-          { driverName: targetDriverName },
-        );
+        const err = loadError
+          ? new PrintException(
+              `打印驱动 "${targetDriverName}" 动态加载失败`,
+              PrintErrorCode.DRIVER_UNAVAILABLE,
+              { driverName: targetDriverName },
+              loadError,
+            )
+          : new PrintException(
+              `未找到名为 "${targetDriverName}" 的打印驱动，请确认是否已完成注册`,
+              PrintErrorCode.DRIVER_NOT_FOUND,
+              { driverName: targetDriverName },
+            );
         error.value = err;
         mergedOptions.onError?.(err);
         throw err;
@@ -151,7 +214,7 @@ export function usePrint(defaultOptions?: PrintOptions): UsePrintReturn {
     error.value = null;
 
     try {
-      const pdfDriver = getDriver('pdf') as PdfExportDriver;
+      const pdfDriver = (await resolveDriver('pdf')) as PdfExportDriver | undefined;
       if (!pdfDriver) {
         throw new PrintException('未找到 PDF 导出驱动 (pdf)', PrintErrorCode.DRIVER_NOT_FOUND, {
           driverName: 'pdf',

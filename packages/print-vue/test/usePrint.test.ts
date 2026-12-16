@@ -19,13 +19,15 @@ describe('usePrint', () => {
     vi.restoreAllMocks();
   });
 
-  it('默认注册 browser 驱动，初始状态正常', () => {
+  it('默认仅注册 browser 驱动，pdf 与 lodop 驱动保持未加载状态', () => {
     const { isPrinting, error, currentDriver, getDriver } = usePrint();
 
     expect(isPrinting.value).toBe(false);
     expect(error.value).toBeNull();
     expect(currentDriver.value).toBe('browser');
     expect(getDriver('browser')).toBeDefined();
+    expect(getDriver('pdf')).toBeUndefined();
+    expect(getDriver('lodop')).toBeUndefined();
   });
 
   it('支持注册自定义扩展驱动并在调度时命中', async () => {

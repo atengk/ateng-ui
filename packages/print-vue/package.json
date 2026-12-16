@@ -12,6 +12,16 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./pdf": {
+      "types": "./dist/pdf.d.ts",
+      "import": "./dist/pdf.js",
+      "require": "./dist/pdf.cjs"
+    },
+    "./lodop": {
+      "types": "./dist/lodop.d.ts",
+      "import": "./dist/lodop.js",
+      "require": "./dist/lodop.cjs"
+    },
     "./style.css": "./dist/index.css"
   },
   "files": [

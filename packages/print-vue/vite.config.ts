@@ -22,10 +22,14 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      entry: {
+        index: resolve(__dirname, 'src/index.ts'),
+        pdf: resolve(__dirname, 'src/pdf.ts'),
+        lodop: resolve(__dirname, 'src/lodop.ts'),
+      },
       name: 'AtengPrintVue',
       formats: ['es', 'cjs'],
-      fileName: format => `index.${format === 'es' ? 'js' : 'cjs'}`,
+      fileName: (format, entryName) => `${entryName}.${format === 'es' ? 'js' : 'cjs'}`,
     },
     cssCodeSplit: false,
     rollupOptions: {
