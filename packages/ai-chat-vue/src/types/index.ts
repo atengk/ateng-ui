@@ -6,6 +6,7 @@
  */
 
 import type { Ref, MaybeRefOrGetter } from 'vue';
+import type { SseEvent, StreamClient } from '@atengk/core';
 
 /**
  * 消息发送方领域角色。
@@ -307,6 +308,91 @@ export interface MessageFeedback {
 }
 
 /**
+ * RAG 引用溯源条目领域模型。
+ */
+export interface CitationItem {
+  /**
+   * 引用角标序号（如 1, 2）。
+   */
+  index?: number;
+
+  /**
+   * 来源文档唯一标识符。
+   */
+  docId?: string;
+
+  /**
+   * 来源文档标题或文件名。
+   */
+  title?: string;
+
+  /**
+   * 命中的原文摘录片段。
+   */
+  snippet?: string;
+
+  /**
+   * 文档访问或跳转链接（可选）。
+   */
+  url?: string;
+
+  /**
+   * 所在页码或段落位置（可选）。
+   */
+  page?: number | string;
+
+  /**
+   * 检索相关性得分（可选）。
+   */
+  score?: number;
+
+  /**
+   * 扩展元数据字典（可选）。
+   */
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * RAG 检索召回文档切片领域模型。
+ */
+export interface RetrievedDocItem {
+  /**
+   * 文档唯一标识符。
+   */
+  docId?: string;
+
+  /**
+   * 文档标题。
+   */
+  title?: string;
+
+  /**
+   * 召回切片正文内容。
+   */
+  content?: string;
+
+  /**
+   * 召回摘要片段（兼容字段）。
+   */
+  snippet?: string;
+
+  /**
+   * 检索相似度得分（可选）。
+   */
+  score?: number;
+
+  /**
+   * 所在页码或位置（可选）。
+   */
+  page?: number | string;
+
+  /**
+   * 扩展元数据字典（可选）。
+   */
+  metadata?: Record<string, unknown>;
+}
+
+/**
  * 会话单条消息领域实体。
  */
 export interface ChatMessage {
@@ -349,6 +435,16 @@ export interface ChatMessage {
    * 包含的多模态附件数组（可选）。
    */
   attachments?: ChatAttachment[];
+
+  /**
+   * RAG 引用溯源列表（可选）。
+   */
+  citations?: CitationItem[];
+
+  /**
+   * RAG 检索召回文档切片列表（可选）。
+   */
+  retrievedDocs?: RetrievedDocItem[];
 
   /**
    * 推荐追问气泡列表（可选）。
@@ -588,6 +684,62 @@ export interface SendMessageOptions {
 }
 
 /**
+ * 服务端输出护栏替换事件载荷。
+ */
+export interface GuardrailReplacedPayload {
+  /**
+   * 替换后的安全正文文本。
+   */
+  content: string;
+
+  /**
+   * 触发护栏替换的原因说明（可选）。
+   */
+  reason?: string;
+
+  /**
+   * 原始事件载荷（可选）。
+   */
+  raw?: unknown;
+}
+
+/**
+ * 命名 SSE 事件自定义拦截处理器上下文。
+ */
+export interface SseEventContext {
+  /**
+   * 当前正在流式生成的助手消息实体。
+   */
+  assistantMessage: ChatMessage;
+
+  /**
+   * 向正文流管道推入文本增量。
+   */
+  feedText: (text: string) => void;
+
+  /**
+   * 向思考链通道推入推理文本增量。
+   */
+  feedReasoning: (text: string) => void;
+
+  /**
+   * 整段替换当前正文内容（如输出护栏替换）。
+   */
+  replaceContent: (content: string, reason?: string) => void;
+
+  /**
+   * 将当前流式回合标记为结构化错误态。
+   */
+  setError: (error: Error) => void;
+}
+
+/**
+ * 命名 SSE 事件自定义拦截钩子。
+ * 返回 true 表示事件已被宿主消费，跳过默认内置分流。
+ */
+export type SseEventHandler = (event: SseEvent, context: SseEventContext) => boolean | void;
+
+/**
  * 无头 useAiChat 配置项。
  */
 export interface UseAiChatOptions {
@@ -602,13 +754,38 @@ export interface UseAiChatOptions {
   streamUrl?: string;
 
   /**
+   * 自定义流式客户端实例（可选）。未传时默认回退 @atengk/core 全局 streamClient 单例。
+   */
+  streamClient?: StreamClient;
+
+  /**
+   * 会话级默认请求头字典（支持响应式）。
+   */
+  headers?: MaybeRefOrGetter<Record<string, string>>;
+
+  /**
+   * 会话级默认额外请求体参数（支持响应式）。
+   */
+  extraBody?: MaybeRefOrGetter<Record<string, unknown>>;
+
+  /**
    * 自定义流式处理管道（可选，供完全自定义后端/Mock 驱动）。
    */
   streamHandler?: (
     prompt: string,
-    onChunk: (chunk: string) => void,
+    onChunk: (chunk: string, event?: SseEvent) => void,
     signal: AbortSignal,
   ) => Promise<void>;
+
+  /**
+   * 命名 SSE 事件自定义拦截钩子（可选，返回 true 跳过内置默认分发）。
+   */
+  onSseEvent?: SseEventHandler;
+
+  /**
+   * 触发服务端护栏替换事件 (guardrail_replaced) 时的回调（可选）。
+   */
+  onGuardrailReplaced?: (message: ChatMessage, payload: GuardrailReplacedPayload) => void;
 
   /**
    * 收到流式消息完成时的回调。
@@ -738,14 +915,18 @@ export interface UseAiChatReturn {
   selectArtifactVersion: (version: number) => void;
 
   /**
-   * 重新生成指定消息或上一轮对话。
+   * 重新生成指定消息或上一轮对话（支持覆盖透传请求选项）。
    */
-  regenerate: (messageId?: string) => Promise<void>;
+  regenerate: (messageId?: string, options?: SendMessageOptions) => Promise<void>;
 
   /**
-   * 原位编辑指定消息并重新触发流式分支。
+   * 原位编辑指定消息并重新触发流式分支（支持覆盖透传请求选项）。
    */
-  editMessage: (messageId: string, newContent: string) => Promise<void>;
+  editMessage: (
+    messageId: string,
+    newContent: string,
+    options?: SendMessageOptions,
+  ) => Promise<void>;
 }
 
 /**

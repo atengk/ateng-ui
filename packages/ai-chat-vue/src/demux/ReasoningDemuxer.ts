@@ -35,6 +35,7 @@ export class ReasoningDemuxer {
   private static readonly CLOSE_TAG = '</think>';
 
   private isThinking: boolean = false;
+  private isExternalReasoning: boolean = false;
   private reasoning: string = '';
   private content: string = '';
   private buffer: string = '';
@@ -56,6 +57,15 @@ export class ReasoningDemuxer {
         isThinking: this.isThinking,
         elapsedMs: this.getElapsedMs(),
       };
+    }
+
+    // 若此前处于外部通道推理态（如 event: reasoning / reasoning_content），切换回正文前先闭合外部思考状态
+    if (this.isExternalReasoning) {
+      this.isThinking = false;
+      this.isExternalReasoning = false;
+      if (this.startTime !== null && this.elapsedMs === 0) {
+        this.elapsedMs = Math.max(0, Date.now() - this.startTime);
+      }
     }
 
     let reasoningOut = '';
@@ -189,6 +199,7 @@ export class ReasoningDemuxer {
       this.startTime = Date.now();
     }
     this.isThinking = true;
+    this.isExternalReasoning = true;
     this.reasoning += chunk;
   }
 
@@ -201,6 +212,7 @@ export class ReasoningDemuxer {
     if (!chunk) return;
     if (this.isThinking) {
       this.isThinking = false;
+      this.isExternalReasoning = false;
       if (this.startTime !== null && this.elapsedMs === 0) {
         this.elapsedMs = Math.max(0, Date.now() - this.startTime);
       }

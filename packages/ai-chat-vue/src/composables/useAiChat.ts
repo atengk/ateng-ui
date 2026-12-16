@@ -10,20 +10,41 @@
  */
 
 import { ref, getCurrentScope, onScopeDispose, toValue, type Ref } from 'vue';
-import { streamClient } from '@atengk/core';
+import { streamClient as defaultStreamClient, type SseEvent } from '@atengk/core';
 import { ReasoningDemuxer } from '../demux/ReasoningDemuxer';
 import { ToolCallDemuxer } from '../demux/ToolCallDemuxer';
 import { ArtifactDemuxer } from '../demux/ArtifactDemuxer';
+import { routeSseEvent } from '../demux/SseEventRouter';
 import { RenderThrottler } from '../throttler/RenderThrottler';
 import type {
   ArtifactPayload,
+  ChatAttachment,
   ChatMessage,
+  GuardrailReplacedPayload,
   SendMessageOptions,
   ToolCallPayload,
   ToolDefinition,
   UseAiChatOptions,
   UseAiChatReturn,
 } from '../types';
+
+/**
+ * 瞬态请求元信息（仅保存在内存中，避免认证请求头随 StorageAdapter 持久化落盘）。
+ */
+interface TransientRequestMeta {
+  headers?: Record<string, string>;
+  extraBody?: Record<string, unknown>;
+}
+
+/**
+ * 剥离附件中不可序列化的本地 File 引用，生成安全的请求体附件列表。
+ */
+function sanitizeAttachments(attachments?: ChatAttachment[]): ChatAttachment[] | undefined {
+  if (!attachments || attachments.length === 0) {
+    return undefined;
+  }
+  return attachments.map(({ rawFile: _rawFile, ...rest }) => rest);
+}
 
 /**
  * 生成带前缀的唯一消息标识符。
@@ -104,9 +125,23 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     }
   }
 
-  // 2. 内部控制器
+  // 2. 内部控制器与瞬态请求元信息表
   let activeAbortController: AbortController | null = null;
   let activeThrottler: RenderThrottler | null = null;
+  const messageRequestMeta = new Map<string, TransientRequestMeta>();
+  let lastRequestMeta: TransientRequestMeta | undefined;
+
+  /**
+   * 清理指定消息索引之后的瞬态请求元信息。
+   */
+  const pruneRequestMetaFromIndex = (startIndex: number): void => {
+    for (let i = startIndex; i < messages.value.length; i++) {
+      const msg = messages.value[i];
+      if (msg) {
+        messageRequestMeta.delete(msg.id);
+      }
+    }
+  };
 
   /**
    * 瞬间跳过打字机呼吸感队列，立即刷出所有在途缓冲文本。
@@ -136,6 +171,8 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
   const clearMessages = (): void => {
     abort();
     messages.value = [];
+    messageRequestMeta.clear();
+    lastRequestMeta = undefined;
     artifacts.value = [];
     globalArtifactMap.clear();
     activeArtifact.value = null;
@@ -284,22 +321,47 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     });
     activeThrottler = throttler;
 
-    const handleChunk = (chunk: string): void => {
+    let streamErrored = false;
+    let guardrailReplaced = false;
+
+    const syncReasoningState = (): void => {
+      if (!assistantMessage.reasoning) {
+        assistantMessage.reasoning = {
+          text: '',
+          isStreaming: true,
+          collapsed: false,
+          elapsedMs: 0,
+        };
+      }
+      assistantMessage.reasoning.text = demuxer.getReasoning();
+      assistantMessage.reasoning.isStreaming = demuxer.isThinkingActive();
+      assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
+    };
+
+    const feedReasoning = (reasoningChunk: string): void => {
+      if (!reasoningChunk || streamErrored) {
+        return;
+      }
+      demuxer.feedReasoning(reasoningChunk);
+      syncReasoningState();
+    };
+
+    const feedText = (chunk: string): void => {
+      if (!chunk || streamErrored) {
+        return;
+      }
+
       // 1. 思考链流式多路解复用
       const demuxRes = demuxer.feed(chunk);
 
-      if (demuxRes.reasoningChunk || demuxer.isThinkingActive()) {
-        if (!assistantMessage.reasoning) {
-          assistantMessage.reasoning = {
-            text: '',
-            isStreaming: true,
-            collapsed: false,
-            elapsedMs: 0,
-          };
+      if (demuxRes.reasoningChunk || demuxer.isThinkingActive() || assistantMessage.reasoning) {
+        if (demuxRes.reasoningChunk || demuxer.isThinkingActive()) {
+          syncReasoningState();
+        } else if (assistantMessage.reasoning) {
+          assistantMessage.reasoning.text = demuxer.getReasoning();
+          assistantMessage.reasoning.isStreaming = false;
+          assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
         }
-        assistantMessage.reasoning.text = demuxer.getReasoning();
-        assistantMessage.reasoning.isStreaming = demuxer.isThinkingActive();
-        assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
       }
 
       // 2. 正文流与工具调用标签流式解复用
@@ -345,22 +407,92 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       }
     };
 
+    const replaceContent = (nextContent: string, reason?: string): void => {
+      if (streamErrored) {
+        return;
+      }
+      guardrailReplaced = true;
+      throttler.replaceText(nextContent);
+      assistantMessage.content = nextContent;
+      const payload: GuardrailReplacedPayload = {
+        content: nextContent,
+        reason,
+      };
+      options.onGuardrailReplaced?.(assistantMessage, payload);
+    };
+
+    const setStreamError = (err: Error): void => {
+      if (streamErrored) {
+        return;
+      }
+      streamErrored = true;
+      error.value = err;
+      assistantMessage.status = 'error';
+      assistantMessage.error = err.message;
+      options.onError?.(err);
+    };
+
+    const finishReasoning = (): void => {
+      demuxer.finish();
+      if (assistantMessage.reasoning) {
+        assistantMessage.reasoning.text = demuxer.getReasoning();
+        assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
+        assistantMessage.reasoning.isStreaming = false;
+      }
+    };
+
+    const handleChunk = (chunk: string, event?: SseEvent): void => {
+      routeSseEvent(chunk, event, {
+        assistantMessage,
+        feedText,
+        feedReasoning,
+        replaceContent,
+        setError: setStreamError,
+        finishReasoning,
+        onSseEvent: options.onSseEvent,
+      });
+    };
+
     const pendingAutoTools: { toolCall: ToolCallPayload; toolDef: ToolDefinition }[] = [];
 
     try {
       if (options.streamHandler) {
         await options.streamHandler(inputPrompt, handleChunk, controller.signal);
       } else if (options.streamUrl) {
-        await streamClient.subscribe(options.streamUrl, {
+        const activeClient = options.streamClient ?? defaultStreamClient;
+        const defaultHeaders = toValue(options.headers);
+        const mergedHeaders =
+          defaultHeaders || sendOptions.headers
+            ? { ...defaultHeaders, ...sendOptions.headers }
+            : undefined;
+        const defaultExtraBody = toValue(options.extraBody);
+        const mergedExtraBody = {
+          ...defaultExtraBody,
+          ...sendOptions.extraBody,
+        };
+        const requestMessages = messages.value.slice(0, -1).map(msg => {
+          if (!msg.attachments || msg.attachments.length === 0) {
+            return msg;
+          }
+          return {
+            ...msg,
+            attachments: sanitizeAttachments(msg.attachments),
+          };
+        });
+        const requestAttachments = sanitizeAttachments(sendOptions.attachments);
+        const requestBody: Record<string, unknown> = {
+          prompt: inputPrompt,
+          messages: requestMessages,
+          ...(requestAttachments ? { attachments: requestAttachments } : {}),
+          ...mergedExtraBody,
+        };
+
+        await activeClient.subscribe(options.streamUrl, {
           method: 'POST',
-          headers: sendOptions.headers,
-          body: {
-            prompt: inputPrompt,
-            messages: messages.value.slice(0, -1),
-            ...sendOptions.extraBody,
-          },
+          headers: mergedHeaders,
+          body: requestBody,
           signal: controller.signal,
-          onMessage: handleChunk,
+          onMessage: (data, event) => handleChunk(data, event),
           onError: (err: Error) => {
             throw err;
           },
@@ -398,10 +530,12 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         syncGlobalArtifacts(artFinishRes.artifacts);
       }
 
-      const residualText = (toolFinishRes.textChunk || '') + (artFinishRes.textChunk || '');
-      if (residualText) {
-        throttler.feed(residualText);
-        throttler.finish();
+      if (!guardrailReplaced && !streamErrored) {
+        const residualText = (toolFinishRes.textChunk || '') + (artFinishRes.textChunk || '');
+        if (residualText) {
+          throttler.feed(residualText);
+          throttler.finish();
+        }
       }
 
       if (assistantMessage.reasoning) {
@@ -409,33 +543,40 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
         assistantMessage.reasoning.isStreaming = false;
       }
-      assistantMessage.content =
-        throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
-      assistantMessage.status = 'completed';
 
-      // 4. 校验并调度解析出的工具调用
-      if (assistantMessage.toolCalls && assistantMessage.toolCalls.length > 0) {
-        for (const tc of assistantMessage.toolCalls) {
-          if (tc.state === 'calling') {
-            const toolDef = toolRegistry.get(tc.name);
-            if (!toolDef) {
-              tc.state = 'error';
-              tc.error = `未找到注册的工具: ${tc.name}`;
-              tc.finishedAt = Date.now();
-            } else {
-              const mode = toolDef.mode ?? 'auto';
-              if (mode === 'confirm') {
-                tc.state = 'awaiting_approval';
-                tc.requireConfirm = true;
+      assistantMessage.content = guardrailReplaced
+        ? throttler.getRenderedText()
+        : throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
+
+      if (controller.signal.aborted) {
+        assistantMessage.status = assistantMessage.content.length > 0 ? 'completed' : 'error';
+      } else if (!streamErrored) {
+        assistantMessage.status = 'completed';
+
+        // 4. 校验并调度解析出的工具调用
+        if (assistantMessage.toolCalls && assistantMessage.toolCalls.length > 0) {
+          for (const tc of assistantMessage.toolCalls) {
+            if (tc.state === 'calling') {
+              const toolDef = toolRegistry.get(tc.name);
+              if (!toolDef) {
+                tc.state = 'error';
+                tc.error = `未找到注册的工具: ${tc.name}`;
+                tc.finishedAt = Date.now();
               } else {
-                pendingAutoTools.push({ toolCall: tc, toolDef });
+                const mode = toolDef.mode ?? 'auto';
+                if (mode === 'confirm') {
+                  tc.state = 'awaiting_approval';
+                  tc.requireConfirm = true;
+                } else {
+                  pendingAutoTools.push({ toolCall: tc, toolDef });
+                }
               }
             }
           }
         }
-      }
 
-      options.onFinish?.(assistantMessage);
+        options.onFinish?.(assistantMessage);
+      }
     } catch (err) {
       throttler.finish();
       demuxer.finish();
@@ -470,8 +611,9 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
         assistantMessage.reasoning.isStreaming = false;
       }
-      assistantMessage.content =
-        throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
+      assistantMessage.content = guardrailReplaced
+        ? throttler.getRenderedText()
+        : throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
 
       if (isAbortError(err)) {
         assistantMessage.status = assistantMessage.content.length > 0 ? 'completed' : 'error';
@@ -549,7 +691,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     abort();
     error.value = null;
 
-    // 1. 注入用户消息
+    // 1. 注入用户消息并暂存瞬态请求元信息
     const userMessage: ChatMessage = {
       id: createMessageId(),
       role: 'user',
@@ -558,6 +700,12 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       attachments: sendOptions.attachments,
       createdAt: Date.now(),
     };
+    const meta: TransientRequestMeta = {
+      headers: sendOptions.headers ? { ...sendOptions.headers } : undefined,
+      extraBody: sendOptions.extraBody ? { ...sendOptions.extraBody } : undefined,
+    };
+    messageRequestMeta.set(userMessage.id, meta);
+    lastRequestMeta = meta;
     messages.value.push(userMessage);
     syncStorage();
 
@@ -593,7 +741,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       return;
     }
 
-    await executeAndDispatchTool(targetToolCall, toolDef);
+    await executeAndDispatchTool(targetToolCall, toolDef, lastRequestMeta);
   };
 
   /**
@@ -630,15 +778,19 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     };
     messages.value.push(toolMessage);
 
-    await runStreamTurn(toolMessage.content);
+    await runStreamTurn(toolMessage.content, lastRequestMeta);
   };
 
   /**
-   * 重新生成指定消息或上一轮对话。
+   * 重新生成指定消息或上一轮对话（支持覆盖透传请求选项）。
    *
    * @param messageId 目标消息标识符。若省略则针对最新一条回复重新生成
+   * @param overrideOptions 可选的覆盖发送配置
    */
-  const regenerate = async (messageId?: string): Promise<void> => {
+  const regenerate = async (
+    messageId?: string,
+    overrideOptions: SendMessageOptions = {},
+  ): Promise<void> => {
     if (isStreaming.value) {
       abort();
     }
@@ -682,28 +834,62 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         return;
       }
       promptToRun = userMsg.content;
-      sendOpts = { attachments: userMsg.attachments };
-      // 截断目标 assistant 消息及其后续的所有消息
+      const savedMeta = messageRequestMeta.get(userMsg.id);
+      sendOpts = {
+        attachments: overrideOptions.attachments ?? userMsg.attachments,
+        headers:
+          savedMeta?.headers || overrideOptions.headers
+            ? { ...savedMeta?.headers, ...overrideOptions.headers }
+            : undefined,
+        extraBody:
+          savedMeta?.extraBody || overrideOptions.extraBody
+            ? { ...savedMeta?.extraBody, ...overrideOptions.extraBody }
+            : undefined,
+      };
+      // 清理并截断目标 assistant 消息及其后续的所有消息
+      pruneRequestMetaFromIndex(targetIndex);
       messages.value.splice(targetIndex);
     } else if (targetMsg.role === 'user') {
       promptToRun = targetMsg.content;
-      sendOpts = { attachments: targetMsg.attachments };
-      // 截断该 user 消息之后的所有消息
+      const savedMeta = messageRequestMeta.get(targetMsg.id);
+      sendOpts = {
+        attachments: overrideOptions.attachments ?? targetMsg.attachments,
+        headers:
+          savedMeta?.headers || overrideOptions.headers
+            ? { ...savedMeta?.headers, ...overrideOptions.headers }
+            : undefined,
+        extraBody:
+          savedMeta?.extraBody || overrideOptions.extraBody
+            ? { ...savedMeta?.extraBody, ...overrideOptions.extraBody }
+            : undefined,
+      };
+      // 清理并截断该 user 消息之后的所有消息
+      pruneRequestMetaFromIndex(targetIndex + 1);
       messages.value.splice(targetIndex + 1);
     } else {
       return;
     }
 
+    lastRequestMeta = {
+      headers: sendOpts.headers ? { ...sendOpts.headers } : undefined,
+      extraBody: sendOpts.extraBody ? { ...sendOpts.extraBody } : undefined,
+    };
     await runStreamTurn(promptToRun, sendOpts);
+    syncStorage();
   };
 
   /**
-   * 原位编辑指定用户消息并重新触发流式分支。
+   * 原位编辑指定用户消息并重新触发流式分支（支持覆盖透传请求选项）。
    *
    * @param messageId 目标用户消息标识符
    * @param newContent 修改后的新提问文本
+   * @param overrideOptions 可选的覆盖发送配置
    */
-  const editMessage = async (messageId: string, newContent: string): Promise<void> => {
+  const editMessage = async (
+    messageId: string,
+    newContent: string,
+    overrideOptions: SendMessageOptions = {},
+  ): Promise<void> => {
     const trimmed = newContent.trim();
     if (!trimmed) {
       return;
@@ -723,10 +909,34 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     }
 
     targetMsg.content = trimmed;
-    // 截断该消息之后的所有历史分支
+    if (overrideOptions.attachments !== undefined) {
+      targetMsg.attachments = overrideOptions.attachments;
+    }
+
+    const savedMeta = messageRequestMeta.get(targetMsg.id);
+    const mergedMeta: TransientRequestMeta = {
+      headers:
+        savedMeta?.headers || overrideOptions.headers
+          ? { ...savedMeta?.headers, ...overrideOptions.headers }
+          : undefined,
+      extraBody:
+        savedMeta?.extraBody || overrideOptions.extraBody
+          ? { ...savedMeta?.extraBody, ...overrideOptions.extraBody }
+          : undefined,
+    };
+    messageRequestMeta.set(targetMsg.id, mergedMeta);
+    lastRequestMeta = mergedMeta;
+
+    // 清理并截断该消息之后的所有历史分支
+    pruneRequestMetaFromIndex(targetIndex + 1);
     messages.value.splice(targetIndex + 1);
 
-    await runStreamTurn(trimmed, { attachments: targetMsg.attachments });
+    await runStreamTurn(trimmed, {
+      attachments: targetMsg.attachments,
+      headers: mergedMeta.headers,
+      extraBody: mergedMeta.extraBody,
+    });
+    syncStorage();
   };
 
   // 3. 确定性生命周期回收：组件卸载或作用域销毁时中断网络

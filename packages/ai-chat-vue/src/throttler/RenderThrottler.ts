@@ -146,6 +146,19 @@ export class RenderThrottler {
   }
 
   /**
+   * 原子清空在途缓冲并将已渲染正文直接替换为指定内容（用于输出护栏纠偏等场景）。
+   *
+   * @param nextText 替换后的完整文本
+   */
+  public replaceText(nextText: string): void {
+    this.cancelScheduled();
+    this.pendingBatch = '';
+    this.charQueue = [];
+    this.renderedText = nextText;
+    this.options.onUpdate(this.renderedText, nextText);
+  }
+
+  /**
    * 确定性销毁与定时器资源回收。
    */
   public dispose(): void {
