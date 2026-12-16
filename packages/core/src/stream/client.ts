@@ -13,7 +13,13 @@ import { BusinessException } from '../contracts';
 import { authManager as defaultAuthManager, type AuthManager } from '../auth';
 import { tenantManager as defaultTenantManager, type TenantManager } from '../tenant';
 import { SseParser } from './parser';
-import type { SseEvent, StreamClient, StreamClientOptions, StreamRequestOptions } from './types';
+import type {
+  SseEvent,
+  StreamClient,
+  StreamClientOptions,
+  StreamHeadersConfig,
+  StreamRequestOptions,
+} from './types';
 
 /**
  * 异步延迟等待（支持 AbortSignal 即时中断唤醒）。
@@ -65,7 +71,7 @@ export class DefaultStreamClient implements StreamClient {
   readonly tenantManager: TenantManager;
 
   private readonly baseURL: string;
-  private readonly defaultHeaders: Record<string, string>;
+  private readonly defaultHeaders: StreamHeadersConfig;
   private readonly defaultReconnect: boolean;
   private readonly defaultMaxRetries: number;
   private readonly defaultRetryDelay: number;
@@ -147,39 +153,48 @@ export class DefaultStreamClient implements StreamClient {
         return;
       }
 
-      // 2. 组装请求头
-      const authHeaders = this.authManager.getHeaders();
-      const tenantHeaders = this.tenantManager.getHeaders();
-      const headers: Record<string, string> = {
-        Accept: 'text/event-stream, text/plain; charset=utf-8',
-        ...this.defaultHeaders,
-        ...authHeaders,
-        ...tenantHeaders,
-        ...customHeaders,
-      };
+      try {
+        // 2. 组装请求头（支持动态 defaultHeaders 工厂）
+        const resolvedDefaultHeaders =
+          typeof this.defaultHeaders === 'function'
+            ? await this.defaultHeaders()
+            : this.defaultHeaders;
 
-      if (lastEventId) {
-        headers['Last-Event-ID'] = lastEventId;
-      }
+        if (signal?.aborted) {
+          return;
+        }
 
-      let payload: BodyInit | undefined;
-      if (body !== undefined && body !== null) {
-        if (
-          typeof body === 'string' ||
-          (typeof Blob !== 'undefined' && body instanceof Blob) ||
-          (typeof FormData !== 'undefined' && body instanceof FormData) ||
-          (typeof ArrayBuffer !== 'undefined' && body instanceof ArrayBuffer)
-        ) {
-          payload = body as BodyInit;
-        } else {
-          payload = JSON.stringify(body);
-          if (!headers['Content-Type']) {
-            headers['Content-Type'] = 'application/json';
+        const authHeaders = this.authManager.getHeaders();
+        const tenantHeaders = this.tenantManager.getHeaders();
+        const headers: Record<string, string> = {
+          Accept: 'text/event-stream, text/plain; charset=utf-8',
+          ...resolvedDefaultHeaders,
+          ...authHeaders,
+          ...tenantHeaders,
+          ...customHeaders,
+        };
+
+        if (lastEventId) {
+          headers['Last-Event-ID'] = lastEventId;
+        }
+
+        let payload: BodyInit | undefined;
+        if (body !== undefined && body !== null) {
+          if (
+            typeof body === 'string' ||
+            (typeof Blob !== 'undefined' && body instanceof Blob) ||
+            (typeof FormData !== 'undefined' && body instanceof FormData) ||
+            (typeof ArrayBuffer !== 'undefined' && body instanceof ArrayBuffer)
+          ) {
+            payload = body as BodyInit;
+          } else {
+            payload = JSON.stringify(body);
+            if (!headers['Content-Type']) {
+              headers['Content-Type'] = 'application/json';
+            }
           }
         }
-      }
 
-      try {
         const fetchFn =
           this.customFetch ??
           (typeof fetch !== 'undefined'

@@ -101,6 +101,12 @@ export interface StreamRequestOptions {
 }
 
 /**
+ * 流式请求头静态字典或动态生成工厂函数。
+ */
+export type StreamHeadersConfig =
+  Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>);
+
+/**
  * 流式客户端构造与实例级配置选项。
  */
 export interface StreamClientOptions {
@@ -120,9 +126,9 @@ export interface StreamClientOptions {
   tenantManager?: TenantManager;
 
   /**
-   * 客户端默认附加请求头。
+   * 客户端默认附加请求头（支持静态字典或动态请求头工厂函数）。
    */
-  defaultHeaders?: Record<string, string>;
+  defaultHeaders?: StreamHeadersConfig;
 
   /**
    * 客户端全局默认是否启用断线重连。默认为 false。

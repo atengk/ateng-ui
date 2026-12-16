@@ -337,5 +337,37 @@ describe('StreamClient & SseParser (Web 原生流式响应与 SSE 客户端)', (
         retry: undefined,
       });
     });
+
+    it('应支持通过函数形式的 defaultHeaders 动态生成同步或异步请求头', async () => {
+      let seq = 0;
+      const capturedHeaders: Record<string, string>[] = [];
+
+      const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        capturedHeaders.push((init?.headers ?? {}) as Record<string, string>);
+        return createMockStreamResponse(['data: ok\n\n']);
+      });
+
+      const client = createStreamClient({
+        fetch: mockFetch as unknown as typeof fetch,
+        defaultHeaders: async () => {
+          seq++;
+          return {
+            'X-Dynamic-Seq': String(seq),
+            'X-Custom-Auth': 'custom-secret',
+          };
+        },
+      });
+
+      await client.subscribe('/api/chat', {
+        headers: { 'X-Per-Request': 'req-1' },
+      });
+      await client.subscribe('/api/chat');
+
+      expect(capturedHeaders).toHaveLength(2);
+      expect(capturedHeaders[0]['X-Dynamic-Seq']).toBe('1');
+      expect(capturedHeaders[0]['X-Custom-Auth']).toBe('custom-secret');
+      expect(capturedHeaders[0]['X-Per-Request']).toBe('req-1');
+      expect(capturedHeaders[1]['X-Dynamic-Seq']).toBe('2');
+    });
   });
 });
