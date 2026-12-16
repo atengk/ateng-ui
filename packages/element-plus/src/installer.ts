@@ -8,7 +8,9 @@
  * @since 2026-10-21
  */
 
-import type { App, Component, Plugin } from 'vue';
+import type { App, Component, MaybeRefOrGetter, Plugin } from 'vue';
+import { installAtengLocale } from './locale/context';
+import type { AtengLocaleInput } from './locale/types';
 import { AtengDialog } from './components/dialog';
 import { AtengSecretOnceDialog } from './components/secret-once-dialog';
 import { AtengDrawer } from './components/drawer';
@@ -73,6 +75,11 @@ export interface AtengElementPlusOptions {
    * 全局字典数据源提供者接口。
    */
   dictProvider?: DictProvider;
+
+  /**
+   * 全局组件国际化语言包或局部覆写配置（支持普通对象、Ref 或 Getter）。
+   */
+  locale?: MaybeRefOrGetter<AtengLocaleInput | undefined>;
 }
 
 /**
@@ -155,12 +162,13 @@ export function install(app: App, options?: AtengElementPlusOptions): void {
   app.directive('watermark', vWatermark);
   app.directive('skeleton', vSkeleton);
 
-  // 4. 全局注入与绑定 DictManager
+  // 4. 全局注入与绑定 DictManager 及国际化上下文
   app.config.globalProperties.$dictManager = DictManager;
   app.provide('DICT_MANAGER', DictManager);
   if (options?.dictProvider) {
     DictManager.setProvider(options.dictProvider);
   }
+  installAtengLocale(app, options?.locale);
 }
 
 /**

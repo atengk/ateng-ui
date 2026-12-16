@@ -17,6 +17,7 @@ import { ref, shallowRef, computed, watch } from 'vue';
 import { ElTable, ElTableColumn, ElPagination, ElButton, ElAlert, ElMessage } from 'element-plus';
 import { saveBlobAsFile } from '@atengk/core';
 import { useExcel } from '@atengk/vue';
+import { formatLocaleMessage, useAtengLocale } from '../../locale';
 import type {
   AtengExcelFeedbackProps,
   AtengExcelFeedbackEmits,
@@ -30,11 +31,9 @@ defineOptions({
   name: 'AtengExcelFeedback',
 });
 
-const DEFAULT_FEEDBACK_FILENAME = '导入错误明细批注.xlsx';
-
 const props = withDefaults(defineProps<AtengExcelFeedbackProps>(), {
   modelValue: false,
-  title: '导入校验失败',
+  title: undefined,
   errors: () => [],
   totalFailCount: undefined,
   fileUrl: undefined,
@@ -42,18 +41,30 @@ const props = withDefaults(defineProps<AtengExcelFeedbackProps>(), {
   fileName: undefined,
   width: '720px',
   showCopy: true,
-  copyText: '复制错误信息',
-  downloadText: '下载标红批注 Excel',
-  closeText: '关闭',
+  copyText: undefined,
+  downloadText: undefined,
+  closeText: undefined,
   pageSize: 10,
   allowCsvFallback: true,
-  csvFileName: '导入错误清单.csv',
-  downloadCsvText: '导出错误清单 (CSV)',
+  csvFileName: undefined,
+  downloadCsvText: undefined,
   destroyOnClose: false,
   appendToBody: true,
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengExcelFeedbackEmits>();
+
+const locale = useAtengLocale(() => (props.locale ? { excelFeedback: props.locale } : undefined));
+const resolvedTitle = computed(() => props.title ?? locale.value.excelFeedback.title);
+const resolvedCopyText = computed(() => props.copyText ?? locale.value.excelFeedback.copy);
+const resolvedDownloadText = computed(
+  () => props.downloadText ?? locale.value.excelFeedback.download,
+);
+const resolvedCloseText = computed(() => props.closeText ?? locale.value.excelFeedback.close);
+const resolvedDownloadCsvText = computed(
+  () => props.downloadCsvText ?? locale.value.excelFeedback.downloadCsv,
+);
 
 const dialogRef = shallowRef<AtengDialogInstance | null>(null);
 const currentPage = ref(1);
@@ -61,7 +72,7 @@ const internalActionLoading = ref(false);
 
 // 1. 集成 @atengk/vue 的 useExcel 核心状态机
 const { downloadFeedback, exporting } = useExcel({
-  defaultFeedbackFilename: DEFAULT_FEEDBACK_FILENAME,
+  defaultFeedbackFilename: locale.value.excelFeedback.defaultFileName,
 });
 
 const downloadLoading = computed(() => exporting.value || internalActionLoading.value);
@@ -92,9 +103,14 @@ const isTruncated = computed<boolean>(() => {
 
 const alertTitle = computed<string>(() => {
   if (isTruncated.value && normalizedTotalFailCount.value !== undefined) {
-    return `总计失败 ${normalizedTotalFailCount.value} 条，当前仅预览前 ${totalErrors.value} 条，完整出错行请下载纠错/批注文件`;
+    return formatLocaleMessage(locale.value.excelFeedback.truncatedAlert, {
+      total: normalizedTotalFailCount.value,
+      preview: totalErrors.value,
+    });
   }
-  return `共校验发现 ${totalErrors.value} 条错误记录，请根据下方明细修正后重新导入`;
+  return formatLocaleMessage(locale.value.excelFeedback.summaryAlert, {
+    total: totalErrors.value,
+  });
 });
 
 /**
@@ -133,7 +149,10 @@ function formatErrorText(items: ExcelFeedbackItem[]): string {
   return items
     .map(item => {
       const col = item.columnName ? `[${item.columnName}] ` : '';
-      return `第 ${item.rowNum} 行 ${col}${item.errorMessage}`;
+      const rowPrefix = formatLocaleMessage(locale.value.excelFeedback.rowLabel, {
+        row: item.rowNum,
+      });
+      return `${rowPrefix} ${col}${item.errorMessage}`;
     })
     .join('\n');
 }
@@ -183,7 +202,7 @@ async function copyErrors(): Promise<boolean> {
   const success = await copyToClipboard(text);
   if (success) {
     emit('copy', text);
-    ElMessage.success('复制成功');
+    ElMessage.success(locale.value.excelFeedback.copySuccess);
   }
   return success;
 }
@@ -233,7 +252,13 @@ function escapeCsvCell(cell: unknown): string {
  * 彻底消除 Windows Excel 打开中文乱码顽疾。
  */
 function generateErrorCsv(items: ExcelFeedbackItem[]): string {
-  const headers = ['行号', '列名/字段', '错误原因', '提交原始值'];
+  const fbLocale = locale.value.excelFeedback;
+  const headers = [
+    fbLocale.colRowNum,
+    fbLocale.colColumnName,
+    fbLocale.colErrorMessage,
+    fbLocale.colRawValue,
+  ];
   const headerLine = headers.map(escapeCsvCell).join(',');
   const rows = items.map(item => {
     return [
@@ -251,7 +276,7 @@ function generateErrorCsv(items: ExcelFeedbackItem[]): string {
  */
 async function exportErrorsAsCsv(): Promise<boolean> {
   if (safeErrors.value.length === 0) {
-    ElMessage.warning('暂无错误明细可供导出');
+    ElMessage.warning(locale.value.excelFeedback.noErrorsToExport);
     return false;
   }
 
@@ -259,11 +284,11 @@ async function exportErrorsAsCsv(): Promise<boolean> {
   try {
     const csvContent = generateErrorCsv(safeErrors.value);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const targetName = props.csvFileName || '导入错误清单.csv';
+    const targetName = props.csvFileName || locale.value.excelFeedback.csvFileName;
 
     const success = saveBlobAsFile(blob, targetName, { revokeDelay: 0 });
     if (success) {
-      ElMessage.success('导出错误清单成功');
+      ElMessage.success(locale.value.excelFeedback.exportCsvSuccess);
       emit('download-success', targetName);
       return true;
     }
@@ -299,7 +324,7 @@ defineExpose<AtengExcelFeedbackExpose>({
     ref="dialogRef"
     class="at-excel-feedback"
     :model-value="modelValue"
-    :title="title"
+    :title="resolvedTitle"
     :width="width"
     :destroy-on-close="destroyOnClose"
     :append-to-body="appendToBody"
@@ -318,13 +343,27 @@ defineExpose<AtengExcelFeedbackExpose>({
 
     <!-- 2. 结构化错误明细表格 -->
     <el-table :data="pagedData" border stripe class="at-excel-feedback__table" max-height="360">
-      <el-table-column prop="rowNum" label="行号" width="90" align="center" />
-      <el-table-column prop="columnName" label="列名/字段" width="160" align="center">
+      <el-table-column
+        prop="rowNum"
+        :label="locale.excelFeedback.colRowNum"
+        width="90"
+        align="center"
+      />
+      <el-table-column
+        prop="columnName"
+        :label="locale.excelFeedback.colColumnName"
+        width="160"
+        align="center"
+      >
         <template #default="{ row }">
           <span>{{ row.columnName || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="errorMessage" label="错误原因" min-width="240">
+      <el-table-column
+        prop="errorMessage"
+        :label="locale.excelFeedback.colErrorMessage"
+        min-width="240"
+      >
         <template #default="{ row }">
           <span class="at-excel-feedback__error-reason">{{ row.errorMessage }}</span>
         </template>
@@ -353,7 +392,7 @@ defineExpose<AtengExcelFeedbackExpose>({
             :disabled="totalErrors === 0"
             @click="copyErrors"
           >
-            {{ copyText }}
+            {{ resolvedCopyText }}
           </el-button>
           <el-button
             v-if="hasAnnotatedFile"
@@ -362,7 +401,7 @@ defineExpose<AtengExcelFeedbackExpose>({
             :loading="downloadLoading"
             @click="downloadAnnotatedExcel"
           >
-            {{ downloadText }}
+            {{ resolvedDownloadText }}
           </el-button>
           <el-button
             v-else-if="allowCsvFallback"
@@ -373,12 +412,12 @@ defineExpose<AtengExcelFeedbackExpose>({
             :loading="downloadLoading"
             @click="exportErrorsAsCsv"
           >
-            {{ downloadCsvText }}
+            {{ resolvedDownloadCsvText }}
           </el-button>
         </div>
         <div class="at-excel-feedback__footer-close">
           <el-button @click="handleClose">
-            {{ closeText }}
+            {{ resolvedCloseText }}
           </el-button>
         </div>
       </div>

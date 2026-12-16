@@ -6,6 +6,7 @@
  */
 
 import type { ComputedRef } from 'vue';
+import type { AtengExcelExportLocale, LocaleDeepPartial } from '../../locale/types';
 
 export type ExcelExportMode = 'button' | 'dropdown';
 export type ExcelExportType = 'all' | 'selected';
@@ -125,6 +126,11 @@ export interface AtengExcelExportProps {
    * 根容器自定义样式类名。
    */
   customClass?: string;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengExcelExportLocale>;
 }
 
 /**

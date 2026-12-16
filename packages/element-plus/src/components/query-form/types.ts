@@ -7,6 +7,7 @@
 
 import type { Ref } from 'vue';
 import type { FormInstance } from 'element-plus';
+import type { AtengQueryFormLocale, LocaleDeepPartial } from '../../locale/types';
 
 /**
  * 查询表单可直连的分页状态机最小结构化契约（零 any 兼容 @atengk/vue 的 UsePaginationResult）。
@@ -207,6 +208,11 @@ export interface AtengQueryFormProps<T extends object = Record<string, unknown>>
    * 根容器自定义样式类名。
    */
   customClass?: string;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengQueryFormLocale>;
 }
 
 /**

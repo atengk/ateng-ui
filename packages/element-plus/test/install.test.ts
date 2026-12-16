@@ -13,6 +13,7 @@ import AtengElementPlus, {
   install,
   installer,
   VERSION,
+  enUS,
   AtengAnchor,
   AtengCard,
   AtengCardGroup,
@@ -274,5 +275,21 @@ describe('全局插件安装器与统一导出规范测试', () => {
     const btn = wrapper.find('#global-copy-btn');
     await btn.trigger('click');
     expect(writeTextMock).toHaveBeenCalledWith('来自全局指令的内容');
+  });
+
+  it('全局安装透传 locale 选项后，全局组件自动应用对应语言包', async () => {
+    const TestRoot = defineComponent({
+      template: '<AtEmpty id="global-en-empty" />',
+    });
+
+    wrapper = mount(TestRoot, {
+      global: {
+        plugins: [[AtengElementPlus, { locale: enUS }]],
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+
+    expect(wrapper.find('#global-en-empty').text()).toContain(enUS.empty.empty);
   });
 });

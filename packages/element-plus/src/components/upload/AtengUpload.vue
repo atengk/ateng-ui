@@ -26,6 +26,7 @@ import {
   type UploadRequestOptions,
 } from 'element-plus';
 import { useUpload, type UploadStatus, type UploadChunkStatus } from '@atengk/vue';
+import { formatLocaleMessage, useAtengLocale } from '../../locale';
 import type { AtengUploadProps, AtengUploadEmits, AtengUploadExpose } from './types';
 import AtengFilePreview from '../file-preview/AtengFilePreview.vue';
 
@@ -68,10 +69,12 @@ const props = withDefaults(defineProps<AtengUploadProps>(), {
   beforeUpload: undefined,
   beforeRemove: undefined,
   httpRequest: undefined,
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengUploadEmits>();
 const attrs = useAttrs();
+const locale = useAtengLocale(() => (props.locale ? { upload: props.locale } : undefined));
 
 const rootClass = computed(() => attrs.class);
 const rootStyle = computed(() => attrs.style as StyleValue);
@@ -105,7 +108,7 @@ const {
     if (typeof props.customUploadChunk === 'function') {
       return await props.customUploadChunk(chunk, signal);
     }
-    throw new Error('分片上传模式下必须提供 customUploadChunk 回调执行器');
+    throw new Error(locale.value.upload.missingChunkUploaderError);
   },
   onProgress: (progress, loaded, total) => {
     emit('chunk-progress', progress, loaded, total);
@@ -162,14 +165,22 @@ async function handleBeforeUpload(rawFile: UploadRawFile): Promise<boolean> {
   // A. 大小拦截校验
   if (typeof props.maxSize === 'number' && props.maxSize > 0 && rawFile.size > props.maxSize) {
     emit('size-exceed', rawFile, props.maxSize);
-    ElMessage.error(`文件大小超出限制，最大允许 ${formatBytes(props.maxSize)}`);
+    ElMessage.error(
+      formatLocaleMessage(locale.value.upload.sizeExceed, {
+        maxSize: formatBytes(props.maxSize),
+      }),
+    );
     return false;
   }
 
   // B. 格式拦截校验
   if (props.accept && !matchesAccept(rawFile, props.accept)) {
     emit('type-reject', rawFile, props.accept);
-    ElMessage.error(`文件格式不符合要求，仅支持 ${props.accept}`);
+    ElMessage.error(
+      formatLocaleMessage(locale.value.upload.typeReject, {
+        accept: props.accept,
+      }),
+    );
     return false;
   }
 
@@ -225,7 +236,7 @@ const previewFileName = ref('');
 const previewRawFile = ref<File | Blob | undefined>(undefined);
 
 const previewTitleComputed = computed(() => {
-  return props.previewTitle || previewFileName.value || '文件预览';
+  return props.previewTitle || previewFileName.value || locale.value.upload.previewTitle;
 });
 
 // 跟踪本地生成的 ObjectURL 映射与当前预览的 ObjectURL
@@ -254,7 +265,7 @@ async function handlePreview(uploadFile: UploadFile): Promise<void> {
 
   // 上传中防误触保护守卫
   if (uploadFile.status === 'uploading' || (props.chunk && uploading.value)) {
-    ElMessage.warning('文件正在上传中，请稍候预览');
+    ElMessage.warning(locale.value.upload.uploadingPreviewWarning);
     return;
   }
 
@@ -314,34 +325,36 @@ onUnmounted(() => {
 
 // 7. 进度条状态文本转换
 function getStatusText(status: UploadStatus): string {
+  const statusLocale = locale.value.upload.status;
   switch (status) {
     case 'uploading':
-      return '上传中';
+      return statusLocale.uploading;
     case 'paused':
-      return '已暂停';
+      return statusLocale.paused;
     case 'success':
-      return '上传成功';
+      return statusLocale.success;
     case 'error':
-      return '上传失败';
+      return statusLocale.error;
     case 'canceled':
-      return '已取消';
+      return statusLocale.canceled;
     default:
-      return '就绪';
+      return statusLocale.idle;
   }
 }
 
 function getChunkStatusText(status: UploadChunkStatus): string {
+  const chunkStatusLocale = locale.value.upload.chunkStatus;
   switch (status) {
     case 'pending':
-      return '等待中';
+      return chunkStatusLocale.pending;
     case 'uploading':
-      return '上传中';
+      return chunkStatusLocale.uploading;
     case 'success':
-      return '已完成';
+      return chunkStatusLocale.success;
     case 'error':
-      return '失败';
+      return chunkStatusLocale.error;
     case 'paused':
-      return '暂停';
+      return chunkStatusLocale.paused;
   }
 }
 
@@ -516,7 +529,7 @@ defineExpose<AtengUploadExpose>({
             plain
             @click="pause"
           >
-            暂停
+            {{ locale.upload.pause }}
           </el-button>
           <el-button
             v-if="uploadStatus === 'paused'"
@@ -525,7 +538,7 @@ defineExpose<AtengUploadExpose>({
             plain
             @click="resume"
           >
-            继续
+            {{ locale.upload.resume }}
           </el-button>
           <el-button
             v-if="uploadStatus === 'uploading' || uploadStatus === 'paused'"
@@ -534,7 +547,7 @@ defineExpose<AtengUploadExpose>({
             plain
             @click="cancelChunkUpload"
           >
-            取消
+            {{ locale.upload.cancel }}
           </el-button>
           <el-button
             v-if="uploadStatus === 'error'"
@@ -543,7 +556,7 @@ defineExpose<AtengUploadExpose>({
             plain
             @click="resume"
           >
-            重试
+            {{ locale.upload.retry }}
           </el-button>
         </div>
       </div>
@@ -556,7 +569,9 @@ defineExpose<AtengUploadExpose>({
           class="at-upload__chunk-item"
           :class="`is-${item.status}`"
         >
-          <span class="at-upload__chunk-item-title">分片 #{{ item.index + 1 }}</span>
+          <span class="at-upload__chunk-item-title">
+            {{ formatLocaleMessage(locale.upload.chunkIndex, { index: item.index + 1 }) }}
+          </span>
           <el-progress
             :percentage="item.progress"
             :status="

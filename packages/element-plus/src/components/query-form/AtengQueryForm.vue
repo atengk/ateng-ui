@@ -16,6 +16,7 @@
 import { ref, computed, onMounted, onUnmounted, inject, Comment, Fragment, type VNode } from 'vue';
 import { ElForm, ElButton, ElIcon, type FormInstance } from 'element-plus';
 import { useAntiFlicker } from '@atengk/vue';
+import { useAtengLocale } from '../../locale';
 import { vIdempotent } from '../../directives/idempotent/vIdempotent';
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../shared/context';
 import type {
@@ -40,10 +41,10 @@ const props = withDefaults(defineProps<AtengQueryFormProps<T>>(), {
   showCollapse: true,
   labelWidth: '',
   labelPosition: 'right',
-  searchText: '查询',
-  resetText: '重置',
-  collapseText: '收起',
-  expandText: '展开',
+  searchText: undefined,
+  resetText: undefined,
+  collapseText: undefined,
+  expandText: undefined,
   showSearch: true,
   showReset: true,
   autoSearchOnReset: true,
@@ -54,10 +55,17 @@ const props = withDefaults(defineProps<AtengQueryFormProps<T>>(), {
   gutter: 16,
   surface: 'card',
   customClass: '',
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengQueryFormEmits<T>>();
 const slots = defineSlots<AtengQueryFormSlots<T>>();
+
+const locale = useAtengLocale(() => (props.locale ? { queryForm: props.locale } : undefined));
+const resolvedSearchText = computed(() => props.searchText ?? locale.value.queryForm.search);
+const resolvedResetText = computed(() => props.resetText ?? locale.value.queryForm.reset);
+const resolvedCollapseText = computed(() => props.collapseText ?? locale.value.queryForm.collapse);
+const resolvedExpandText = computed(() => props.expandText ?? locale.value.queryForm.expand);
 
 // 1. 容器宽度监听与响应式列数计算 (ResizeObserver 容器感知断点)
 const formRef = ref<FormInstance>();
@@ -236,9 +244,10 @@ function getLabelVisualWeight(label: string): number {
 }
 
 const collapseSizerText = computed<string>(() => {
-  return getLabelVisualWeight(props.expandText) >= getLabelVisualWeight(props.collapseText)
-    ? props.expandText
-    : props.collapseText;
+  return getLabelVisualWeight(resolvedExpandText.value) >=
+    getLabelVisualWeight(resolvedCollapseText.value)
+    ? resolvedExpandText.value
+    : resolvedCollapseText.value;
 });
 
 // 6. 查询与重置交互调度
@@ -400,7 +409,7 @@ defineExpose<AtengQueryFormExpose<T>>({
                 />
               </svg>
             </template>
-            {{ searchText }}
+            {{ resolvedSearchText }}
           </el-button>
 
           <!-- 默认重置按钮 -->
@@ -424,7 +433,7 @@ defineExpose<AtengQueryFormExpose<T>>({
                 />
               </svg>
             </template>
-            {{ resetText }}
+            {{ resolvedResetText }}
           </el-button>
 
           <!-- 额外扩展插槽 -->
@@ -439,7 +448,7 @@ defineExpose<AtengQueryFormExpose<T>>({
             @click="toggleCollapse"
           >
             <span class="at-btn__label-stable" :data-sizer="collapseSizerText">
-              {{ isCollapsed ? expandText : collapseText }}
+              {{ isCollapsed ? resolvedExpandText : resolvedCollapseText }}
             </span>
             <el-icon class="at-query-form__collapse-icon" :class="{ 'is-expanded': !isCollapsed }">
               <svg viewBox="0 0 1024 1024" width="1em" height="1em" fill="currentColor">

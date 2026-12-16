@@ -84,6 +84,18 @@ Accepted (已接受)
   - 针对后端校验失败的行列与错误原因，在弹窗表格展示与复制的基础上，支持“下载标红批注 Excel”；接入 `useExcel({ defaultFeedbackFilename: '导入错误明细批注.xlsx' })`，遵循“显式非空 `fileName` > `Content-Disposition` 响应头 > 默认文件名”三级优先级，杜绝默认名称抢占服务端响应头文件名；
   - 若后端未返回批注文件，前端自动生成带 UTF-8 BOM 字符标记（`\uFEFF`）的 `导入错误清单.csv`，彻底根除中文版 Windows Excel 双击打开乱码的问题。
 
+### 6. 轻量零依赖国际化体系 (`AtengLocale` / `provideAtengLocale` / `useAtengLocale`，#410 演进)
+
+- **零外部 i18n 依赖与默认中文零回归**：
+  - 不引入 `vue-i18n` 等重型第三方依赖，内置完整 `zhCN` 中文默认语言包与可 Tree-shake 的 `enUS` 英文参考语言包；未配置任何 `provideAtengLocale` 或 `install(app, { locale })` 时，所有组件 100% 透明回退内置中文默认文案；
+- **多级级联深度合并与四级覆盖优先级**：
+  - `provideAtengLocale(MaybeRefOrGetter<AtengLocaleInput | undefined>)` 支持应用根部、组件子树级联深度合并（局部覆写保留上游语言包其余词条）；
+  - `useAtengLocale(localeOverride?)` 与高频组件共同遵循 `显式单项 Prop > 组件级 locale Prop > 上游/全局 provideAtengLocale > zhCN` 四级优先级，并将原 `withDefaults` 硬编码中文文案 Prop 下沉至 `undefined` 以便全局切换生效；
+- **双模插值格式化契约**：
+  - 带动态参数的词条统一采用 `string | ((params: TParams) => string)` 契约，既支持轻量 `{key}` 占位字符串，也允许调用方传入自定义函数处理英文单复数等复杂文法；
+- **首批高频基础设施全覆盖**：
+  - 优先覆盖 `AtengTable`、`AtengEmpty`（协同支撑表格空态/错误态）、`AtengQueryForm`、`AtengUpload`、`AtengExcelFeedback`、`AtengExcelExport`、`AtengDialog`，后续其余低频组件可基于同套 `useAtengLocale` 原语平滑渐进接入。
+
 ## 效果与权衡
 
 - **收益**：

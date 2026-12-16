@@ -7,6 +7,7 @@
 
 import type { Ref, ShallowRef } from 'vue';
 import type { AtengDialogInstance } from '../dialog';
+import type { AtengExcelFeedbackLocale, LocaleDeepPartial } from '../../locale/types';
 
 /**
  * 校验失败单条记录契约。
@@ -109,6 +110,10 @@ export interface AtengExcelFeedbackProps {
    * 是否追加至 body，默认为 true。
    */
   appendToBody?: boolean;
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengExcelFeedbackLocale>;
 }
 
 /**

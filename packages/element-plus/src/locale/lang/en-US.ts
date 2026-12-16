@@ -1,0 +1,110 @@
+/**
+ * `@atengk/element-plus` 可选英文语言包（支持按需 Tree-shaking）。
+ *
+ * @author Ateng
+ * @since 2026-12-16
+ */
+
+import type { AtengLocale } from '../types';
+
+export const enUS: AtengLocale = {
+  empty: {
+    empty: 'No Data',
+    search: 'No matching results found',
+    forbidden: 'Sorry, you do not have permission to access this page',
+    networkError: 'Network connection error, please check and try again',
+    serverError: 'Server error, please try again later',
+  },
+  table: {
+    retry: 'Retry',
+    searchEmptyDescription: 'No matching records found',
+    clearFilter: 'Clear Filters',
+    refresh: 'Refresh',
+    density: 'Density',
+    densityLarge: 'Loose',
+    densityDefault: 'Default',
+    densitySmall: 'Compact',
+    stripe: 'Stripe',
+    fullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit Fullscreen',
+    columnSetting: 'Column Settings',
+    columnDisplay: 'Columns ({visible}/{total})',
+    reset: 'Reset',
+    dragSortTitle: 'Drag to reorder',
+    selectedCount: '{count} selected',
+    clearSelection: 'Clear',
+  },
+  queryForm: {
+    search: 'Search',
+    reset: 'Reset',
+    collapse: 'Collapse',
+    expand: 'Expand',
+  },
+  upload: {
+    missingChunkUploaderError: 'customUploadChunk callback is required in chunked upload mode',
+    sizeExceed: 'File size exceeds the limit (max {maxSize})',
+    typeReject: 'Unsupported file type, only {accept} is allowed',
+    uploadingPreviewWarning: 'File is uploading, please wait before previewing',
+    previewTitle: 'File Preview',
+    pause: 'Pause',
+    resume: 'Resume',
+    cancel: 'Cancel',
+    retry: 'Retry',
+    chunkIndex: 'Chunk #{index}',
+    status: {
+      idle: 'Ready',
+      uploading: 'Uploading',
+      paused: 'Paused',
+      success: 'Uploaded',
+      error: 'Failed',
+      canceled: 'Canceled',
+    },
+    chunkStatus: {
+      pending: 'Pending',
+      uploading: 'Uploading',
+      success: 'Completed',
+      error: 'Failed',
+      paused: 'Paused',
+    },
+  },
+  excelFeedback: {
+    title: 'Import Validation Failed',
+    copy: 'Copy Errors',
+    copySuccess: 'Copied successfully',
+    download: 'Download Annotated Excel',
+    close: 'Close',
+    downloadCsv: 'Export Error List (CSV)',
+    csvFileName: 'import-errors.csv',
+    defaultFileName: 'import-error-annotations.xlsx',
+    truncatedAlert:
+      '{total} errors in total; previewing the first {preview}. Download the file for full details.',
+    summaryAlert: 'Found {total} validation errors. Please fix the rows below and import again.',
+    noErrorsToExport: 'No error details available to export',
+    exportCsvSuccess: 'Error list exported successfully',
+    rowLabel: 'Row {row}',
+    colRowNum: 'Row',
+    colColumnName: 'Column',
+    colErrorMessage: 'Error Reason',
+    colRawValue: 'Raw Value',
+  },
+  excelExport: {
+    text: 'Export',
+    defaultFileNamePrefix: 'export',
+    exportSuccess: 'Exported successfully',
+    missingAction: 'Export action is not configured',
+    exportFailed: 'Export failed, please try again',
+    exportSelected: 'Export Selected ({count})',
+    exportAll: 'Export All',
+  },
+  dialog: {
+    confirmText: 'Confirm',
+    cancelText: 'Cancel',
+    confirmOnCloseTitle: 'Confirm',
+    confirmOnCloseText: 'Are you sure you want to discard unsaved changes and close?',
+    confirmOnCloseConfirm: 'Discard & Close',
+    confirmOnCloseCancel: 'Keep Editing',
+    fullscreen: 'Fullscreen',
+    exitFullscreen: 'Restore',
+    close: 'Close',
+  },
+};

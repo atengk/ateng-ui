@@ -20,6 +20,7 @@ import {
   parseContentDispositionFilename,
   saveBlobAsFile,
 } from '@atengk/core';
+import { formatLocaleMessage, useAtengLocale } from '../../locale';
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../shared/context';
 import { IconExport } from './icons';
 import { isAsyncExportReceipt } from './utils';
@@ -47,14 +48,18 @@ const props = withDefaults(defineProps<AtengExcelExportProps>(), {
   size: undefined,
   plain: false,
   round: false,
-  text: '导出数据',
+  text: undefined,
   disabled: false,
   loading: false,
   customClass: '',
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengExcelExportEmits>();
 defineSlots<AtengExcelExportSlots>();
+
+const locale = useAtengLocale(() => (props.locale ? { excelExport: props.locale } : undefined));
+const resolvedText = computed(() => props.text ?? locale.value.excelExport.text);
 
 const currentInstance = getCurrentInstance();
 const tableContext = inject<AtengTableContext | null>(ATENG_TABLE_CONTEXT_KEY, null);
@@ -119,11 +124,14 @@ async function triggerExport(exportType?: ExcelExportType): Promise<void> {
         const explicitFilename = props.filename?.trim();
         const resolvedFilename =
           explicitFilename ||
-          parseContentDispositionFilename(getBlobDisposition(result), `export_${Date.now()}.xlsx`);
+          parseContentDispositionFilename(
+            getBlobDisposition(result),
+            `${locale.value.excelExport.defaultFileNamePrefix}_${Date.now()}.xlsx`,
+          );
 
         saveBlobAsFile(result, resolvedFilename, { revokeDelay: 0 });
         if (!props.silentSuccessMessage) {
-          ElMessage.success('导出数据成功');
+          ElMessage.success(locale.value.excelExport.exportSuccess);
         }
         emit('export-success', result);
       } else if (isAsyncExportReceipt(result)) {
@@ -142,16 +150,16 @@ async function triggerExport(exportType?: ExcelExportType): Promise<void> {
         }
       } else {
         if (!props.silentSuccessMessage) {
-          ElMessage.success('导出数据成功');
+          ElMessage.success(locale.value.excelExport.exportSuccess);
         }
         emit('export-success', result);
       }
     } else {
-      ElMessage.info('未配置 action 导出动作');
+      ElMessage.info(locale.value.excelExport.missingAction);
       emit('export-success', payload);
     }
   } catch (error) {
-    const msg = error instanceof Error ? error.message : '导出失败，请重试';
+    const msg = error instanceof Error ? error.message : locale.value.excelExport.exportFailed;
     ElMessage.error(msg);
     emit('export-error', error);
   } finally {
@@ -184,15 +192,15 @@ defineExpose<AtengExcelExportExpose>({
           :icon="IconExport"
         >
           <slot :loading="isLoading">
-            <span>{{ text }}</span>
+            <span>{{ resolvedText }}</span>
           </slot>
         </el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="selected" :disabled="selectedCount === 0">
-              导出选中数据 ({{ selectedCount }} 条)
+              {{ formatLocaleMessage(locale.excelExport.exportSelected, { count: selectedCount }) }}
             </el-dropdown-item>
-            <el-dropdown-item command="all"> 导出全部数据 </el-dropdown-item>
+            <el-dropdown-item command="all"> {{ locale.excelExport.exportAll }} </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -211,7 +219,7 @@ defineExpose<AtengExcelExportExpose>({
         @click="() => triggerExport()"
       >
         <slot :loading="isLoading">
-          <span>{{ text }}</span>
+          <span>{{ resolvedText }}</span>
           <span v-if="selectedCount > 0" class="at-excel-export__badge">
             ({{ selectedCount }})
           </span>

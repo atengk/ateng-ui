@@ -67,6 +67,7 @@ import {
 import { ATENG_TABLE_CONTEXT_KEY, type AtengTableContext } from '../shared/context';
 import type { PageQuery } from '@atengk/core';
 import { useSelection, type UseSelectionResult } from '@atengk/vue';
+import { formatLocaleMessage, splitLocaleMessage, useAtengLocale } from '../../locale';
 import type {
   AtengTableProps,
   AtengTableEmits,
@@ -123,10 +124,16 @@ const props = withDefaults(defineProps<AtengTableProps<T, TParams>>(), {
   searchEmptyDescription: undefined,
   errorDescription: undefined,
   customClass: '',
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengTableEmits<T>>();
 const slots = defineSlots<AtengTableSlots<T>>();
+
+const locale = useAtengLocale(() => (props.locale ? { table: props.locale } : undefined));
+const batchSelectedDisplay = computed(() =>
+  splitLocaleMessage(locale.value.table.selectedCount, { count: selectedCount.value }, 'count'),
+);
 
 // 1. 数据源、Loading 与异常状态解析
 const tableData = computed<T[]>(() => {
@@ -1186,7 +1193,7 @@ const renderTableEmptyContent = (): unknown => {
                   class: 'at-table__empty-retry-btn at-btn--loading-stable',
                   onClick: handleRefresh,
                 },
-                { default: () => '点击重试' },
+                { default: () => locale.value.table.retry },
               ),
             ],
           },
@@ -1201,7 +1208,9 @@ const renderTableEmptyContent = (): unknown => {
             status: 'search',
             imageSize: 120,
             description:
-              props.searchEmptyDescription || props.emptyDescription || '未找到符合条件的检索结果',
+              props.searchEmptyDescription ||
+              props.emptyDescription ||
+              locale.value.table.searchEmptyDescription,
           },
           {
             default: () => [
@@ -1213,7 +1222,7 @@ const renderTableEmptyContent = (): unknown => {
                   class: 'at-table__empty-reset-btn at-btn--loading-stable',
                   onClick: handleResetFromEmpty,
                 },
-                { default: () => '清空筛选条件' },
+                { default: () => locale.value.table.clearFilter },
               ),
             ],
           },
@@ -1324,13 +1333,17 @@ defineExpose<AtengTableExpose<T>>({
 
           <div v-if="hasEnabledTools" class="at-table__tools">
             <!-- 1. 刷新 -->
-            <el-tooltip v-if="isToolEnabled('refresh')" content="刷新" placement="top">
+            <el-tooltip
+              v-if="isToolEnabled('refresh')"
+              :content="locale.table.refresh"
+              placement="top"
+            >
               <button
                 type="button"
                 class="at-table__tool-btn"
                 :class="{ 'is-loading': isLoading }"
                 :disabled="isLoading"
-                aria-label="刷新"
+                :aria-label="locale.table.refresh"
                 @click="handleRefresh"
               >
                 <IconRefresh />
@@ -1344,8 +1357,12 @@ defineExpose<AtengTableExpose<T>>({
               @command="handleDensityCommand"
             >
               <div>
-                <el-tooltip content="密度" placement="top">
-                  <button type="button" class="at-table__tool-btn" aria-label="密度">
+                <el-tooltip :content="locale.table.density" placement="top">
+                  <button
+                    type="button"
+                    class="at-table__tool-btn"
+                    :aria-label="locale.table.density"
+                  >
                     <IconDensity />
                   </button>
                 </el-tooltip>
@@ -1356,31 +1373,35 @@ defineExpose<AtengTableExpose<T>>({
                     command="large"
                     :class="{ 'is-active': currentDensity === 'large' }"
                   >
-                    宽松
+                    {{ locale.table.densityLarge }}
                   </el-dropdown-item>
                   <el-dropdown-item
                     command="default"
                     :class="{ 'is-active': currentDensity === 'default' }"
                   >
-                    默认
+                    {{ locale.table.densityDefault }}
                   </el-dropdown-item>
                   <el-dropdown-item
                     command="small"
                     :class="{ 'is-active': currentDensity === 'small' }"
                   >
-                    紧凑
+                    {{ locale.table.densitySmall }}
                   </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
 
             <!-- 3. 斑马纹 -->
-            <el-tooltip v-if="isToolEnabled('stripe')" content="斑马纹" placement="top">
+            <el-tooltip
+              v-if="isToolEnabled('stripe')"
+              :content="locale.table.stripe"
+              placement="top"
+            >
               <button
                 type="button"
                 class="at-table__tool-btn"
                 :class="{ 'is-active': currentStripe }"
-                aria-label="斑马纹"
+                :aria-label="locale.table.stripe"
                 @click="toggleStripe"
               >
                 <IconStripe />
@@ -1390,14 +1411,14 @@ defineExpose<AtengTableExpose<T>>({
             <!-- 4. 全屏 -->
             <el-tooltip
               v-if="isToolEnabled('fullscreen')"
-              :content="isFullscreen ? '还原' : '全屏'"
+              :content="isFullscreen ? locale.table.exitFullscreen : locale.table.fullscreen"
               placement="top"
             >
               <button
                 type="button"
                 class="at-table__tool-btn"
                 :class="{ 'is-active': isFullscreen }"
-                :aria-label="isFullscreen ? '还原' : '全屏'"
+                :aria-label="isFullscreen ? locale.table.exitFullscreen : locale.table.fullscreen"
                 @click="toggleFullscreen"
               >
                 <IconFullscreenExit v-if="isFullscreen" />
@@ -1414,8 +1435,12 @@ defineExpose<AtengTableExpose<T>>({
             >
               <template #reference>
                 <div>
-                  <el-tooltip content="列设置" placement="top">
-                    <button type="button" class="at-table__tool-btn" aria-label="列设置">
+                  <el-tooltip :content="locale.table.columnSetting" placement="top">
+                    <button
+                      type="button"
+                      class="at-table__tool-btn"
+                      :aria-label="locale.table.columnSetting"
+                    >
                       <IconColumnSetting />
                     </button>
                   </el-tooltip>
@@ -1429,10 +1454,15 @@ defineExpose<AtengTableExpose<T>>({
                     :indeterminate="isColumnIndeterminate"
                     @change="handleToggleAllColumns"
                   >
-                    列展示 ({{ visibleColumnCount }}/{{ totalColumnCount }})
+                    {{
+                      formatLocaleMessage(locale.table.columnDisplay, {
+                        visible: visibleColumnCount,
+                        total: totalColumnCount,
+                      })
+                    }}
                   </el-checkbox>
                   <el-button link type="primary" size="small" @click="handleResetColumns">
-                    重置
+                    {{ locale.table.reset }}
                   </el-button>
                 </div>
                 <div class="at-table-column-setting__divider" />
@@ -1446,7 +1476,12 @@ defineExpose<AtengTableExpose<T>>({
                     @dragover.prevent="onColumnDragOver($event, index)"
                     @drop="onColumnDrop($event, index)"
                   >
-                    <span class="at-table-column-setting__handle" title="按住拖拽排序">⋮⋮</span>
+                    <span
+                      class="at-table-column-setting__handle"
+                      :title="locale.table.dragSortTitle"
+                    >
+                      ⋮⋮
+                    </span>
                     <el-checkbox
                       v-model="item.visible"
                       :label="item.label || item.prop || item.type"
@@ -1469,7 +1504,9 @@ defineExpose<AtengTableExpose<T>>({
           <div v-if="shouldShowBatchBar && selectedCount > 0" class="at-table__batch-bar">
             <div class="at-table__batch-bar-left">
               <span class="at-table__batch-bar-text">
-                已选择 <strong class="at-table__batch-bar-count">{{ selectedCount }}</strong> 项
+                <!-- prettier-ignore -->
+                <template v-if="batchSelectedDisplay.split">{{ batchSelectedDisplay.before }}<strong class="at-table__batch-bar-count">{{ selectedCount }}</strong>{{ batchSelectedDisplay.after }}</template>
+                <template v-else>{{ batchSelectedDisplay.text }}</template>
               </span>
               <el-button
                 link
@@ -1478,7 +1515,7 @@ defineExpose<AtengTableExpose<T>>({
                 class="at-table__batch-bar-clear"
                 @click="clearSelection"
               >
-                清空
+                {{ locale.table.clearSelection }}
               </el-button>
             </div>
             <div class="at-table__batch-bar-right">

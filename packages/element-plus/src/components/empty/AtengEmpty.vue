@@ -12,9 +12,9 @@
 
 import { computed } from 'vue';
 import { ElEmpty } from 'element-plus';
+import { useAtengLocale } from '../../locale';
 import type { AtengEmptyProps, AtengEmptySlots } from './types';
 import {
-  DEFAULT_STATUS_DESCRIPTIONS,
   IllustrationEmpty,
   IllustrationSearch,
   Illustration403,
@@ -31,17 +31,32 @@ const props = withDefaults(defineProps<AtengEmptyProps>(), {
   imageSize: 160,
   description: undefined,
   image: undefined,
+  locale: undefined,
 });
 
 defineSlots<AtengEmptySlots>();
 
-// 1. 计算呈现的描述文案（优先外部传入的 description，否则读取对应 status 的默认文案）
+const locale = useAtengLocale(() => (props.locale ? { empty: props.locale } : undefined));
+
+// 1. 计算呈现的描述文案（优先外部传入的 description，否则读取对应 status 的国际化默认文案）
 const currentDescription = computed(() => {
-  return (
-    props.description ??
-    DEFAULT_STATUS_DESCRIPTIONS[props.status] ??
-    DEFAULT_STATUS_DESCRIPTIONS.empty
-  );
+  if (props.description !== undefined) {
+    return props.description;
+  }
+  const emptyLocale = locale.value.empty;
+  switch (props.status) {
+    case 'search':
+      return emptyLocale.search;
+    case '403':
+      return emptyLocale.forbidden;
+    case 'network-error':
+      return emptyLocale.networkError;
+    case '500':
+      return emptyLocale.serverError;
+    case 'empty':
+    default:
+      return emptyLocale.empty;
+  }
 });
 
 // 2. 根据 status 动态计算对应的内置矢量插画组件

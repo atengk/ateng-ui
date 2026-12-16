@@ -7,6 +7,7 @@
 
 import type { VNode, MaybeRefOrGetter } from 'vue';
 import type { FormInstance } from 'element-plus';
+import type { AtengDialogLocale, LocaleDeepPartial } from '../../locale/types';
 
 /**
  * AtengDialog 属性契约。
@@ -132,6 +133,11 @@ export interface AtengDialogProps {
    * 弹窗自定义类名。
    */
   customClass?: string;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengDialogLocale>;
 }
 
 /**

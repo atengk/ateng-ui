@@ -6,6 +6,7 @@
  */
 
 import type { VNode } from 'vue';
+import type { AtengEmptyLocale, LocaleDeepPartial } from '../../locale/types';
 
 /**
  * 缺省态语义状态枚举类型。
@@ -37,6 +38,11 @@ export interface AtengEmptyProps {
    * 自定义图片外链地址（若传入则优先使用覆盖内置 SVG 插画）。
    */
   image?: string;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengEmptyLocale>;
 }
 
 /**

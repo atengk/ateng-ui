@@ -9,6 +9,7 @@ import type { ComputedRef, ShallowRef } from 'vue';
 import type { TableInstance } from 'element-plus';
 import type { PageQuery } from '@atengk/core';
 import type { UsePaginationResult, UseSelectionResult } from '@atengk/vue';
+import type { AtengTableLocale, LocaleDeepPartial } from '../../locale/types';
 
 /**
  * 表格列配置元数据接口。
@@ -331,6 +332,11 @@ export interface AtengTableProps<
    * 根容器自定义样式类名。
    */
   customClass?: string;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengTableLocale>;
 }
 
 /**

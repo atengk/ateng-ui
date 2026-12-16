@@ -14,6 +14,7 @@
 
 import { ref, computed, watch, toRef, toValue, type CSSProperties } from 'vue';
 import { ElDialog, ElButton, ElScrollbar, ElSkeleton, ElMessageBox } from 'element-plus';
+import { useAtengLocale } from '../../locale';
 import type {
   AtengDialogProps,
   AtengDialogEmits,
@@ -34,15 +35,15 @@ const props = withDefaults(defineProps<AtengDialogProps>(), {
   showFullscreen: true,
   draggable: true,
   maxHeight: 'calc(100vh - 240px)',
-  confirmText: '确定',
-  cancelText: '取消',
+  confirmText: undefined,
+  cancelText: undefined,
   showConfirm: true,
   showCancel: true,
   confirmLoading: undefined,
   beforeConfirm: undefined,
   formRef: undefined,
   confirmOnClose: false,
-  confirmOnCloseText: '确定要放弃未保存的修改并关闭吗？',
+  confirmOnCloseText: undefined,
   beforeClose: undefined,
   closeOnClickModal: false,
   closeOnPressEscape: true,
@@ -50,10 +51,19 @@ const props = withDefaults(defineProps<AtengDialogProps>(), {
   appendToBody: true,
   lazyRender: false,
   customClass: '',
+  locale: undefined,
 });
 
 const emit = defineEmits<AtengDialogEmits>();
 defineSlots<AtengDialogSlots>();
+
+const locale = useAtengLocale(() => (props.locale ? { dialog: props.locale } : undefined));
+
+const resolvedConfirmText = computed(() => props.confirmText ?? locale.value.dialog.confirmText);
+const resolvedCancelText = computed(() => props.cancelText ?? locale.value.dialog.cancelText);
+const resolvedConfirmOnCloseText = computed(
+  () => props.confirmOnCloseText ?? locale.value.dialog.confirmOnCloseText,
+);
 
 // 1. 全屏状态机与响应式视口探测 (< 768px)
 const internalFullscreen = ref(false);
@@ -129,11 +139,15 @@ const handleCloseRequest = (done: () => void, fromCancel = false) => {
   }
 
   if (props.confirmOnClose) {
-    ElMessageBox.confirm(props.confirmOnCloseText || '确定要放弃未保存的修改并关闭吗？', '提示', {
-      type: 'warning',
-      confirmButtonText: '确定关闭',
-      cancelButtonText: '继续编辑',
-    })
+    ElMessageBox.confirm(
+      resolvedConfirmOnCloseText.value,
+      locale.value.dialog.confirmOnCloseTitle,
+      {
+        type: 'warning',
+        confirmButtonText: locale.value.dialog.confirmOnCloseConfirm,
+        cancelButtonText: locale.value.dialog.confirmOnCloseCancel,
+      },
+    )
       .then(() => {
         executeClose();
       })
@@ -248,7 +262,7 @@ defineExpose<AtengDialogExpose>({
               class="at-dialog__action-btn"
               :class="{ 'is-disabled': isLoading }"
               :disabled="isLoading"
-              :title="isFullscreen ? '还原' : '全屏'"
+              :title="isFullscreen ? locale.dialog.exitFullscreen : locale.dialog.fullscreen"
               @click="toggleFullscreen"
             >
               <svg
@@ -276,7 +290,7 @@ defineExpose<AtengDialogExpose>({
               class="at-dialog__action-btn at-dialog__close-btn"
               :class="{ 'is-disabled': isLoading }"
               :disabled="isLoading"
-              title="关闭"
+              :title="locale.dialog.close"
               @click="close"
             >
               <svg viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor">
@@ -316,7 +330,7 @@ defineExpose<AtengDialogExpose>({
             :disabled="isLoading"
             @click="handleCancel"
           >
-            {{ cancelText }}
+            {{ resolvedCancelText }}
           </el-button>
           <el-button
             v-if="showConfirm"
@@ -325,7 +339,7 @@ defineExpose<AtengDialogExpose>({
             :loading="isLoading"
             @click="handleConfirm"
           >
-            {{ confirmText }}
+            {{ resolvedConfirmText }}
           </el-button>
         </slot>
       </div>

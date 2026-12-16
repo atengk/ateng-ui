@@ -6,6 +6,7 @@
  */
 
 import type { ShallowRef, DeepReadonly, Ref } from 'vue';
+import type { AtengUploadLocale, LocaleDeepPartial } from '../../locale/types';
 import type {
   ElUpload,
   UploadFile,
@@ -176,6 +177,11 @@ export interface AtengUploadProps<T = unknown> {
    * 覆盖默认的上传行为，自定义直传执行器（仅在 chunk 为 false 的非分片模式下生效；开启分片模式后由内置分片协调器接管）。
    */
   httpRequest?: (options: UploadRequestOptions) => XMLHttpRequest | Promise<unknown>;
+
+  /**
+   * 组件级局部国际化词条覆写。
+   */
+  locale?: LocaleDeepPartial<AtengUploadLocale>;
 }
 
 /**

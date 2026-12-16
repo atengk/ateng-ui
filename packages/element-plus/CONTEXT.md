@@ -323,3 +323,25 @@ _Avoid_: AliasOnlyNaming, UnsyncedShortName
 **`installer` / `install` / `VERSION`**:
 `@atengk/element-plus` 显式插件安装入口（`install(app, options)` 及默认导出 `installer`，按需注册全套组件、别名与指令，严禁顶层 import 自注册副作用）与对外暴露的运行时版本号常量 `VERSION`。
 _Avoid_: AutoInstall, SideEffectImport, HardcodedStaleVersion
+
+## 国际化与本地化契约
+
+**AtengLocale**:
+`@atengk/element-plus` 内置强类型嵌套组件文案字典契约，默认内置 `zhCN` 中文语言包并提供可 Tree-shake 的 `enUS` 英文语言包；支持组件局部 `locale` 属性、子树/全局上下文及默认中文的多级回落解析，零外部 i18n 插件强依赖。
+_Avoid_: I18nMessages, LangPack, LocaleConfig, VueI18nAdapter
+
+**AtengLocaleInput**:
+支持局部深度覆写的宽松输入类型（`DeepPartial<AtengLocale>`），允许调用方仅覆盖目标组件或特定词条，未指定词条自动继承上游注入或回退至内置中文默认字典。
+_Avoid_: PartialLang, CustomMessages, LocalePatch
+
+**provideAtengLocale**:
+在 Vue 应用或组件子树作用域提供响应式国际化文案字典（支持静态对象、`Ref` 或 Getter）的依赖注入原语。
+_Avoid_: setLocaleMessages, provideI18n, registerLang
+
+**useAtengLocale**:
+解析当前组件作用域生效的响应式只读 `AtengLocale` 字典视图及轻量模板插值格式化能力（支持 `{key}` 占位字符串与自定义格式化函数）的组合式原语，未配置任何 Provider 时透明回退 `zhCN`。
+_Avoid_: useI18n, useT, useMessages, getLocaleText
+
+**zhCN / enUS**:
+`@atengk/element-plus` 对外导出的标准内置简体中文默认语言包与可选英文语言包常量。
+_Avoid_: zhCnPack, enUsPack, cnMessages, enMessages

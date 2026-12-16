@@ -12,6 +12,15 @@ import AtengElementPlus, {
   VERSION,
   install,
   installer,
+  // 轻量国际化上下文与内置语言包
+  ATENG_LOCALE_KEY,
+  zhCN,
+  enUS,
+  deepMergeLocale,
+  provideAtengLocale,
+  useAtengLocale,
+  formatLocaleMessage,
+  splitLocaleMessage,
   // 指令集
   vPermission,
   vRole,
@@ -118,9 +127,40 @@ import AtengElementPlus, {
   type AtengTableProps,
   type TableColumnKey,
   type AtengQueryFormField,
+  type AtengLocale,
+  type AtengLocaleInput,
+  type LocaleTemplate,
+  type LocaleDeepPartial,
 } from '../src/index';
 
 describe('@atengk/element-plus 顶级具名导出全景规范测试', () => {
+  it('完整导出轻量国际化原语、内置语言包与字典类型', () => {
+    expect(ATENG_LOCALE_KEY).toBeTypeOf('symbol');
+    expect(zhCN.empty.empty).toBe('暂无数据');
+    expect(enUS.empty.empty).toBe('No Data');
+    expect(typeof deepMergeLocale).toBe('function');
+    expect(typeof provideAtengLocale).toBe('function');
+    expect(typeof useAtengLocale).toBe('function');
+    expect(typeof formatLocaleMessage).toBe('function');
+    expect(typeof splitLocaleMessage).toBe('function');
+
+    const localeCheck: AtengLocale = zhCN;
+    const partialLocaleCheck: AtengLocaleInput = {
+      dialog: { confirmText: 'OK' },
+      table: {
+        selectedCount: (({ count }: { count: number }) => `${count} selected`) as LocaleTemplate<{
+          count: number;
+        }>,
+      },
+    };
+    const deepPartialDialog: LocaleDeepPartial<AtengLocale['dialog']> = {
+      cancelText: 'Back',
+    };
+    expect(localeCheck.dialog.confirmText).toBe('确定');
+    expect(partialLocaleCheck.dialog?.confirmText).toBe('OK');
+    expect(deepPartialDialog.cancelText).toBe('Back');
+  });
+
   it('正确导出版本、全局安装器与默认导出', () => {
     expect(VERSION).toBe(pkg.version);
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+(?:-[\w.]+)?$/);
