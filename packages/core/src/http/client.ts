@@ -93,6 +93,7 @@ export class DefaultHttpClient implements HttpClient {
       retryDelay = 1000,
       shouldRetry,
       onUnauthorized,
+      getLocale,
       axiosConfig = {},
     } = options;
 
@@ -126,6 +127,7 @@ export class DefaultHttpClient implements HttpClient {
       defaultRetryDelay: retryDelay,
       defaultShouldRetry: shouldRetry,
       onUnauthorized,
+      getLocale,
     });
   }
 

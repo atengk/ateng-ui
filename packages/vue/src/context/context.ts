@@ -6,12 +6,19 @@
  */
 
 import {
+  computed,
   hasInjectionContext,
   inject,
+  isReadonly,
+  isRef,
   provide,
+  readonly,
+  ref,
+  toValue,
   type App,
   type InjectionKey,
   type Plugin,
+  type Ref,
 } from 'vue';
 import { http, authManager, tenantManager } from '@atengk/core';
 import type { AtengVueContext, AtengVueOptions } from './types';
@@ -49,6 +56,92 @@ export function provideAtengConfig(options: AtengVueOptions): void {
 }
 
 /**
+ * 基于 WeakMap 缓存静态字符串或 Getter 形式的局部覆写状态，避免污染注入选项且无泄漏。
+ */
+interface LocaleOverrideState {
+  staticRef?: Ref<string | undefined>;
+  hasOverride: boolean;
+  overrideValue: string | undefined;
+  overriddenFrom: string | undefined;
+  tick: Ref<number>;
+}
+
+const localeStateMap = new WeakMap<AtengVueOptions, LocaleOverrideState>();
+
+/**
+ * 解析并构建可选响应式只读语种视图与切换器；未配置时返回空对象以保持零副作用。
+ */
+function resolveLocaleBindings(
+  injected: AtengVueOptions,
+): Pick<AtengVueContext, 'locale' | 'setLocale'> {
+  const { locale: rawLocale, onLocaleChange } = injected;
+  if (rawLocale === undefined && !onLocaleChange) {
+    return {};
+  }
+
+  let localeView: Readonly<Ref<string | undefined>> | undefined;
+  let setLocale: ((nextLocale: string) => void) | undefined;
+
+  if (rawLocale !== undefined) {
+    if (isRef(rawLocale) && !isReadonly(rawLocale)) {
+      const writableRef = rawLocale as Ref<string | undefined>;
+      localeView = readonly(writableRef) as Readonly<Ref<string | undefined>>;
+      setLocale = (nextLocale: string) => {
+        writableRef.value = nextLocale;
+        onLocaleChange?.(nextLocale);
+      };
+    } else {
+      let state = localeStateMap.get(injected);
+      if (!state) {
+        state = {
+          staticRef: typeof rawLocale === 'string' ? ref<string | undefined>(rawLocale) : undefined,
+          hasOverride: false,
+          overrideValue: undefined,
+          overriddenFrom: undefined,
+          tick: ref(0),
+        };
+        localeStateMap.set(injected, state);
+      }
+
+      if (state.staticRef) {
+        const staticRef = state.staticRef;
+        localeView = readonly(staticRef) as Readonly<Ref<string | undefined>>;
+        setLocale = (nextLocale: string) => {
+          staticRef.value = nextLocale;
+          onLocaleChange?.(nextLocale);
+        };
+      } else {
+        const capturedState = state;
+        localeView = computed<string | undefined>(() => {
+          void capturedState.tick.value;
+          const externalVal = toValue(rawLocale);
+          if (capturedState.hasOverride && externalVal === capturedState.overriddenFrom) {
+            return capturedState.overrideValue;
+          }
+          return externalVal;
+        });
+        setLocale = (nextLocale: string) => {
+          capturedState.overriddenFrom = toValue(rawLocale);
+          capturedState.overrideValue = nextLocale;
+          capturedState.hasOverride = true;
+          capturedState.tick.value++;
+          onLocaleChange?.(nextLocale);
+        };
+      }
+    }
+  } else if (onLocaleChange) {
+    setLocale = (nextLocale: string) => {
+      onLocaleChange(nextLocale);
+    };
+  }
+
+  return {
+    locale: localeView,
+    setLocale,
+  };
+}
+
+/**
  * 将可选配置规范化为完整的 @atengk/vue 上下文对象。
  */
 function normalizeAtengConfig(injected?: AtengVueOptions | null): AtengVueContext {
@@ -58,6 +151,8 @@ function normalizeAtengConfig(injected?: AtengVueOptions | null): AtengVueContex
       superAdminRoles: [...DEFAULT_OPTIONS.superAdminRoles],
     };
   }
+
+  const localeBindings = resolveLocaleBindings(injected);
 
   return {
     httpClient: injected.httpClient ?? DEFAULT_OPTIONS.httpClient,
@@ -70,6 +165,7 @@ function normalizeAtengConfig(injected?: AtengVueOptions | null): AtengVueContex
     onError: injected.onError,
     autoConnectStream: injected.autoConnectStream ?? DEFAULT_OPTIONS.autoConnectStream,
     autoConnectWebSocket: injected.autoConnectWebSocket ?? DEFAULT_OPTIONS.autoConnectWebSocket,
+    ...localeBindings,
   };
 }
 
@@ -108,6 +204,11 @@ export function useAtengConfig(): AtengVueContext {
   const injected = inject(ATENG_VUE_CONFIG_KEY, null);
   return normalizeAtengConfig(injected);
 }
+
+/**
+ * `useAtengConfig` 的语义化上下文别名，便于统一语义检索当前全局或子树注入上下文。
+ */
+export const useAtengContext: () => AtengVueContext = useAtengConfig;
 
 /**
  * 创建 @atengk/vue 全局插件安装器。

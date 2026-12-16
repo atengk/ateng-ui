@@ -5,6 +5,7 @@
  * @since 2026-10-20
  */
 
+import type { MaybeRefOrGetter, Ref } from 'vue';
 import type { HttpClient, BusinessException, AuthManager, TenantManager } from '@atengk/core';
 
 /**
@@ -52,6 +53,17 @@ export interface AtengVueOptions {
    * useWebSocket 默认是否在组件挂载时自动连接。未指定时默认为 true。
    */
   autoConnectWebSocket?: boolean;
+
+  /**
+   * 可选全局或子树响应式语种标识（如 `'zh-CN'`、`'en-US'`，支持字符串、Ref 或 Getter）。
+   * 不传入时保持完全可选与零副作用。
+   */
+  locale?: MaybeRefOrGetter<string | undefined>;
+
+  /**
+   * 可选语种切换回调函数（调用上下文 `setLocale` 时同步触发）。
+   */
+  onLocaleChange?: (locale: string) => void;
 }
 
 /**
@@ -97,4 +109,14 @@ export interface AtengVueContext {
    * useWebSocket 默认自动连接配置。
    */
   autoConnectWebSocket: boolean;
+
+  /**
+   * 可选全局只读响应式语种视图（仅当配置了 `locale` 时提供；未配置时为 `undefined`）。
+   */
+  locale?: Readonly<Ref<string | undefined>>;
+
+  /**
+   * 可选语种切换方法（仅当配置了 `locale` 或 `onLocaleChange` 时提供）。
+   */
+  setLocale?: (locale: string) => void;
 }

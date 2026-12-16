@@ -99,6 +99,7 @@ export interface InterceptorContext {
   defaultRetryDelay?: number;
   defaultShouldRetry?: (error: BusinessException) => boolean;
   onUnauthorized?: () => void;
+  getLocale?: () => string | undefined;
 }
 
 /**
@@ -118,6 +119,7 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
     defaultRetryDelay = 1000,
     defaultShouldRetry,
     onUnauthorized,
+    getLocale,
   } = context;
 
   // ================= 1. 请求拦截器 =================
@@ -167,6 +169,14 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
         if (!hasRequestHeader(customConfig.headers, key) && value) {
           setRequestHeader(customConfig.headers, key, value);
         }
+      }
+    }
+
+    if (getLocale && !hasRequestHeader(customConfig.headers, 'Accept-Language')) {
+      const rawLocale = getLocale();
+      const locale = typeof rawLocale === 'string' ? rawLocale.trim() : '';
+      if (locale) {
+        setRequestHeader(customConfig.headers, 'Accept-Language', locale);
       }
     }
 

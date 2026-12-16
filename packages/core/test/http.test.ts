@@ -640,4 +640,82 @@ describe('HttpClient Integration Suite (Issue #9)', () => {
       }
     });
   });
+
+  describe('8. 动态语种注入钩子 (getLocale -> Accept-Language)', () => {
+    it('配置 getLocale 时自动注入 Accept-Language 并在动态切换后立即生效', async () => {
+      let currentLocale = 'zh-CN';
+      const client = createHttpClient({
+        getLocale: () => currentLocale,
+      });
+
+      const capturedHeaders: Array<Record<string, unknown>> = [];
+      mockAdapter(client, async config => {
+        capturedHeaders.push({ ...(config.headers as Record<string, unknown>) });
+        return {
+          data: { code: 200, msg: 'ok', data: 'ok' },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      });
+
+      await client.get('/i18n/greeting');
+      currentLocale = 'en-US';
+      await client.get('/i18n/greeting');
+
+      expect(capturedHeaders[0]?.['Accept-Language']).toBe('zh-CN');
+      expect(capturedHeaders[1]?.['Accept-Language']).toBe('en-US');
+    });
+
+    it('未配置 getLocale 或返回空值/空白时不写入 Accept-Language 请求头', async () => {
+      let dynamicLocale: string | undefined = undefined;
+      const clientWithoutHook = createHttpClient();
+      const clientWithEmptyHook = createHttpClient({
+        getLocale: () => dynamicLocale,
+      });
+
+      const seenHeaders: Array<Record<string, unknown>> = [];
+      mockAdapter(clientWithoutHook, async config => {
+        seenHeaders.push({ ...(config.headers as Record<string, unknown>) });
+        return { data: 'ok', status: 200, statusText: 'OK', headers: {}, config };
+      });
+      mockAdapter(clientWithEmptyHook, async config => {
+        seenHeaders.push({ ...(config.headers as Record<string, unknown>) });
+        return { data: 'ok', status: 200, statusText: 'OK', headers: {}, config };
+      });
+
+      await clientWithoutHook.get('/ping');
+      await clientWithEmptyHook.get('/ping');
+      dynamicLocale = '   ';
+      await clientWithEmptyHook.get('/ping');
+
+      expect(seenHeaders[0]?.['Accept-Language']).toBeUndefined();
+      expect(seenHeaders[1]?.['Accept-Language']).toBeUndefined();
+      expect(seenHeaders[2]?.['Accept-Language']).toBeUndefined();
+    });
+
+    it('请求级显式传入 Accept-Language（含小写）时优先保留调用方覆写值', async () => {
+      const client = createHttpClient({
+        getLocale: () => 'zh-CN',
+      });
+
+      const seenHeaders: Array<Record<string, unknown>> = [];
+      mockAdapter(client, async config => {
+        seenHeaders.push({ ...(config.headers as Record<string, unknown>) });
+        return { data: 'ok', status: 200, statusText: 'OK', headers: {}, config };
+      });
+
+      await client.get('/i18n/custom-upper', {
+        headers: { 'Accept-Language': 'ja-JP' },
+      });
+      await client.get('/i18n/custom-lower', {
+        headers: { 'accept-language': 'fr-FR' },
+      });
+
+      expect(seenHeaders[0]?.['Accept-Language']).toBe('ja-JP');
+      expect(seenHeaders[1]?.['Accept-Language']).toBeUndefined();
+      expect(seenHeaders[1]?.['accept-language']).toBe('fr-FR');
+    });
+  });
 });

@@ -150,6 +150,12 @@ export interface HttpClientOptions extends RetryPolicy {
   onUnauthorized?: () => void;
 
   /**
+   * 动态获取当前请求语种标识钩子（如 `'zh-CN'`、`'en-US'`）。
+   * 若返回非空字符串且请求头尚未显式指定 `Accept-Language`，请求拦截器将自动注入 `Accept-Language` 请求头。
+   */
+  getLocale?: () => string | undefined;
+
+  /**
    * 底层 Axios 实例的其他定制化默认配置。
    */
   axiosConfig?: AxiosRequestConfig;
