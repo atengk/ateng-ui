@@ -132,7 +132,7 @@ async function copy(): Promise<boolean> {
   }
 }
 
-// 7. 容器高度行内样式
+// 7. 容器高度行内样式与网格行轨道声明
 const containerStyle = computed(() => {
   const style: Record<string, string> = {};
   if (props.height) {
@@ -143,6 +143,13 @@ const containerStyle = computed(() => {
       typeof props.maxHeight === 'number' ? `${props.maxHeight}px` : props.maxHeight;
   }
   return style;
+});
+
+const linesStyle = computed(() => {
+  const digits = Math.max(2, String(Math.max(1, lineCount.value)).length);
+  return {
+    '--at-code-digits': String(digits),
+  };
 });
 
 defineExpose<AtengCodeViewExpose>({
@@ -165,11 +172,50 @@ defineExpose<AtengCodeViewExpose>({
     <div v-if="showHeader" class="at-code-view__header">
       <slot name="header" :language="language" :line-count="lineCount">
         <div class="at-code-view__info">
-          <div class="at-code-view__dots">
-            <span class="dot dot--red" />
-            <span class="dot dot--yellow" />
-            <span class="dot dot--green" />
-          </div>
+          <span class="at-code-view__icon" aria-hidden="true">
+            <svg
+              v-if="language === 'html' || language === 'xml'"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polyline points="16 18 22 12 16 6" />
+              <polyline points="8 6 2 12 8 18" />
+            </svg>
+            <svg
+              v-else-if="language === 'sql' || language === 'text'"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polyline points="4 17 10 11 4 5" />
+              <line x1="12" x2="20" y1="19" y2="19" />
+            </svg>
+            <svg
+              v-else
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" />
+              <path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" />
+            </svg>
+          </span>
           <span class="at-code-view__title">{{ title || language.toUpperCase() }}</span>
           <span class="at-code-view__badge">{{ lineCount }} lines</span>
         </div>
@@ -191,7 +237,21 @@ defineExpose<AtengCodeViewExpose>({
             :title="isAllFolded ? '展开全部代码块' : '折叠全部代码块'"
             @click="toggleAllFolds"
           >
-            {{ isAllFolded ? '展开全部' : '折叠全部' }}
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="7 20 12 15 17 20" />
+              <polyline points="7 4 12 9 17 4" />
+            </svg>
+            <span>{{ isAllFolded ? '展开全部' : '折叠全部' }}</span>
           </button>
 
           <ElTooltip :content="isCopied ? '已复制！' : '复制代码'" placement="top">
@@ -202,8 +262,39 @@ defineExpose<AtengCodeViewExpose>({
               :class="{ 'is-copied': isCopied }"
               @click="copy"
             >
-              <span v-if="isCopied" class="icon-copied">✓ 已复制</span>
-              <span v-else class="icon-copy">📋 复制</span>
+              <span v-if="isCopied" class="icon-copied">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>已复制</span>
+              </span>
+              <span v-else class="icon-copy">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+                <span>复制</span>
+              </span>
             </button>
           </ElTooltip>
         </slot>
@@ -212,35 +303,62 @@ defineExpose<AtengCodeViewExpose>({
 
     <!-- 源码滚动渲染主体 -->
     <div class="at-code-view__body">
-      <!-- 行号栏 -->
-      <div v-if="lineNumbers" class="at-code-view__gutter">
-        <div v-for="item in visibleLines" :key="item.lineIndex" class="at-code-view__line-no">
-          <span class="line-number">{{ item.lineNo }}</span>
-          <button
-            v-if="collapsible && item.isFoldable"
-            type="button"
-            class="fold-btn"
-            :title="item.isFolded ? '点击展开' : '点击折叠'"
-            @click="toggleFold(item.lineIndex)"
-          >
-            {{ item.isFolded ? '▶' : '▼' }}
-          </button>
-          <span v-else-if="collapsible" class="fold-spacer" />
+      <div
+        class="at-code-view__lines"
+        :class="{ 'has-line-numbers': lineNumbers }"
+        :style="linesStyle"
+      >
+        <!-- 顶部 10px 内边距占位行，保持行号栏与代码区顶沿齐平 -->
+        <div class="at-code-view__row at-code-view__row--spacer" aria-hidden="true">
+          <div v-if="lineNumbers" class="at-code-view__gutter at-code-view__gutter--spacer">
+            <div class="at-code-view__line-no-inner">
+              <span class="line-number" />
+              <span v-if="collapsible" class="fold-spacer" />
+            </div>
+          </div>
+          <div class="at-code-view__content-spacer" />
         </div>
-      </div>
 
-      <!-- 代码内容 -->
-      <div class="at-code-view__content">
-        <div v-for="item in visibleLines" :key="item.lineIndex" class="at-code-view__line">
-          <TokenSegments :segments="tokenizedLines[item.lineIndex] ?? []" />
-          <span
-            v-if="item.isFolded && item.placeholder"
-            class="at-code-view__fold-marker"
-            title="点击展开代码块"
-            @click="toggleFold(item.lineIndex)"
-          >
-            {{ item.placeholder }}
-          </span>
+        <!-- 行号与代码成对同行渲染，确保软换行时行高严格同步 -->
+        <div v-for="item in visibleLines" :key="item.lineIndex" class="at-code-view__row">
+          <div v-if="lineNumbers" class="at-code-view__gutter at-code-view__line-no">
+            <div class="at-code-view__line-no-inner">
+              <span class="line-number">{{ item.lineNo }}</span>
+              <button
+                v-if="collapsible && item.isFoldable"
+                type="button"
+                class="fold-btn"
+                :title="item.isFolded ? '点击展开' : '点击折叠'"
+                @click="toggleFold(item.lineIndex)"
+              >
+                {{ item.isFolded ? '▶' : '▼' }}
+              </button>
+              <span v-else-if="collapsible" class="fold-spacer" />
+            </div>
+          </div>
+
+          <div class="at-code-view__line">
+            <TokenSegments :segments="tokenizedLines[item.lineIndex] ?? []" />
+            <span
+              v-if="item.isFolded && item.placeholder"
+              class="at-code-view__fold-marker"
+              title="点击展开代码块"
+              @click="toggleFold(item.lineIndex)"
+            >
+              {{ item.placeholder }}
+            </span>
+          </div>
+        </div>
+
+        <!-- 底部弹性填充行，确保短代码定高时行号背景与分割线贯穿到底部 -->
+        <div class="at-code-view__row at-code-view__row--filler" aria-hidden="true">
+          <div v-if="lineNumbers" class="at-code-view__gutter at-code-view__gutter--filler">
+            <div class="at-code-view__line-no-inner">
+              <span class="line-number" />
+              <span v-if="collapsible" class="fold-spacer" />
+            </div>
+          </div>
+          <div class="at-code-view__content-filler" />
         </div>
       </div>
     </div>

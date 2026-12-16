@@ -257,4 +257,76 @@ describe('AtengCodeView 源码与数据高亮查看器交互与契约测试', ()
       wrapper.unmount();
     }
   });
+
+  it('行级网格对齐与长无空格字符串自动换行及 wordWrap 切换', async () => {
+    const longBase64 = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA'.repeat(4);
+    const longUrl =
+      'https://auth.example.com/oauth2/authorize?client_id=ateng_ui_client_900213012938102&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback';
+    const data = {
+      publicKey: longBase64,
+      authUrl: longUrl,
+      nested: {
+        token: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature_payload',
+      },
+    };
+
+    const wrapper = mount(AtengCodeView, {
+      props: {
+        code: data,
+        language: 'json',
+        lineNumbers: true,
+        collapsible: true,
+      },
+    });
+
+    try {
+      // 默认开启 wordWrap，根节点应挂载 is-word-wrap
+      expect(wrapper.classes()).toContain('is-word-wrap');
+      // 顶栏已升级为极简语言图标（无红黄绿三点）
+      expect(wrapper.find('.at-code-view__icon').exists()).toBe(true);
+      expect(wrapper.find('.at-code-view__dots').exists()).toBe(false);
+
+      const linesGrid = wrapper.find('.at-code-view__lines');
+      expect(linesGrid.exists()).toBe(true);
+      expect(linesGrid.classes()).toContain('has-line-numbers');
+
+      const lineNumbers = wrapper.findAll('.at-code-view__line-no');
+      const codeLines = wrapper.findAll('.at-code-view__line');
+      const codeRows = wrapper.findAll(
+        '.at-code-view__row:not(.at-code-view__row--spacer):not(.at-code-view__row--filler)',
+      );
+      expect(lineNumbers.length).toBe(codeLines.length);
+      expect(codeRows.length).toBe(7);
+
+      // 校验行号与代码行在同一行容器内成对渲染，确保折行高度严格同步
+      for (let i = 0; i < codeRows.length; i++) {
+        const row = codeRows[i]!;
+        expect(row.find('.at-code-view__line-no .line-number').text()).toBe(String(i + 1));
+        expect(row.find('.at-code-view__line').exists()).toBe(true);
+      }
+      expect(linesGrid.attributes('style')).toContain('--at-code-digits: 2');
+
+      // 长无空格 Base64 与 URL 文本完整保留
+      expect(codeLines[1]?.text()).toContain(longBase64);
+      expect(codeLines[2]?.text()).toContain(longUrl);
+
+      // 折叠嵌套块后，行号与代码行成对数量同步收缩
+      await wrapper.findAll('.fold-btn')[1]!.trigger('click');
+      expect(wrapper.findAll('.at-code-view__line-no').length).toBe(5);
+      expect(wrapper.findAll('.at-code-view__line').length).toBe(5);
+
+      // 切换 wordWrap: false 时移除换行类并保持成对结构完整
+      await wrapper.setProps({ wordWrap: false });
+      expect(wrapper.classes()).not.toContain('is-word-wrap');
+      expect(wrapper.findAll('.at-code-view__line-no').length).toBe(5);
+      expect(wrapper.findAll('.at-code-view__line').length).toBe(5);
+
+      // 关闭行号后网格不再保留 has-line-numbers
+      await wrapper.setProps({ lineNumbers: false });
+      expect(linesGrid.classes()).not.toContain('has-line-numbers');
+      expect(wrapper.find('.at-code-view__gutter').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });

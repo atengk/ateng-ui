@@ -56,6 +56,10 @@ const sampleCodes: Record<CodeViewLanguage, string | Record<string, unknown>> = 
       userId: '900213012938102',
       username: 'ateng_admin',
       roles: ['super_admin', 'devops_engineer'],
+      publicKeyModulus:
+        'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu7x9K2vLq8f0Z1mN5wP3rT6yU8iO0pA2sD4fG6hJ8kL0zX2cV4bN6mQ8wE0rT2yU4iO6pA8sD0fG2hJ4kL6zX8cV0bN2mQ4wE6rT8yU0iO2pA4sD6fG8hJ0kL2zX4cV6bN8mQ0wE2rT4yU6iO8pA0sD2fG4hJ6kL8zX0cV2bN4mQIDAQAB',
+      callbackUrl:
+        'https://auth.example.com/oauth2/authorize?response_type=code&client_id=ateng_ui_client_900213012938102&redirect_uri=https%3A%2F%2Fapp.example.com%2Fauth%2Fcallback&scope=openid%20profile%20email',
       profile: {
         email: 'ateng@example.com',
         phone: '138****8888',
