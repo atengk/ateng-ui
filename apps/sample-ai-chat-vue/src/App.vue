@@ -21,6 +21,7 @@ import ToolApprovalScenario from './scenarios/ToolApprovalScenario.vue';
 import ArtifactDiffScenario from './scenarios/ArtifactDiffScenario.vue';
 import MultiModalScenario from './scenarios/MultiModalScenario.vue';
 import SessionManagementScenario from './scenarios/SessionManagementScenario.vue';
+import RagCitationsScenario from './scenarios/RagCitationsScenario.vue';
 
 const activeTab = ref<string>('basic');
 const isDark = ref<boolean>(false);
@@ -86,6 +87,10 @@ const toggleDarkMode = (val: boolean): void => {
 
         <el-tab-pane label="场景八：多会话持久化与 DLP 合规切片 (Session & DLP)" name="session">
           <SessionManagementScenario />
+        </el-tab-pane>
+
+        <el-tab-pane label="场景九：企业 RAG 命名 SSE 与异步存储 (RAG & Async)" name="rag">
+          <RagCitationsScenario />
         </el-tab-pane>
       </el-tabs>
     </main>
