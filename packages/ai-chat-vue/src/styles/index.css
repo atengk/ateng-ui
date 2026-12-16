@@ -1479,3 +1479,126 @@ html.dark,
   width: 13px;
   height: 13px;
 }
+
+/* ==========================================================================
+   RAG 引用溯源折叠区 (.at-ai-chat__citations)
+   ========================================================================== */
+
+.at-ai-chat__citations {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.at-ai-chat__citations-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid var(--at-chat-border);
+  border-radius: 9999px;
+  background-color: var(--at-chat-surface);
+  color: var(--at-chat-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.at-ai-chat__citations-toggle:hover {
+  border-color: var(--at-chat-primary);
+  color: var(--at-chat-primary);
+}
+
+.at-ai-chat__citations-chevron {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.18s ease;
+}
+
+.at-ai-chat__citations-chevron.is-expanded {
+  transform: rotate(180deg);
+}
+
+.at-ai-chat__citations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--at-chat-border);
+  border-radius: var(--at-chat-radius-md);
+  background-color: var(--at-chat-surface);
+}
+
+.at-ai-chat__citation-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--at-chat-radius-sm);
+  background-color: var(--at-chat-bg);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.at-ai-chat__citation-item:hover {
+  border-color: var(--at-chat-primary);
+  background-color: rgba(59, 130, 246, 0.05);
+}
+
+.at-ai-chat__citation-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--at-chat-radius-sm);
+  background-color: rgba(59, 130, 246, 0.12);
+  color: var(--at-chat-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.at-ai-chat__citation-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.at-ai-chat__citation-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.at-ai-chat__citation-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-chat-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-ai-chat__citation-tag {
+  padding: 0 5px;
+  border-radius: var(--at-chat-radius-sm);
+  border: 1px solid var(--at-chat-border);
+  color: var(--at-chat-text-muted);
+  font-size: 11px;
+}
+
+.at-ai-chat__citation-snippet {
+  font-size: 11px;
+  color: var(--at-chat-text-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

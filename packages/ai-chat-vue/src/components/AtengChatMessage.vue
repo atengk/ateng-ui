@@ -17,13 +17,15 @@ import type {
   ToolCallPayload,
   ArtifactPayload,
   ChatAttachment,
+  CitationItem,
+  RetrievedDocItem,
 } from '../types';
 import AtengMarkdownRenderer from './AtengMarkdownRenderer.vue';
 import AtengReasoningBlock from './AtengReasoningBlock.vue';
 import AtengToolCallCard from './AtengToolCallCard.vue';
 import AtengArtifactCard from './AtengArtifactCard.vue';
 import AtengMessageToolbar from './AtengMessageToolbar.vue';
-import { IconRotateCcw } from './icons';
+import { IconRotateCcw, IconChevronDown } from './icons';
 
 const props = withDefaults(defineProps<AtengChatMessageProps>(), {
   isLast: false,
@@ -42,6 +44,11 @@ defineSlots<{
   content?: (props: { content: string }) => unknown;
   'code-block'?: (props: { language: string; code: string; isStreaming?: boolean }) => unknown;
   attachments?: (props: { attachments: ChatAttachment[] }) => unknown;
+  citations?: (props: {
+    message: AtengChatMessageProps['message'];
+    citations: CitationItem[];
+    retrievedDocs?: RetrievedDocItem[];
+  }) => unknown;
   toolbar?: (props: { message: AtengChatMessageProps['message'] }) => unknown;
   'suggested-questions'?: (props: { questions: string[]; select: (q: string) => void }) => unknown;
   extra?: () => unknown;
@@ -83,6 +90,28 @@ const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+// RAG 引用溯源折叠与格式化状态
+const isCitationsExpanded = ref(false);
+const hasCitations = computed(
+  () => Array.isArray(props.message.citations) && props.message.citations.length > 0,
+);
+
+const toggleCitations = (): void => {
+  isCitationsExpanded.value = !isCitationsExpanded.value;
+};
+
+const getCitationDisplayIndex = (citation: CitationItem, idx: number): number => {
+  return typeof citation.index === 'number' ? citation.index : idx + 1;
+};
+
+const getCitationTitle = (citation: CitationItem): string => {
+  return citation.title || citation.docId || '未知来源';
+};
+
+const formatCitationScore = (score: number): string => {
+  return score <= 1 ? `${Math.round(score * 100)}%` : score.toFixed(1);
 };
 </script>
 
@@ -243,6 +272,60 @@ const formatFileSize = (bytes: number): string => {
           <span>重新尝试此请求</span>
         </button>
       </div>
+
+      <!-- RAG 引用溯源区（默认折叠） -->
+      <slot
+        v-if="!isEditing && hasCitations"
+        name="citations"
+        :message="props.message"
+        :citations="props.message.citations ?? []"
+        :retrieved-docs="props.message.retrievedDocs"
+      >
+        <div class="at-ai-chat__citations">
+          <button
+            type="button"
+            class="at-ai-chat__citations-toggle"
+            :aria-expanded="isCitationsExpanded"
+            @click="toggleCitations"
+          >
+            <span class="at-ai-chat__citations-label">
+              📚 参考来源 ({{ props.message.citations?.length ?? 0 }})
+            </span>
+            <IconChevronDown
+              class="at-ai-chat__citations-chevron"
+              :class="{ 'is-expanded': isCitationsExpanded }"
+            />
+          </button>
+
+          <div v-if="isCitationsExpanded" class="at-ai-chat__citations-list">
+            <button
+              v-for="(citation, idx) in props.message.citations"
+              :key="`${citation.docId ?? 'doc'}_${citation.index ?? idx}`"
+              type="button"
+              class="at-ai-chat__citation-item"
+              @click="emit('citationClick', citation, props.message)"
+            >
+              <span class="at-ai-chat__citation-badge">
+                [{{ getCitationDisplayIndex(citation, idx) }}]
+              </span>
+              <div class="at-ai-chat__citation-meta">
+                <div class="at-ai-chat__citation-header">
+                  <span class="at-ai-chat__citation-title">{{ getCitationTitle(citation) }}</span>
+                  <span v-if="citation.page !== undefined" class="at-ai-chat__citation-tag">
+                    P.{{ citation.page }}
+                  </span>
+                  <span v-if="typeof citation.score === 'number'" class="at-ai-chat__citation-tag">
+                    {{ formatCitationScore(citation.score) }}
+                  </span>
+                </div>
+                <div v-if="citation.snippet" class="at-ai-chat__citation-snippet">
+                  {{ citation.snippet }}
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </slot>
 
       <!-- 操作审计条 -->
       <slot name="toolbar" :message="props.message">

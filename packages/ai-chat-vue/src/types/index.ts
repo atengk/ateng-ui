@@ -661,6 +661,26 @@ export interface UseAiChatSessionsReturn {
    * 更新当前或指定会话的消息链并触发持久化。
    */
   updateSessionMessages: (sessionId: string, messages: ChatMessage[]) => void;
+
+  /**
+   * 异步存储初始水合是否已完成（同步适配器初始化即 true）。
+   */
+  loaded: Ref<boolean>;
+
+  /**
+   * 是否正在执行异步存储读取水合。
+   */
+  storageLoading: Ref<boolean>;
+
+  /**
+   * 存储适配器最近一次读取或写入发生的异常（若有）。
+   */
+  storageError: Ref<Error | null>;
+
+  /**
+   * 等待异步存储初始化水合完成的 Promise。
+   */
+  ready: Promise<void>;
 }
 
 /**
@@ -927,6 +947,26 @@ export interface UseAiChatReturn {
     newContent: string,
     options?: SendMessageOptions,
   ) => Promise<void>;
+
+  /**
+   * 异步存储初始水合是否已完成（同步适配器或未配置存储时即 true）。
+   */
+  loaded: Ref<boolean>;
+
+  /**
+   * 是否正在执行异步存储读取水合。
+   */
+  storageLoading: Ref<boolean>;
+
+  /**
+   * 存储适配器最近一次读取或写入发生的异常（若有）。
+   */
+  storageError: Ref<Error | null>;
+
+  /**
+   * 等待异步存储初始化水合完成的 Promise。
+   */
+  ready: Promise<void>;
 }
 
 /**
@@ -1082,6 +1122,11 @@ export interface AtengAiChatEmits {
    * 选中并激活快捷指令时触发。
    */
   (e: 'selectSlashCommand', command: SlashCommand): void;
+
+  /**
+   * 点击 RAG 引用溯源条目时触发。
+   */
+  (e: 'citationClick', citation: CitationItem, message: ChatMessage): void;
 }
 
 /**
@@ -1152,6 +1197,11 @@ export interface AtengChatMessageEmits {
    * 点击推荐追问胶囊时触发。
    */
   (e: 'clickSuggestedQuestion', question: string): void;
+
+  /**
+   * 点击 RAG 引用溯源条目时触发。
+   */
+  (e: 'citationClick', citation: CitationItem, message: ChatMessage): void;
 }
 
 /**
@@ -1312,6 +1362,11 @@ export interface AtengChatInputEmits {
    * 选中并激活快捷指令时触发。
    */
   (e: 'selectSlashCommand', command: SlashCommand): void;
+
+  /**
+   * 点击 RAG 引用溯源条目时触发。
+   */
+  (e: 'citationClick', citation: CitationItem, message: ChatMessage): void;
 }
 
 /**

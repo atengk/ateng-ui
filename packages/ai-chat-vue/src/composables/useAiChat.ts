@@ -15,6 +15,7 @@ import { ReasoningDemuxer } from '../demux/ReasoningDemuxer';
 import { ToolCallDemuxer } from '../demux/ToolCallDemuxer';
 import { ArtifactDemuxer } from '../demux/ArtifactDemuxer';
 import { routeSseEvent } from '../demux/SseEventRouter';
+import { createStorageWriteQueue, isPromiseLike } from '../storage/StorageAdapter';
 import { RenderThrottler } from '../throttler/RenderThrottler';
 import type {
   ArtifactPayload,
@@ -75,38 +76,83 @@ function isAbortError(error: unknown): boolean {
  * @returns 响应式会话状态机与控制门面
  */
 export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
-  // 1. 响应式状态定义与存储初始化
-  let defaultInitialMessages: ChatMessage[] = [];
-  if (options.initialMessages && options.initialMessages.length > 0) {
-    defaultInitialMessages = [...options.initialMessages];
-  } else if (options.storage && options.storageKey) {
-    try {
-      const stored = options.storage.getItem(options.storageKey);
-      if (stored && typeof stored === 'string') {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          defaultInitialMessages = parsed;
-        }
-      }
-    } catch {
-      // 容错忽略
-    }
-  }
-
-  const messages: Ref<ChatMessage[]> = ref(defaultInitialMessages);
+  // 1. 响应式状态定义与存储初始化（兼容同步与异步 Promise 形态 StorageAdapter）
+  const messages: Ref<ChatMessage[]> = ref([]);
   const isStreaming: Ref<boolean> = ref(false);
   const error: Ref<Error | null> = ref(null);
+  const loaded: Ref<boolean> = ref(false);
+  const storageLoading: Ref<boolean> = ref(false);
+  const storageError: Ref<Error | null> = ref(null);
+
+  let hasLocalMutation = false;
+  let hydrateSeq = 0;
+
+  const parseStoredMessages = (raw: string | null): ChatMessage[] | null => {
+    if (!raw || typeof raw !== 'string') {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ChatMessage[]) : null;
+  };
+
+  let ready: Promise<void> = Promise.resolve();
+
+  if (options.initialMessages && options.initialMessages.length > 0) {
+    messages.value = [...options.initialMessages];
+    loaded.value = true;
+  } else if (options.storage && options.storageKey) {
+    try {
+      const rawOrPromise = options.storage.getItem(options.storageKey);
+      if (isPromiseLike<string | null>(rawOrPromise)) {
+        storageLoading.value = true;
+        const seq = ++hydrateSeq;
+        ready = Promise.resolve(rawOrPromise)
+          .then(raw => {
+            if (seq !== hydrateSeq || hasLocalMutation) {
+              return;
+            }
+            const restored = parseStoredMessages(raw);
+            if (restored) {
+              messages.value = restored;
+            }
+          })
+          .catch(err => {
+            storageError.value = err instanceof Error ? err : new Error(String(err));
+          })
+          .finally(() => {
+            if (seq === hydrateSeq) {
+              storageLoading.value = false;
+              loaded.value = true;
+            }
+          });
+      } else {
+        const restored = parseStoredMessages(rawOrPromise);
+        if (restored) {
+          messages.value = restored;
+        }
+        loaded.value = true;
+      }
+    } catch (err) {
+      storageError.value = err instanceof Error ? err : new Error(String(err));
+      loaded.value = true;
+    }
+  } else {
+    loaded.value = true;
+  }
+
+  const enqueueWrite = createStorageWriteQueue(err => {
+    storageError.value = err;
+  });
 
   /**
-   * 触发可选存储持久化。
+   * 触发可选存储持久化（支持同步即时写入与异步串行防乱序）。
    */
   const syncStorage = (): void => {
     if (options.storage && options.storageKey) {
-      try {
-        void options.storage.setItem(options.storageKey, JSON.stringify(messages.value));
-      } catch {
-        // 存储降级
-      }
+      const storage = options.storage;
+      const key = options.storageKey;
+      const serialized = JSON.stringify(messages.value);
+      enqueueWrite(() => storage.setItem(key, serialized));
     }
   };
 
@@ -169,6 +215,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
    * 清空所有消息历史与产物状态并重置。
    */
   const clearMessages = (): void => {
+    hasLocalMutation = true;
     abort();
     messages.value = [];
     messageRequestMeta.clear();
@@ -688,6 +735,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     }
 
     // 中断可能未决的前序请求
+    hasLocalMutation = true;
     abort();
     error.value = null;
 
@@ -791,6 +839,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     messageId?: string,
     overrideOptions: SendMessageOptions = {},
   ): Promise<void> => {
+    hasLocalMutation = true;
     if (isStreaming.value) {
       abort();
     }
@@ -894,6 +943,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     if (!trimmed) {
       return;
     }
+    hasLocalMutation = true;
     if (isStreaming.value) {
       abort();
     }
@@ -965,5 +1015,9 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     openArtifact,
     closeArtifact,
     selectArtifactVersion,
+    loaded,
+    storageLoading,
+    storageError,
+    ready,
   };
 }

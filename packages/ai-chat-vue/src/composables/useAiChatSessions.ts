@@ -16,6 +16,7 @@ import type {
   UseAiChatSessionsReturn,
 } from '../types';
 import { LocalStorageAdapter } from '../storage/LocalStorageAdapter';
+import { createStorageWriteQueue, isPromiseLike } from '../storage/StorageAdapter';
 
 /**
  * 生成带前缀的唯一会话标识符。
@@ -32,29 +33,56 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
 
   const sessions: Ref<ChatSession[]> = ref([]);
   const currentSessionId: Ref<string> = ref('');
+  const loaded: Ref<boolean> = ref(false);
+  const storageLoading: Ref<boolean> = ref(false);
+  const storageError: Ref<Error | null> = ref(null);
+
+  let hasLocalMutation = false;
+
+  const enqueueWrite = createStorageWriteQueue(err => {
+    storageError.value = err;
+    console.warn('[ateng-ui:ai-chat] 会话持久化写入失败：', err);
+  });
 
   /**
-   * 将当前内存中的会话列表序列化写入存储。
+   * 将当前内存中的会话列表序列化写入存储（支持同步即时与异步串行队列）。
    */
   const persistSessions = (): void => {
-    try {
-      const payload = {
-        currentSessionId: currentSessionId.value,
-        sessions: sessions.value,
-      };
-      void storage.setItem(storageKey, JSON.stringify(payload));
-    } catch (err) {
-      console.warn('[ateng-ui:ai-chat] 会话持久化写入失败：', err);
+    const payload = {
+      currentSessionId: currentSessionId.value,
+      sessions: sessions.value,
+    };
+    const serialized = JSON.stringify(payload);
+    enqueueWrite(() => storage.setItem(storageKey, serialized));
+  };
+
+  /**
+   * 在存储为空时按 autoCreate 配置生成初始会话。
+   */
+  const createFallbackSession = (shouldPersist: boolean): void => {
+    if (!autoCreate) {
+      return;
+    }
+    const initialSession: ChatSession = {
+      id: createSessionId(),
+      title: defaultTitle,
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    sessions.value = [initialSession];
+    currentSessionId.value = initialSession.id;
+    if (shouldPersist) {
+      persistSessions();
     }
   };
 
   /**
-   * 从存储适配器中恢复历史会话。
+   * 解析并应用从存储读取的原始 JSON 数据。
    */
-  const restoreSessions = (): void => {
-    try {
-      const raw = storage.getItem(storageKey);
-      if (raw && typeof raw === 'string') {
+  const applyRestoredRaw = (raw: string | null): void => {
+    if (raw && typeof raw === 'string') {
+      try {
         const parsed = JSON.parse(raw) as {
           currentSessionId?: string;
           sessions?: ChatSession[];
@@ -74,28 +102,60 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
           }
           return;
         }
+      } catch (err) {
+        storageError.value = err instanceof Error ? err : new Error(String(err));
+        console.warn('[ateng-ui:ai-chat] 会话历史反序列化失败，重置为空：', err);
       }
-    } catch (err) {
-      console.warn('[ateng-ui:ai-chat] 会话历史反序列化失败，重置为空：', err);
     }
 
-    // 若存储为空且开启了 autoCreate
-    if (autoCreate) {
-      const initialSession: ChatSession = {
-        id: createSessionId(),
-        title: defaultTitle,
-        messages: [],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      sessions.value = [initialSession];
-      currentSessionId.value = initialSession.id;
-      persistSessions();
+    createFallbackSession(true);
+  };
+
+  /**
+   * 从存储适配器中恢复历史会话（兼容同步与异步 Promise 返回）。
+   */
+  const restoreSessions = (): Promise<void> => {
+    try {
+      const rawOrPromise = storage.getItem(storageKey);
+      if (isPromiseLike<string | null>(rawOrPromise)) {
+        storageLoading.value = true;
+        return Promise.resolve(rawOrPromise)
+          .then(raw => {
+            if (hasLocalMutation) {
+              return;
+            }
+            applyRestoredRaw(raw);
+          })
+          .catch(err => {
+            storageError.value = err instanceof Error ? err : new Error(String(err));
+            console.warn('[ateng-ui:ai-chat] 异步会话读取失败，仅内存兜底：', err);
+            // 异步读取失败时绝不覆写远端存储，仅在无本地变更时提供内存默认会话
+            if (!hasLocalMutation && sessions.value.length === 0) {
+              createFallbackSession(false);
+            }
+          })
+          .finally(() => {
+            storageLoading.value = false;
+            loaded.value = true;
+          });
+      }
+
+      applyRestoredRaw(rawOrPromise);
+      loaded.value = true;
+      return Promise.resolve();
+    } catch (err) {
+      storageError.value = err instanceof Error ? err : new Error(String(err));
+      console.warn('[ateng-ui:ai-chat] 会话读取异常，仅内存兜底：', err);
+      if (sessions.value.length === 0) {
+        createFallbackSession(false);
+      }
+      loaded.value = true;
+      return Promise.resolve();
     }
   };
 
-  // 立即恢复会话
-  restoreSessions();
+  // 立即启动恢复会话
+  const ready: Promise<void> = restoreSessions();
 
   /**
    * 当前激活的会话实体。
@@ -109,6 +169,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
    * 新建一个独立会话并自动切换为当前会话。
    */
   const createSession = (title?: string, initialMessages: ChatMessage[] = []): ChatSession => {
+    hasLocalMutation = true;
     const newSession: ChatSession = {
       id: createSessionId(),
       title: title || defaultTitle,
@@ -127,6 +188,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
    * 切换当前激活的会话。
    */
   const switchSession = (sessionId: string): void => {
+    hasLocalMutation = true;
     if (sessionId === currentSessionId.value) return;
     if (sessions.value.some(s => s.id === sessionId)) {
       currentSessionId.value = sessionId;
@@ -140,6 +202,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
   const renameSession = (sessionId: string, newTitle: string): void => {
     const trimmed = newTitle.trim();
     if (!trimmed) return;
+    hasLocalMutation = true;
 
     const target = sessions.value.find(s => s.id === sessionId);
     if (target) {
@@ -155,6 +218,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
   const deleteSession = (sessionId: string): void => {
     const idx = sessions.value.findIndex(s => s.id === sessionId);
     if (idx === -1) return;
+    hasLocalMutation = true;
 
     sessions.value.splice(idx, 1);
 
@@ -180,6 +244,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
    * 清空所有历史会话并重置。
    */
   const clearAllSessions = (): void => {
+    hasLocalMutation = true;
     sessions.value = [];
     currentSessionId.value = '';
     if (autoCreate) {
@@ -196,6 +261,7 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
   const updateSessionMessages = (sessionId: string, newMessages: ChatMessage[]): void => {
     const target = sessions.value.find(s => s.id === sessionId);
     if (target) {
+      hasLocalMutation = true;
       target.messages = [...newMessages];
       target.updatedAt = Date.now();
       // 若会话标题为默认标题且有了第一条用户提问，自动生成语义摘要标题
@@ -219,5 +285,9 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
     deleteSession,
     clearAllSessions,
     updateSessionMessages,
+    loaded,
+    storageLoading,
+    storageError,
+    ready,
   };
 }

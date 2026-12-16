@@ -19,6 +19,8 @@ import type {
   StarterPrompt,
   ChatAttachment,
   MessageFeedback,
+  CitationItem,
+  RetrievedDocItem,
 } from '../types';
 import AtengChatMessage from './AtengChatMessage.vue';
 import AtengChatInput from './AtengChatInput.vue';
@@ -49,6 +51,11 @@ defineSlots<{
   'tool-call'?: (props: { toolCall: ToolCallPayload }) => unknown;
   artifact?: (props: { artifact: ArtifactPayload }) => unknown;
   'code-block'?: (props: { language: string; code: string; isStreaming?: boolean }) => unknown;
+  citations?: (props: {
+    message: ChatMessage;
+    citations: CitationItem[];
+    retrievedDocs?: RetrievedDocItem[];
+  }) => unknown;
   'unread-badge'?: (props: { scrollToBottom: () => void }) => unknown;
   'starter-prompts'?: (props: {
     prompts: StarterPrompt[];
@@ -224,6 +231,7 @@ defineExpose({
                 @edit-message="(msgId, newContent) => emit('editMessage', msgId, newContent)"
                 @feedback="(fb: MessageFeedback) => emit('feedback', fb)"
                 @click-suggested-question="q => emit('clickSuggestedQuestion', q)"
+                @citation-click="(citation, message) => emit('citationClick', citation, message)"
               >
                 <template #tool-call="slotProps">
                   <slot name="tool-call" v-bind="slotProps" />
@@ -233,6 +241,9 @@ defineExpose({
                 </template>
                 <template #code-block="slotProps">
                   <slot name="code-block" v-bind="slotProps" />
+                </template>
+                <template #citations="slotProps">
+                  <slot name="citations" v-bind="slotProps" />
                 </template>
               </AtengChatMessage>
             </slot>
