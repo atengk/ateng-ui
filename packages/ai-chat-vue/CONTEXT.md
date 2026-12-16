@@ -91,3 +91,11 @@ _Avoid_: IME filter, keydown preventer, pinyin guard
 **DlpGuard**:
 在消息外发前执行敏感信息扫描、合规校验与脱敏阻断的前置安全守卫。
 _Avoid_: Security check, data interceptor, audit filter
+
+**Citation**:
+大模型回答中所关联的知识库引用溯源条目，包含序号、文档标识、标题、摘录片段与页码等溯源元数据。
+_Avoid_: Reference, SourceLink, Footnote
+
+**RetrievedDoc**:
+RAG 检索增强生成阶段从知识库召回的原始文档切片上下文，用于支撑回答生成与引用溯源对照。
+_Avoid_: RecallChunk, RagSegment, SearchHit

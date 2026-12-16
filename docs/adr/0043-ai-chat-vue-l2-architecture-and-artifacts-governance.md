@@ -150,3 +150,32 @@ flowchart TD
   pnpm --filter @atengk/ai-chat-vue --filter sample-ai-chat-vue test && \
   pnpm --filter @atengk/ai-chat-vue --filter sample-ai-chat-vue build
   ```
+
+---
+
+## 增量演进决策（2026-12-17：#413 & #414 流式协议、RAG 引用溯源与异步存储）
+
+经 `/grill-with-docs` 两轮 11 问推演，确立以下增量演进契约：
+
+### 11. 自定义 `StreamClient` 注入、动态请求头与重发安全隔离（#413）
+
+- **L0 动态头扩展**：`@atengk/core` 的 `StreamClientOptions.defaultHeaders` 兼容支持静态对象与异步/同步工厂函数 `() => Record<string, string> | Promise<Record<string, string>>`；
+- **`useAiChat` 客户端注入与合并优先级**：`UseAiChatOptions` 新增 `streamClient?: StreamClient`（未传回退默认全局 `streamClient`）与响应式默认 `headers` / `extraBody`。请求合并严格遵循 `StreamClient < UseAiChatOptions < SendMessageOptions`；
+- **瞬态凭据内存隔离与附件清洗**：为防止认证头随 `StorageAdapter` 明文落盘，`ChatMessage` 绝不持久化 `headers` / `extraBody`，由 `useAiChat` 内部纯内存 `Map` 按消息 ID 暂存并在 `regenerate` / `editMessage` 时恢复（支持新参数覆盖）且在 `clearMessages` 时清理；发送请求体副本时自动剥离 `attachments` 中不可序列化的 `rawFile` 字段。
+
+### 12. 命名 SSE 多事件可配置分流与向后兼容（#413）
+
+- `streamHandler` 回调扩展为 `(prompt, onChunk(chunk, event?), signal)`；`UseAiChatOptions` 新增 `onSseEvent` 拦截钩子（返回 `true` 跳过默认分发）与 `onGuardrailReplaced` 回调；
+- **内置标准事件分发**：
+  - `event: reasoning` ➔ 兼容纯文本与 JSON（`delta` / `reasoning_content` / `reasoning` / `content` / `text`）提取并路由至 `ReasoningDemuxer.feedReasoning()`；
+  - `event: text` / `'message'` / 未命名 ➔ 兼容 OpenAI `choices[0].delta` JSON 自动拆解与原生 `<think>...</think>` 文本流；
+  - `event: rag_retrieved` / `event: citation` ➔ 安全解析数组、包装对象或单条增量，更新 `retrievedDocs` / `citations`（解析异常绝不泄漏至正文）；
+  - `event: tool_call` / `event: tool_result` ➔ 增量写入/更新 `toolCalls` 状态与返回值，已由服务端完成的工具不再重复本地调度；
+  - `event: guardrail_replaced` ➔ 整段覆写替换当前正文并同步重置 `RenderThrottler`；
+  - `event: done` 或任意载荷 `"[DONE]"` ➔ 无条件拦截吞吐并安全收口；
+  - `event: error` ➔ 转译错误态置入 `assistantMessage.status = 'error'` 与 `error.value`，阻止后续流程覆写为 `completed`。
+
+### 13. RAG 引用溯源契约与异步 `Promise` 形态 `StorageAdapter`（#414）
+
+- **引用溯源模型与插槽**：新增 `CitationItem` 与 `RetrievedDocItem` 并扩展至 `ChatMessage`；`AtengChatMessage` 与 `AtengAiChat` 增补 `#citations` 作用域插槽与 `citationClick` 事件，默认在气泡正文与操作工具栏之间提供**默认折叠的来源列表**（点击仅抛出事件，不强行跳转外链、不改写 Markdown 正文 `[N]` 语法）；
+- **异步存储水合与防覆写护栏**：`useAiChat` 与 `useAiChatSessions` 全面支持 `Promise` 形态 `StorageAdapter`，暴露 `loaded`、`storageLoading` 与 `storageError` 状态；引入本地变更脏标记防止异步读取回填覆盖用户新操作，延迟 `autoCreate` 至首次读取确认空值后执行，且异步读取失败时仅内存兜底、严禁反向覆写远端存储。
