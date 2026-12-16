@@ -87,9 +87,14 @@ describe('异步 Promise 形态 StorageAdapter 全链路支持 (#414)', () => {
     expect(chat.messages.value).toHaveLength(2);
     expect(chat.messages.value[1]?.content).toBe('异步历史回答');
 
-    // 发送新消息并等待异步持久化落地
+    // 发送新消息并等待异步串行持久化队列全部落盘
     await chat.sendMessage('追加提问');
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await vi.waitFor(() => {
+      const raw = store.get('chat_async_key');
+      expect(raw).toBeDefined();
+      const parsed = JSON.parse(raw ?? '[]') as ChatMessage[];
+      expect(parsed).toHaveLength(4);
+    });
 
     const persisted = JSON.parse(store.get('chat_async_key') ?? '[]') as ChatMessage[];
     expect(persisted).toHaveLength(4);
