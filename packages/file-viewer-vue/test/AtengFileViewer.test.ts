@@ -701,4 +701,60 @@ describe('AtengFileViewer 基础容器组件挂载与契约测试', () => {
       wrapper.unmount();
     });
   });
+
+  describe('远程流式 maxSizeBytes 拦截与 auth: auto 集成契约测试 (#411)', () => {
+    it('远程 URL 响应头或流式读取超限时在未读满整包前触发 SizeGuard，且支持 forceRender 放行', async () => {
+      const payload = new TextEncoder().encode('%PDF-1.7 remote ok');
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array(2048), {
+            status: 200,
+            headers: new Headers({
+              'content-type': 'application/pdf',
+              'content-length': '2048',
+            }),
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(payload, {
+            status: 200,
+            headers: new Headers({
+              'content-type': 'application/pdf',
+              'content-length': String(payload.byteLength),
+            }),
+          }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const wrapper = mount(AtengFileViewer, {
+        props: {
+          url: 'https://oss.example.com/bucket/large.pdf',
+          maxSize: 1024,
+          auth: 'auto',
+        },
+      });
+
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.isSizeGuarded()).toBe(true);
+      expect(wrapper.vm.getFileSize()).toBe(2048);
+      expect(wrapper.emitted('size-guard')?.[0]?.[0]).toEqual({
+        size: 2048,
+        maxSize: 1024,
+      });
+
+      wrapper.vm.forceRender();
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.isSizeGuarded()).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      wrapper.unmount();
+    });
+  });
 });

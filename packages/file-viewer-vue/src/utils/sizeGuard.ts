@@ -13,6 +13,52 @@
  */
 export const DEFAULT_MAX_SIZE: number = 100 * 1024 * 1024;
 
+export type FileSizeExceededSource = 'content-length' | 'stream';
+
+/**
+ * 流式拉取或文件校验超出 maxSizeBytes 安全阈值时抛出的结构化异常。
+ */
+export class FileSizeExceededError extends Error {
+  /**
+   * 固定结构化错误标识码。
+   */
+  readonly code = 'FILE_SIZE_EXCEEDED';
+
+  /**
+   * 探测到的文件总大小或已累计读取的字节数。
+   */
+  readonly size: number;
+
+  /**
+   * 本次校验触发拦截的体积上限（字节）。
+   */
+  readonly maxSize: number;
+
+  /**
+   * 触发拦截的阶段来源（响应头 Content-Length 预检或流式读取累计）。
+   */
+  readonly source: FileSizeExceededSource;
+
+  constructor(size: number, maxSize: number, source: FileSizeExceededSource = 'stream') {
+    super(`文件体积 (${formatFileSize(size)}) 超出安全上限 (${formatFileSize(maxSize)})`);
+    this.name = 'FileSizeExceededError';
+    this.size = size;
+    this.maxSize = maxSize;
+    this.source = source;
+    Object.setPrototypeOf(this, FileSizeExceededError.prototype);
+  }
+}
+
+/**
+ * 判断异常对象是否为结构化体积超限错误。
+ *
+ * @param error 待检测异常
+ * @returns 是否为 FileSizeExceededError
+ */
+export function isFileSizeExceededError(error: unknown): error is FileSizeExceededError {
+  return error instanceof FileSizeExceededError;
+}
+
 export interface FileViewerDownloadProgress {
   /**
    * 已加载字节数。

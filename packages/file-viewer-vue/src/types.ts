@@ -9,10 +9,12 @@ import type { ComponentPublicInstance } from 'vue';
 import type { FileViewerPreset } from './utils/presets';
 import type { FileViewerDownloadProgress } from './utils/sizeGuard';
 import type { FileViewerDiagnostic } from './utils/diagnostic';
+import type { RemoteFileAuthMode } from './utils/fetcher';
 
 export type { FileViewerPreset } from './utils/presets';
 export type { FileViewerGlobalConfig } from './utils/assets';
 export type { FileViewerDownloadProgress, CalculateProgressInput } from './utils/sizeGuard';
+export type { RemoteFileAuthMode } from './utils/fetcher';
 export type {
   FileViewerErrorCategory,
   FileViewerDiagnostic,
@@ -207,9 +209,9 @@ export interface AtengFileViewerProps {
   options?: Record<string, unknown>;
 
   /**
-   * 是否自动注入当前登录态凭据与双轨 Token 请求头 (默认 true)。
+   * 是否自动注入当前登录态凭据与双轨 Token 请求头 (默认 true；设为 'auto' 时仅对同源及相对路径注入)。
    */
-  auth?: boolean;
+  auth?: RemoteFileAuthMode;
 
   /**
    * 自定义请求头映射。

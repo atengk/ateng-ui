@@ -21,7 +21,11 @@ export { detectFileType, sniffMagicNumber } from './utils/sniff';
 export type { SniffOptions } from './utils/sniff';
 
 export { fetchRemoteFileStream } from './utils/fetcher';
-export type { RemoteFileFetchOptions, RemoteFileFetchResult } from './utils/fetcher';
+export type {
+  RemoteFileAuthMode,
+  RemoteFileFetchOptions,
+  RemoteFileFetchResult,
+} from './utils/fetcher';
 
 export {
   normalizeWatermark,
@@ -69,13 +73,19 @@ export type {
 
 export {
   DEFAULT_MAX_SIZE,
+  FileSizeExceededError,
+  isFileSizeExceededError,
   parseSizeLimit,
   formatFileSize,
   formatSpeed,
   isFileSizeExceeded,
   calculateProgress,
 } from './utils/sizeGuard';
-export type { FileViewerDownloadProgress, CalculateProgressInput } from './utils/sizeGuard';
+export type {
+  FileSizeExceededSource,
+  FileViewerDownloadProgress,
+  CalculateProgressInput,
+} from './utils/sizeGuard';
 
 export { diagnoseFileViewerError } from './utils/diagnostic';
 export type {

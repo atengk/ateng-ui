@@ -63,6 +63,7 @@ import { resolveThreeTierAssetBaseUrl, createTieredAssetOptions } from '../utils
 import { resolvePresets, type FileViewerPreset } from '../utils/presets';
 import {
   DEFAULT_MAX_SIZE,
+  FileSizeExceededError,
   parseSizeLimit,
   formatFileSize,
   isFileSizeExceeded,
@@ -400,7 +401,7 @@ async function restoreSavedViewState(): Promise<void> {
 }
 
 // 异步加载与类型嗅探流程
-async function loadSource() {
+async function loadSource(preserveForce = false) {
   if (activeAbortController) {
     if (typeof activeAbortController.abort === 'function') {
       activeAbortController.abort();
@@ -419,7 +420,9 @@ async function loadSource() {
   internalTocList.value = [];
   detectedSheets.value = [];
   isSizeGuarded.value = false;
-  isForceRendered.value = false;
+  if (!preserveForce) {
+    isForceRendered.value = false;
+  }
   currentFileSize.value = 0;
   downloadProgress.value = {
     loaded: 0,
@@ -470,6 +473,7 @@ async function loadSource() {
       return;
     }
 
+    const limit = parseSizeLimit(props.maxSize);
     activeAbortController = new AbortController();
     try {
       const result = await fetchRemoteFileStream(props.url, {
@@ -478,6 +482,7 @@ async function loadSource() {
         fileType: props.fileType,
         headers: props.headers,
         auth: props.auth,
+        maxSizeBytes: isForceRendered.value ? undefined : limit,
         onProgress: progress => {
           downloadProgress.value = progress;
           if (progress.total) {
@@ -495,7 +500,6 @@ async function loadSource() {
       createdObjectUrl.value = result.objectUrl;
       currentFileSize.value = result.file.size;
 
-      const limit = parseSizeLimit(props.maxSize);
       if (!isForceRendered.value && isFileSizeExceeded(result.file.size, limit)) {
         isSizeGuarded.value = true;
         isLoading.value = false;
@@ -505,6 +509,13 @@ async function loadSource() {
 
       isLoading.value = false;
     } catch (err: unknown) {
+      if (err instanceof FileSizeExceededError) {
+        currentFileSize.value = err.size;
+        isSizeGuarded.value = true;
+        isLoading.value = false;
+        emit('size-guard', { size: err.size, maxSize: err.maxSize });
+        return;
+      }
       if (err instanceof Error && err.name === 'AbortError') {
         return;
       }
@@ -523,7 +534,7 @@ function forceRender(): void {
   isForceRendered.value = true;
   isSizeGuarded.value = false;
   if (!props.file && !resolvedFile.value && props.url) {
-    loadSource();
+    void loadSource(true);
   }
 }
 
