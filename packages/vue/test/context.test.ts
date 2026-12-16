@@ -187,11 +187,17 @@ describe('context & plugin', () => {
     const localeRef = ref('zh-CN');
     const onLocaleChange = vi.fn();
 
+    const StaticGrandChild = defineComponent({
+      setup() {
+        staticChildCtx = useAtengContext();
+        return () => h('span');
+      },
+    });
+
     const StaticChild = defineComponent({
       setup() {
         provideAtengConfig({ locale: 'fr-FR' });
-        staticChildCtx = useAtengContext();
-        return () => h('span');
+        return () => h(StaticGrandChild);
       },
     });
 
