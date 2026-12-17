@@ -139,13 +139,17 @@ describe('fetchRemoteFileStream 网络文件流与契约防御测试', () => {
       let streamStarted = false;
       let capturedSignal: AbortSignal | undefined;
 
-      const stream = new ReadableStream({
-        pull(controller) {
-          streamStarted = true;
-          controller.enqueue(new Uint8Array(1024));
-          controller.close();
+      const stream = new ReadableStream(
+        {
+          pull(controller) {
+            streamStarted = true;
+            controller.enqueue(new Uint8Array(1024));
+            controller.close();
+          },
         },
-      });
+        // highWaterMark: 0 避免构造流时预先触发首次 pull，从而精准验证前哨拦截未触发流消费
+        { highWaterMark: 0 },
+      );
 
       const mockResponse = new Response(stream, {
         status: 200,

@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { PrintErrorCode, PrintException } from '../src/errors/PrintException';
+import type { PrintException } from '../src/errors/PrintException';
 
 describe('usePrint 驱动按需动态导入与子路径拆包测试', () => {
   beforeEach(() => {
@@ -121,6 +121,8 @@ describe('usePrint 驱动按需动态导入与子路径拆包测试', () => {
     });
 
     const { usePrint } = await import('../src/composables/usePrint');
+    const { PrintErrorCode, PrintException: ReloadedPrintException } =
+      await import('../src/errors/PrintException');
     const { print, error } = usePrint();
 
     let capturedError: unknown;
@@ -133,7 +135,7 @@ describe('usePrint 驱动按需动态导入与子路径拆包测试', () => {
       capturedError = err;
     }
 
-    expect(capturedError).toBeInstanceOf(PrintException);
+    expect(capturedError).toBeInstanceOf(ReloadedPrintException);
     expect((capturedError as PrintException).code).toBe(PrintErrorCode.DRIVER_UNAVAILABLE);
     expect(error.value?.code).toBe(PrintErrorCode.DRIVER_UNAVAILABLE);
   });

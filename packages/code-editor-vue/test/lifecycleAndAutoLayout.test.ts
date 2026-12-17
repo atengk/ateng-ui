@@ -52,13 +52,15 @@ describe('0x0 视口几何自愈与生命周期清理测试 (Ticket #180)', () =
     // 1. 模拟 DOM 增加 dark class
     document.documentElement.classList.add('dark');
     // 等待 MutationObserver 或微任务触发
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(setThemeSpy).toHaveBeenLastCalledWith('vs-dark');
+    await vi.waitFor(() => {
+      expect(setThemeSpy).toHaveBeenLastCalledWith('vs-dark');
+    });
 
     // 2. 模拟 DOM 移除 dark class
     document.documentElement.classList.remove('dark');
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(setThemeSpy).toHaveBeenLastCalledWith('vs');
+    await vi.waitFor(() => {
+      expect(setThemeSpy).toHaveBeenLastCalledWith('vs');
+    });
   });
 
   it('防线 2：0x0 视口几何挂起与可见时自动触发 layout 自愈', async () => {

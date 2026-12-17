@@ -186,7 +186,13 @@ export function usePrint(defaultOptions?: PrintOptions): UsePrintReturn {
     error.value = null;
 
     try {
-      await driver.print(target, mergedOptions);
+      // 回调已由 usePrint 统一在状态机外层接管，透传至底层驱动时剥离 onSuccess/onError 防止重复触发
+      const driverOptions: PrintOptions = {
+        ...mergedOptions,
+        onSuccess: undefined,
+        onError: undefined,
+      };
+      await driver.print(target, driverOptions);
       mergedOptions.onSuccess?.();
     } catch (err) {
       const printErr =
