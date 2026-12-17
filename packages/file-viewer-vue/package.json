@@ -15,7 +15,8 @@
     "./style.css": "./dist/index.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "scripts"
   ],
   "sideEffects": [
     "*.css"

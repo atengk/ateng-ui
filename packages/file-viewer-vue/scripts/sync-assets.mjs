@@ -178,22 +178,31 @@ function countFilesRecursive(dirPath) {
  * @returns 实际用于检索的目录路径
  */
 export function resolveSearchBase(customNodeModulesDir) {
-  const candidates = customNodeModulesDir
-    ? [customNodeModulesDir]
-    : [
-        path.resolve(__dirname, '../../../node_modules'),
-        path.resolve(__dirname, '../node_modules'),
-        path.resolve(process.cwd(), 'node_modules'),
-        path.resolve(process.cwd(), '../../node_modules'),
-      ];
-
-  let rootNodeModules = candidates.find(dir => fs.existsSync(dir));
-  if (!rootNodeModules) {
-    rootNodeModules = candidates[0];
+  if (customNodeModulesDir) {
+    const customPnpmDir = path.join(customNodeModulesDir, '.pnpm');
+    return fs.existsSync(customPnpmDir) ? customPnpmDir : customNodeModulesDir;
   }
 
-  const pnpmDir = path.join(rootNodeModules, '.pnpm');
-  return fs.existsSync(pnpmDir) ? pnpmDir : rootNodeModules;
+  const candidates = [
+    path.resolve(process.cwd(), 'node_modules'),
+    path.resolve(__dirname, '../../../node_modules'),
+    path.resolve(__dirname, '../node_modules'),
+    path.resolve(process.cwd(), '../../node_modules'),
+  ];
+
+  // 优先定位包含 pnpm 虚拟存储的消费侧 node_modules，避免误命中包级隔离目录遗漏传递资产
+  for (const dir of candidates) {
+    if (!fs.existsSync(dir)) {
+      continue;
+    }
+    const pnpmDir = path.join(dir, '.pnpm');
+    if (fs.existsSync(pnpmDir)) {
+      return pnpmDir;
+    }
+  }
+
+  const existingCandidate = candidates.find(dir => fs.existsSync(dir));
+  return existingCandidate || candidates[0];
 }
 
 /**
@@ -502,8 +511,37 @@ function runCli() {
   }
 }
 
-const isDirectRun =
-  typeof process.argv[1] === 'string' && path.resolve(process.argv[1]) === path.resolve(__filename);
+/**
+ * 归一化文件路径（优先解析符号链接真实路径，Windows 下忽略盘符大小写差异）。
+ *
+ * @param targetPath 待归一化路径
+ * @returns 可用于直接执行对比的规范化路径
+ */
+function normalizeComparablePath(targetPath) {
+  let resolved;
+  try {
+    resolved = fs.realpathSync(targetPath);
+  } catch {
+    resolved = path.resolve(targetPath);
+  }
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * 判断当前脚本是否通过 CLI 直接执行（兼容 pnpm 符号链接与 Windows 盘符大小写）。
+ *
+ * @param argvPath `process.argv[1]` 入口路径
+ * @param modulePath 当前模块物理路径（`__filename`）
+ * @returns 直接执行返回 `true`，被其他模块导入返回 `false`
+ */
+export function isExecutedDirectly(argvPath, modulePath = __filename) {
+  if (typeof argvPath !== 'string' || argvPath.length === 0) {
+    return false;
+  }
+  return normalizeComparablePath(argvPath) === normalizeComparablePath(modulePath);
+}
+
+const isDirectRun = isExecutedDirectly(process.argv[1], __filename);
 
 if (isDirectRun) {
   runCli();

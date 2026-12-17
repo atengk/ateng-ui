@@ -8,10 +8,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   ASSET_FILE_JOBS,
   ASSET_DIR_JOBS,
+  isExecutedDirectly,
+  resolveSearchBase,
   syncAssets,
   validateSyncedAssets,
 } from '../scripts/sync-assets.mjs';
@@ -105,5 +107,50 @@ describe('sync-assets 离线静态资产全量目录同步与幂等清单校验�
     expect(report.missingDirs).toContain('wasm');
     expect(report.missingDirs).toContain('standard_fonts');
     expect(report.missingDirs).toContain('fonts/cjk');
+  });
+
+  it('package.json files 清单包含 dist 与 scripts 防止发布产物缺失 sync-assets.mjs', () => {
+    const pkgJsonPath = path.resolve(__dirname, '../package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8')) as { files?: string[] };
+    expect(pkg.files).toContain('dist');
+    expect(pkg.files).toContain('scripts');
+  });
+
+  it('resolveSearchBase 在消费侧存在 .pnpm 目录时优先返回消费侧虚拟存储', () => {
+    const consumerRoot = createTempDir('ateng-fv-consumer-');
+    const pnpmDir = path.join(consumerRoot, 'node_modules', '.pnpm');
+    fs.mkdirSync(pnpmDir, { recursive: true });
+
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(consumerRoot);
+    try {
+      expect(resolveSearchBase()).toBe(pnpmDir);
+    } finally {
+      cwdSpy.mockRestore();
+    }
+  });
+
+  it('isExecutedDirectly 正确识别常规路径与符号链接入口', () => {
+    const baseDir = createTempDir('ateng-fv-link-');
+    const realFile = path.join(baseDir, 'real-sync.mjs');
+    fs.writeFileSync(realFile, '// stub\n', 'utf-8');
+    expect(isExecutedDirectly(realFile, realFile)).toBe(true);
+    expect(isExecutedDirectly(undefined, realFile)).toBe(false);
+
+    const linkedFile = path.join(baseDir, 'linked-sync.mjs');
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(realFile, linkedFile);
+      symlinkCreated = true;
+    } catch {
+      // Windows 非特权环境下可能禁止创建文件符号链接，降级验证不同路径返回 false
+    }
+
+    if (symlinkCreated) {
+      expect(isExecutedDirectly(linkedFile, realFile)).toBe(true);
+    } else {
+      const otherFile = path.join(baseDir, 'other.mjs');
+      fs.writeFileSync(otherFile, '// other\n', 'utf-8');
+      expect(isExecutedDirectly(otherFile, realFile)).toBe(false);
+    }
   });
 });
