@@ -167,7 +167,7 @@ export function createTieredAssetOptions(
     },
     presentation: {
       pptModuleUrl: buildUrl('pptx.module.js'),
-      pptWorkerUrl: buildUrl('pptx.worker.js'),
+      pptWorkerUrl: buildUrl('ppt.worker.js'),
       pptWasmUrl: buildUrl('ppt-native.wasm'),
       pptFontUrl: buildUrl('ppt-font-cjk.otf'),
       workerUrl: buildUrl('pptx.worker.js'),

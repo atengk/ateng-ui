@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   ASSET_FILE_JOBS,
   ASSET_DIR_JOBS,
+  detectPptRuntimeMode,
   isExecutedDirectly,
   resolveSearchBase,
   syncAssets,
@@ -55,6 +56,7 @@ describe('sync-assets 离线静态资产全量目录同步与幂等清单校验�
     expect(fs.existsSync(path.join(outDir, 'sheet.worker.js'))).toBe(true);
     expect(fs.existsSync(path.join(outDir, 'pptx.worker.js'))).toBe(true);
     expect(fs.existsSync(path.join(outDir, 'pptx.module.js'))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'ppt.worker.js'))).toBe(true);
     expect(fs.existsSync(path.join(outDir, 'ppt-native.wasm'))).toBe(true);
     expect(fs.existsSync(path.join(outDir, 'ppt-font-cjk.otf'))).toBe(true);
 
@@ -152,5 +154,126 @@ describe('sync-assets 离线静态资产全量目录同步与幂等清单校验�
       fs.writeFileSync(otherFile, '// other\n', 'utf-8');
       expect(isExecutedDirectly(otherFile, realFile)).toBe(false);
     }
+  });
+
+  it('兼容 @file-viewer/ppt 1.x 纯 TS 引擎：同步 pptjs 产物、清理旧占位文件并通过 strict 校验', () => {
+    const mockNodeModules = createTempDir('ateng-fv-ppt1-nm-');
+    const pnpmDir = path.join(mockNodeModules, '.pnpm');
+    const writeMockFile = (pkgDirName: string, pkgName: string, rel: string, content: string) => {
+      const filePath = path.join(
+        pnpmDir,
+        pkgDirName,
+        'node_modules',
+        ...pkgName.split('/'),
+        ...rel.split('/'),
+      );
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, content, 'utf-8');
+    };
+
+    writeMockFile(
+      '@file-viewer+docx@0.3.45',
+      '@file-viewer/docx',
+      'dist/docx-preview.worker.js',
+      'docx-worker',
+    );
+    writeMockFile('@file-viewer+docx@0.3.45', '@file-viewer/docx', 'dist/jszip.min.js', 'jszip');
+    writeMockFile(
+      '@file-viewer+ppt@1.0.2',
+      '@file-viewer/ppt',
+      'dist/manifest.json',
+      JSON.stringify({ wasmRequired: false }),
+    );
+    writeMockFile('@file-viewer+ppt@1.0.2', '@file-viewer/ppt', 'dist/pptjs.mjs', 'pptjs-module');
+    writeMockFile(
+      '@file-viewer+ppt@1.0.2',
+      '@file-viewer/ppt',
+      'dist/pptjs.worker.js',
+      'pptjs-worker',
+    );
+    writeMockFile(
+      '@file-viewer+pptx@3.4.1',
+      '@file-viewer/pptx',
+      'dist/worker/pptx.worker.js',
+      'pptx-worker',
+    );
+    writeMockFile(
+      '@file-viewer+renderer-spreadsheet@3.4.1',
+      '@file-viewer/renderer-spreadsheet',
+      'dist/worker/sheet.worker.js',
+      'sheet-worker',
+    );
+    writeMockFile(
+      '@file-viewer+renderer-pdf@3.4.1',
+      '@file-viewer/renderer-pdf',
+      'dist/vendor/pdfjs/legacy/build/pdf.worker.mjs',
+      'pdf-worker',
+    );
+    writeMockFile(
+      '@file-viewer+renderer-pdf@3.4.1',
+      '@file-viewer/renderer-pdf',
+      'dist/vendor/pdfjs/wasm/openjpeg.wasm',
+      'wasm',
+    );
+    writeMockFile(
+      '@file-viewer+renderer-pdf@3.4.1',
+      '@file-viewer/renderer-pdf',
+      'dist/vendor/pdfjs/cmaps/GBK.bcmap',
+      'cmap',
+    );
+    writeMockFile(
+      '@file-viewer+renderer-pdf@3.4.1',
+      '@file-viewer/renderer-pdf',
+      'dist/vendor/pdfjs/standard_fonts/Helvetica.ttf',
+      'font',
+    );
+    writeMockFile(
+      '@fontsource-variable+noto-sans-sc@5.0.0',
+      '@fontsource-variable/noto-sans-sc',
+      'index.css',
+      '@font-face{}',
+    );
+    writeMockFile(
+      '@fontsource-variable+noto-sans-sc@5.0.0',
+      '@fontsource-variable/noto-sans-sc',
+      'files/noto.woff2',
+      'woff2',
+    );
+
+    expect(detectPptRuntimeMode(pnpmDir)).toBe('ts-v1');
+
+    const outDir = createTempDir('ateng-fv-ppt1-out-');
+    // 预置旧版本生成的占位文件，验证同步时会被自动清除
+    fs.writeFileSync(
+      path.join(outDir, 'ppt-native.wasm'),
+      '/* [@atengk/file-viewer-vue] Offline Asset: ppt-native.wasm (placeholder) */\n',
+      'utf-8',
+    );
+    fs.writeFileSync(
+      path.join(outDir, 'ppt-font-cjk.otf'),
+      '/* [@atengk/file-viewer-vue] Offline Asset: ppt-font-cjk.otf (placeholder) */\n',
+      'utf-8',
+    );
+
+    const result = syncAssets({
+      targetDir: outDir,
+      nodeModulesDir: mockNodeModules,
+      silent: true,
+      strict: true,
+    });
+
+    expect(result.pptRuntimeMode).toBe('ts-v1');
+    expect(result.requiredFileCount).toBe(7);
+    expect(result.syncedFileCount).toBe(7);
+    expect(result.validation.valid).toBe(true);
+    expect(fs.readFileSync(path.join(outDir, 'pptx.module.js'), 'utf-8')).toBe('pptjs-module');
+    expect(fs.readFileSync(path.join(outDir, 'ppt.worker.js'), 'utf-8')).toBe('pptjs-worker');
+    expect(fs.existsSync(path.join(outDir, 'ppt-native.wasm'))).toBe(false);
+    expect(fs.existsSync(path.join(outDir, 'ppt-font-cjk.otf'))).toBe(false);
+
+    // 独立调用 validateSyncedAssets（不传 options）应从 manifest 读取 pptRuntimeMode 并判定通过
+    const standaloneReport = validateSyncedAssets(outDir);
+    expect(standaloneReport.pptRuntimeMode).toBe('ts-v1');
+    expect(standaloneReport.valid).toBe(true);
   });
 });

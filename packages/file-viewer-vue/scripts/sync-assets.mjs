@@ -102,6 +102,40 @@ export function resolvePackageRoot(searchBase, packageName) {
 }
 
 /**
+ * 在指定 npm 包内部按优先级解析首个存在的相对子路径。
+ * 定位到包根目录后仅在包内匹配，避免误扫其他依赖或跨版本错配。
+ *
+ * @param searchBase 搜索根路径
+ * @param packageName 目标包名
+ * @param relativeSubPaths 按优先级排列的包内相对路径（POSIX 风格）
+ * @returns 首个存在的完整路径，未找到返回 null
+ */
+function resolveFirstInPackage(searchBase, packageName, relativeSubPaths) {
+  const pkgRoot = resolvePackageRoot(searchBase, packageName);
+  if (pkgRoot) {
+    for (const relativeSubPath of relativeSubPaths) {
+      const candidate = path.join(pkgRoot, ...relativeSubPath.split('/'));
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  for (const relativeSubPath of relativeSubPaths) {
+    const normalizedSuffix = `/${packageName}/${relativeSubPath}`;
+    const matched = findInDir(searchBase, (_entry, fullPath) =>
+      normalizePosixPath(fullPath).endsWith(normalizedSuffix),
+    );
+    if (matched) {
+      return matched;
+    }
+  }
+
+  return null;
+}
+
+/**
  * 在指定 npm 包内部解析相对子路径。
  *
  * @param searchBase 搜索根路径
@@ -110,18 +144,72 @@ export function resolvePackageRoot(searchBase, packageName) {
  * @returns 存在的完整路径，未找到返回 null
  */
 function resolveInPackage(searchBase, packageName, relativeSubPath) {
-  const pkgRoot = resolvePackageRoot(searchBase, packageName);
-  if (pkgRoot) {
-    const candidate = path.join(pkgRoot, ...relativeSubPath.split('/'));
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  return resolveFirstInPackage(searchBase, packageName, [relativeSubPath]);
+}
+
+/**
+ * 探测当前依赖树中 `@file-viewer/ppt` 的运行时引擎类型。
+ *
+ * @param searchBase 搜索根路径
+ * @returns `'ts-v1'`（纯 TypeScript/SVG 引擎，无 WASM/OTF）、`'native-wasm'`（0.3.x 原生 WASM 引擎）或 `'missing'`
+ */
+export function detectPptRuntimeMode(searchBase) {
+  const pkgRoot = resolvePackageRoot(searchBase, '@file-viewer/ppt');
+  if (!pkgRoot) {
+    return 'missing';
+  }
+
+  const manifestCandidates = [
+    path.join(pkgRoot, 'dist', 'manifest.json'),
+    path.join(pkgRoot, 'manifest.json'),
+  ];
+  for (const manifestPath of manifestCandidates) {
+    if (!fs.existsSync(manifestPath)) {
+      continue;
+    }
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+      if (manifest && manifest.wasmRequired === false) {
+        return 'ts-v1';
+      }
+      if (manifest && (manifest.wasmRequired === true || typeof manifest.wasmFile === 'string')) {
+        return 'native-wasm';
+      }
+    } catch {
+      // 忽略异常 manifest，回退文件特征探测
     }
   }
 
-  const normalizedSuffix = `/${packageName}/${relativeSubPath}`;
-  return findInDir(searchBase, (_entry, fullPath) =>
-    normalizePosixPath(fullPath).endsWith(normalizedSuffix),
-  );
+  if (fs.existsSync(path.join(pkgRoot, 'dist', 'pptjs.mjs'))) {
+    return 'ts-v1';
+  }
+  if (
+    fs.existsSync(path.join(pkgRoot, 'ppt-native.wasm')) ||
+    fs.existsSync(path.join(pkgRoot, 'index.mjs'))
+  ) {
+    return 'native-wasm';
+  }
+  return 'missing';
+}
+
+/**
+ * 判断目标文件是否为本脚本生成的轻量占位资产文件。
+ *
+ * @param filePath 目标文件路径
+ * @returns 是占位文件返回 true
+ */
+function isPlaceholderAssetFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return false;
+  }
+  const size = fs.statSync(filePath).size;
+  if (size >= 512) {
+    return false;
+  }
+  return fs
+    .readFileSync(filePath, 'utf-8')
+    .trimStart()
+    .startsWith('/* [@atengk/file-viewer-vue] Offline Asset:');
 }
 
 /**
@@ -223,7 +311,14 @@ export const ASSET_FILE_JOBS = [
   {
     targetName: 'pptx.module.js',
     desc: 'PPT 二进制引擎 ES 模块入口',
-    finder: searchBase => resolveInPackage(searchBase, '@file-viewer/ppt', 'index.mjs'),
+    finder: searchBase =>
+      resolveFirstInPackage(searchBase, '@file-viewer/ppt', ['dist/pptjs.mjs', 'index.mjs']),
+  },
+  {
+    targetName: 'ppt.worker.js',
+    desc: 'PPT 二进制解析专属 Worker',
+    finder: searchBase =>
+      resolveFirstInPackage(searchBase, '@file-viewer/ppt', ['dist/pptjs.worker.js', 'worker.mjs']),
   },
   {
     targetName: 'pptx.worker.js',
@@ -234,11 +329,13 @@ export const ASSET_FILE_JOBS = [
   {
     targetName: 'ppt-native.wasm',
     desc: 'PPT 矢量图形 Native WASM 渲染核心',
+    isRequired: context => context.pptRuntimeMode !== 'ts-v1',
     finder: searchBase => resolveInPackage(searchBase, '@file-viewer/ppt', 'ppt-native.wasm'),
   },
   {
     targetName: 'ppt-font-cjk.otf',
     desc: 'PPT 原生引擎 CJK 字体包',
+    isRequired: context => context.pptRuntimeMode !== 'ts-v1',
     finder: searchBase => resolveInPackage(searchBase, '@file-viewer/ppt', 'ppt-font-cjk.otf'),
   },
   {
@@ -310,27 +407,49 @@ export const ASSET_DIR_JOBS = [
   },
 ];
 
+const VALID_PPT_RUNTIME_MODES = new Set(['ts-v1', 'native-wasm', 'missing']);
+
 /**
  * 校验同步后的静态资产目录完整性，返回清单校验结果。
  *
  * @param targetDir 目标导出静态资产目录
+ * @param options 可选校验参数（可传入探测到的 pptRuntimeMode）
  * @returns 清单校验结构化报告
  */
-export function validateSyncedAssets(targetDir) {
+export function validateSyncedAssets(targetDir, options = {}) {
+  let pptRuntimeMode = VALID_PPT_RUNTIME_MODES.has(options.pptRuntimeMode)
+    ? options.pptRuntimeMode
+    : null;
+  if (!pptRuntimeMode) {
+    const manifestPath = path.join(targetDir, 'assets-manifest.json');
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+        if (manifest && VALID_PPT_RUNTIME_MODES.has(manifest.pptRuntimeMode)) {
+          pptRuntimeMode = manifest.pptRuntimeMode;
+        }
+      } catch {
+        // 忽略损坏的 manifest，回退默认模式
+      }
+    }
+  }
+  pptRuntimeMode = pptRuntimeMode || 'native-wasm';
+  const jobContext = { pptRuntimeMode };
+
   const files = ASSET_FILE_JOBS.map(job => {
     const filePath = path.join(targetDir, job.targetName);
+    const required = job.isRequired ? job.isRequired(jobContext) : true;
     const exists = fs.existsSync(filePath);
     const size = exists ? fs.statSync(filePath).size : 0;
-    const contentPreview =
-      exists && size < 512 ? fs.readFileSync(filePath, 'utf-8').trimStart() : '';
-    const isPlaceholder = contentPreview.startsWith('/* [@atengk/file-viewer-vue] Offline Asset:');
+    const isPlaceholder = isPlaceholderAssetFile(filePath);
     return {
       name: job.targetName,
       desc: job.desc,
+      required,
       exists,
       size,
       isPlaceholder,
-      valid: exists && size > 0 && !isPlaceholder,
+      valid: required ? exists && size > 0 && !isPlaceholder : true,
     };
   });
 
@@ -349,11 +468,12 @@ export function validateSyncedAssets(targetDir) {
     };
   });
 
-  const missingFiles = files.filter(item => !item.valid).map(item => item.name);
+  const missingFiles = files.filter(item => item.required && !item.valid).map(item => item.name);
   const missingDirs = directories.filter(item => !item.valid).map(item => item.name);
 
   return {
     targetDir: normalizePosixPath(targetDir),
+    pptRuntimeMode,
     valid: missingFiles.length === 0 && missingDirs.length === 0,
     files,
     directories,
@@ -377,7 +497,7 @@ export function syncAssets(options = {}) {
     writeManifest = true,
   } = options;
 
-  const log = silent ? () => {} : (...args) => console.log(...args);
+  const log = silent ? () => {} : (...args) => process.stdout.write(`${args.join(' ')}\n`);
 
   log('📦 [@atengk/file-viewer-vue] 开始同步离线内网静态资产...');
   log(`📁 目标目录: ${targetDir}`);
@@ -387,12 +507,27 @@ export function syncAssets(options = {}) {
   }
 
   const searchBase = resolveSearchBase(nodeModulesDir);
+  const pptRuntimeMode = detectPptRuntimeMode(searchBase);
+  const jobContext = { pptRuntimeMode };
+  let requiredFileCount = 0;
   let syncedFileCount = 0;
   let syncedDirCount = 0;
 
   // 1. 同步核心单文件 Worker / WASM / 字体资产
   for (const job of ASSET_FILE_JOBS) {
     const destPath = path.join(targetDir, job.targetName);
+    const required = job.isRequired ? job.isRequired(jobContext) : true;
+    if (!required) {
+      if (isPlaceholderAssetFile(destPath)) {
+        fs.unlinkSync(destPath);
+      }
+      log(
+        `  ⏭ [跳过非必需] ${job.targetName.padEnd(20)} ➔ 当前 @file-viewer/ppt 为纯 TS 引擎，无需该二进制资产`,
+      );
+      continue;
+    }
+
+    requiredFileCount++;
     const sourcePath = job.finder(searchBase);
 
     if (sourcePath && fs.existsSync(sourcePath)) {
@@ -431,7 +566,7 @@ export function syncAssets(options = {}) {
   }
 
   // 3. 执行清单完整性校验并输出 manifest
-  const validation = validateSyncedAssets(targetDir);
+  const validation = validateSyncedAssets(targetDir, { pptRuntimeMode });
   if (writeManifest) {
     const manifestPath = path.join(targetDir, 'assets-manifest.json');
     fs.writeFileSync(
@@ -440,6 +575,7 @@ export function syncAssets(options = {}) {
         {
           schemaVersion: 1,
           packageName: '@atengk/file-viewer-vue',
+          pptRuntimeMode,
           valid: validation.valid,
           files: validation.files,
           directories: validation.directories,
@@ -452,7 +588,7 @@ export function syncAssets(options = {}) {
   }
 
   log(
-    `\n🎉 离线静态资产同步完成: 同步 ${syncedFileCount}/${ASSET_FILE_JOBS.length} 个核心文件，${syncedDirCount}/${ASSET_DIR_JOBS.length} 个资产目录。`,
+    `\n🎉 离线静态资产同步完成: 同步 ${syncedFileCount}/${requiredFileCount} 个核心文件，${syncedDirCount}/${ASSET_DIR_JOBS.length} 个资产目录。`,
   );
 
   if (!validation.valid) {
@@ -472,6 +608,8 @@ export function syncAssets(options = {}) {
 
   return {
     targetDir,
+    pptRuntimeMode,
+    requiredFileCount,
     syncedFileCount,
     syncedDirCount,
     validation,

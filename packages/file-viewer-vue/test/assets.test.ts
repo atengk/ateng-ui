@@ -114,6 +114,17 @@ describe('assets 静态资产寻址与三级弹性解析器测试', () => {
     expect(options.docx?.workerUrl).toContain(
       'https://intranet.corp.com/file-viewer/docx.worker.js',
     );
+
+    // 演示文稿资产：pptWorkerUrl 与 pptx workerUrl 解耦独立寻址
+    expect(options.presentation?.pptModuleUrl).toBe(
+      'https://intranet.corp.com/file-viewer/pptx.module.js',
+    );
+    expect(options.presentation?.pptWorkerUrl).toBe(
+      'https://intranet.corp.com/file-viewer/ppt.worker.js',
+    );
+    expect(options.presentation?.workerUrl).toBe(
+      'https://intranet.corp.com/file-viewer/pptx.worker.js',
+    );
   });
 
   it('传入空值或无效 URL 时能优雅容错保底', () => {
