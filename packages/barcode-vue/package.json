@@ -34,7 +34,7 @@
     "test:watch": "vitest"
   },
   "peerDependencies": {
-    "html5-qrcode": "^2.3.8",
+    "html5-qrcode": "^2.3.9",
     "jsbarcode": "^3.11.6",
     "vue": ">=3.5.0"
   },
@@ -52,14 +52,14 @@
     "qr-code-styling": "^1.9.2"
   },
   "devDependencies": {
-    "@types/jsbarcode": "^3.11.4",
+    "@types/jsbarcode": "^3.12.3",
     "@vitejs/plugin-vue": "^5.2.1",
-    "html5-qrcode": "^2.3.8",
+    "html5-qrcode": "^2.3.9",
     "jsbarcode": "^3.11.6",
     "typescript": "^5.6.3",
-    "vite": "^6.0.0",
+    "vite": "^6.4.6",
     "vite-plugin-dts": "^4.3.0",
-    "vue": "^3.5.13"
+    "vue": "^3.5.47"
   },
   "author": "atengk",
   "license": "Apache-2.0",
