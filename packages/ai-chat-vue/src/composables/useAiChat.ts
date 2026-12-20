@@ -342,15 +342,16 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     inputPrompt: string,
     sendOptions: SendMessageOptions = {},
   ): Promise<void> => {
-    // 助手占位消息
-    const assistantMessage: ChatMessage = {
+    // 助手占位消息（push 后必须取回 Vue reactive Proxy 引用，否则流式期间所有属性写入都会绕过响应式更新）
+    const rawAssistantMessage: ChatMessage = {
       id: createMessageId(),
       role: 'assistant',
       status: 'streaming',
       content: '',
       createdAt: Date.now(),
     };
-    messages.value.push(assistantMessage);
+    messages.value.push(rawAssistantMessage);
+    const assistantMessage = messages.value[messages.value.length - 1] ?? rawAssistantMessage;
 
     isStreaming.value = true;
     const controller = new AbortController();

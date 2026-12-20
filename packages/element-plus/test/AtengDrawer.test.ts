@@ -724,4 +724,20 @@ describe('AtengDrawer 组件规范与交互测试', () => {
     const confirmBtn = wrapper.find('.at-drawer__confirm-btn');
     expect(confirmBtn.classes()).toContain('at-btn--loading-stable');
   });
+
+  it('底部操作栏显隐控制：showFooter 为 false 时彻底隐藏 footer 区域', async () => {
+    wrapper = mount(AtengDrawer, {
+      props: {
+        modelValue: true,
+        title: '只读详情抽屉',
+        showFooter: false,
+        appendToBody: false,
+      },
+    });
+    await nextTick();
+
+    expect(wrapper.find('.at-drawer__footer').exists()).toBe(false);
+    expect(wrapper.find('.at-drawer__confirm-btn').exists()).toBe(false);
+    expect(wrapper.find('.at-drawer__cancel-btn').exists()).toBe(false);
+  });
 });

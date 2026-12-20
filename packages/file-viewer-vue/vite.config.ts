@@ -34,8 +34,10 @@ export default defineConfig({
         'vue',
         '@atengk/core',
         '@atengk/vue',
+        '@file-viewer/core',
         '@file-viewer/vue3',
         '@file-viewer/preset-office',
+        '@file-viewer/renderer-text',
       ],
       output: {
         exports: 'named',

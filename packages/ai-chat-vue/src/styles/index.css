@@ -270,7 +270,7 @@ html.dark,
   font-size: 14px;
   line-height: 1.6;
   word-break: break-word;
-  white-space: pre-wrap;
+  white-space: normal;
 }
 
 .at-ai-chat__message-wrapper--user .at-ai-chat__bubble {

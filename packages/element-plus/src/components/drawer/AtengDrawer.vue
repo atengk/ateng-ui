@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<AtengDrawerProps>(), {
   withHeader: true,
   confirmText: '确定',
   cancelText: '取消',
+  showFooter: true,
   showConfirm: true,
   showCancel: true,
   confirmLoading: undefined,
@@ -233,7 +234,7 @@ defineExpose<AtengDrawerExpose>({
     </div>
 
     <!-- 底部标准化操作栏 -->
-    <template #footer>
+    <template v-if="showFooter" #footer>
       <div class="at-drawer__footer">
         <slot name="footer" :confirm="handleConfirm" :cancel="handleCancel" :loading="isLoading">
           <el-button

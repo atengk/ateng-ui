@@ -57,6 +57,12 @@ export interface AtengDrawerProps {
   cancelText?: string;
 
   /**
+   * 是否展示底部操作栏，默认 true。
+   * 设为 false 时彻底不渲染 footer 插槽区域（适用于纯只读详情抽屉）。
+   */
+  showFooter?: boolean;
+
+  /**
    * 是否展示确定按钮，默认 true。
    */
   showConfirm?: boolean;
