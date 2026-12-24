@@ -9,13 +9,52 @@
  * @since 2026-11-05
  */
 
-import { ref } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import {
   AtengFileViewer,
   useFileViewer,
   type FileViewerDiagnostic,
   type AtengFileViewerInstance,
 } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
+
+/**
+ * 构造最小合法含 /Encrypt 安全字典的离线 PDF 二进制（Standard Security Handler V1/R2）。
+ * PDF.js 解析时会真实触发 PasswordException，无需访问外部网络。
+ */
+function buildOfflineEncryptedPdfBlob(): Blob {
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n',
+    '4 0 obj\n<< /Filter /Standard /V 1 /R 2 /P -4 /O <0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF> /U <FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210> >>\nendobj\n',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(body.length);
+    body += obj;
+  }
+  const xrefPos = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    body += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>\nstartxref\n${xrefPos}\n%%EOF`;
+  return new Blob([body], { type: 'application/pdf' });
+}
+
+/**
+ * 构造含 OLE2 魔数头（D0 CF 11 E0 A1 B1 1A E1）的离线旧版 .doc 二进制。
+ */
+function buildOfflineLegacyDocBlob(): Blob {
+  const header = new Uint8Array([
+    0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]);
+  return new Blob([header], { type: 'application/msword' });
+}
 
 const viewerRef = ref<AtengFileViewerInstance | null>(null);
 const currentUrl = ref<string>('/sample.docx');
@@ -48,19 +87,25 @@ function simulateBlobError(): void {
 }
 
 function simulateEncryptedDoc(): void {
-  selectedFile.value = undefined;
-  currentUrl.value = 'https://example.com/protected.pdf';
+  const encryptedPdf = buildOfflineEncryptedPdfBlob();
+  selectedFile.value = new File([encryptedPdf], '企业高管薪酬机密汇总(受保护).pdf', {
+    type: 'application/pdf',
+  });
+  currentUrl.value = '';
   currentName.value = '企业高管薪酬机密汇总(受保护).pdf';
   currentType.value = 'pdf';
-  lastEventMsg.value = '已模拟加密文档，正在激活原地密码解密状态机';
+  lastEventMsg.value = '已载入离线加密 PDF 字节流，正在激活原地密码解密状态机';
 }
 
 function simulateLegacyDoc(): void {
-  selectedFile.value = undefined;
-  currentUrl.value = 'https://example.com/legacy_contract.doc';
+  const legacyDoc = buildOfflineLegacyDocBlob();
+  selectedFile.value = new File([legacyDoc], '1998年历史外贸协议档案.doc', {
+    type: 'application/msword',
+  });
+  currentUrl.value = '';
   currentName.value = '1998年历史外贸协议档案.doc';
   currentType.value = 'doc';
-  lastEventMsg.value = '已载入早期二进制格式 (.doc)，已触发结构化升级建议！';
+  lastEventMsg.value = '已载入离线早期二进制格式 (.doc)，已触发结构化升级建议！';
 }
 
 function simulateCorruptDoc(): void {
@@ -148,6 +193,7 @@ function handlePasswordSubmit(pwd: string): void {
         :file-name="currentName"
         :file-type="currentType"
         :password="currentPasswordProp"
+        :theme="currentTheme"
         height="100%"
         @diagnostic="handleDiagnostic"
         @password-submit="handlePasswordSubmit"
@@ -169,8 +215,8 @@ function handlePasswordSubmit(pwd: string): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
   flex-wrap: wrap;
@@ -187,7 +233,7 @@ function handlePasswordSubmit(pwd: string): void {
 .toolbar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .ctrl-btn {
@@ -195,71 +241,73 @@ function handlePasswordSubmit(pwd: string): void {
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .ctrl-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .ctrl-btn--danger {
-  background-color: #fef2f2;
-  border-color: #fecaca;
-  color: #dc2626;
+  background-color: var(--fv-sample-danger-bg);
+  border-color: var(--fv-sample-danger-border);
+  color: var(--fv-sample-danger-text);
 }
 
 .ctrl-btn--amber {
-  background-color: #fffbeb;
-  border-color: #fde68a;
-  color: #b45309;
+  background-color: var(--fv-sample-warning-bg);
+  border-color: var(--fv-sample-warning-border);
+  color: var(--fv-sample-warning-text);
 }
 
 .ctrl-btn--info {
-  background-color: #f0f9ff;
-  border-color: #bae6fd;
-  color: #0369a1;
+  background-color: var(--fv-sample-info-bg);
+  border-color: var(--fv-sample-info-border);
+  color: var(--fv-sample-info-text);
 }
 
 .ctrl-btn--purple {
-  background-color: #faf5ff;
-  border-color: #e9d5ff;
-  color: #7e22ce;
+  background-color: var(--fv-sample-purple-bg);
+  border-color: var(--fv-sample-purple-border);
+  color: var(--fv-sample-purple-text);
 }
 
 .ctrl-btn--primary {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background-color: var(--fv-sample-accent-soft);
+  border-color: var(--fv-sample-accent-border);
+  color: var(--fv-sample-accent-text);
   font-weight: 600;
 }
 
 .diagnostic-card {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 10px 16px;
   border-radius: 8px;
   font-size: 13px;
 }
 
 .diagnostic-card--active {
-  background-color: #fff1f2;
-  border-color: #fecdd3;
+  background-color: var(--fv-sample-danger-bg);
+  border-color: var(--fv-sample-danger-border);
 }
 
 .diag-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 4px;
 }
 
 .diag-category-badge {
-  background-color: #e2e8f0;
-  color: #475569;
+  background-color: var(--fv-sample-surface-subtle);
+  color: var(--fv-sample-text-secondary);
+  border: 1px solid var(--fv-sample-border);
   font-size: 11px;
   font-weight: 700;
   padding: 1px 6px;
@@ -268,32 +316,38 @@ function handlePasswordSubmit(pwd: string): void {
 
 .diagnostic-card--active .diag-category-badge {
   background-color: #e11d48;
+  border-color: #e11d48;
   color: #ffffff;
 }
 
 .diag-title {
-  color: #0f172a;
+  color: var(--fv-sample-text);
   font-size: 13px;
 }
 
 .diag-desc {
-  color: #64748b;
+  color: var(--fv-sample-text-muted);
   margin: 0 0 4px 0;
   font-size: 12px;
+  word-break: break-word;
+}
+
+.diagnostic-card--active .diag-desc {
+  color: var(--fv-sample-text-secondary);
 }
 
 .diag-suggestion {
-  color: #b45309;
+  color: var(--fv-sample-warning-text);
   font-weight: 500;
   font-size: 12px;
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

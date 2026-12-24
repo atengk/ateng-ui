@@ -9,8 +9,11 @@
  * @since 2026-11-05
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import { AtengFileViewer } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 const downloadable = ref<boolean>(false);
 const printable = ref<boolean>(false);
@@ -88,6 +91,8 @@ function triggerPrintTest(): void {
       >
       <span class="status-divider">|</span>
       <span>水印防篡改: <strong>MutationObserver 实时自愈监视中 (F12 删除即刻还原)</strong></span>
+      <span class="status-divider">|</span>
+      <em class="status-msg">{{ lastEventMsg }}</em>
     </div>
 
     <div class="viewer-container">
@@ -100,6 +105,7 @@ function triggerPrintTest(): void {
         :copyable="copyable"
         :context-menu="contextMenu"
         :watermark="watermarkConfig"
+        :theme="currentTheme"
         height="100%"
       />
     </div>
@@ -118,9 +124,9 @@ function triggerPrintTest(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  gap: 12px 16px;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
   flex-wrap: wrap;
@@ -137,7 +143,7 @@ function triggerPrintTest(): void {
 .toolbar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .dlp-checkbox {
@@ -147,16 +153,18 @@ function triggerPrintTest(): void {
   cursor: pointer;
   user-select: none;
   font-size: 13px;
-  color: #475569;
+  color: var(--fv-sample-text-secondary);
 }
 
 .dlp-select {
   padding: 4px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--fv-sample-border-strong);
   border-radius: 6px;
   font-size: 12px;
-  color: #334155;
+  background-color: var(--fv-sample-surface-subtle);
+  color: var(--fv-sample-text);
   outline: none;
+  max-width: 100%;
 }
 
 .ctrl-btn {
@@ -165,53 +173,61 @@ function triggerPrintTest(): void {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  transition: all 0.15s ease;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
+  transition: background-color 0.15s ease;
 }
 
 .ctrl-btn--danger {
-  background-color: #fef2f2;
-  border-color: #fecaca;
-  color: #dc2626;
+  background-color: var(--fv-sample-danger-bg);
+  border-color: var(--fv-sample-danger-border);
+  color: var(--fv-sample-danger-text);
   font-weight: 600;
 }
 
 .ctrl-btn--danger:hover {
-  background-color: #fee2e2;
+  opacity: 0.9;
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
+.status-msg {
+  color: var(--fv-sample-accent-text);
+  font-style: normal;
+  font-weight: 500;
+}
+
 .warn-badge {
-  background-color: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
+  background-color: var(--fv-sample-danger-bg);
+  color: var(--fv-sample-danger-text);
+  border: 1px solid var(--fv-sample-danger-border);
   padding: 1px 6px;
   border-radius: 4px;
   font-weight: 600;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

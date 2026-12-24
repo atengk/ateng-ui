@@ -23,7 +23,8 @@ export function resolveHeadingLevel(el: HTMLElement): number {
     return parseInt(tagMatch[1], 10);
   }
 
-  const cls = (el.className || '').toLowerCase();
+  const rawClassName = typeof el.className === 'string' ? el.className : '';
+  const cls = rawClassName.toLowerCase();
   const id = (el.id || '').toLowerCase();
   const raw = `${cls} ${id}`;
 

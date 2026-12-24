@@ -9,13 +9,16 @@
  * @since 2026-11-05
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import {
   AtengFileViewer,
   useFileViewer,
   type FileViewerDocumentAnchor,
   type AtengFileViewerInstance,
 } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 const viewerRef = ref<AtengFileViewerInstance | null>(null);
 const currentUrl = ref<string>('/sample.docx');
@@ -130,6 +133,7 @@ function switchDoc(type: 'docx' | 'md' | 'pdf'): void {
         :file-name="currentName"
         :file-type="currentType"
         :toc-list="activeTocList"
+        :theme="currentTheme"
         height="100%"
       />
     </div>
@@ -149,8 +153,8 @@ function switchDoc(type: 'docx' | 'md' | 'pdf'): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
   flex-wrap: wrap;
@@ -167,7 +171,7 @@ function switchDoc(type: 'docx' | 'md' | 'pdf'): void {
 .toolbar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .ctrl-btn {
@@ -175,32 +179,35 @@ function switchDoc(type: 'docx' | 'md' | 'pdf'): void {
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .ctrl-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .ctrl-btn--active {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--fv-sample-accent);
+  border-color: var(--fv-sample-accent);
   color: #ffffff;
 }
 
 .ctrl-btn--primary {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background-color: var(--fv-sample-accent-soft);
+  border-color: var(--fv-sample-accent-border);
+  color: var(--fv-sample-accent-text);
   font-weight: 600;
 }
 
 .ctrl-btn--primary:hover {
-  background-color: #dbeafe;
+  opacity: 0.9;
 }
 
 .dlp-checkbox {
@@ -210,37 +217,38 @@ function switchDoc(type: 'docx' | 'md' | 'pdf'): void {
   cursor: pointer;
   user-select: none;
   font-size: 13px;
-  color: #475569;
+  color: var(--fv-sample-text-secondary);
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .status-msg {
-  color: #2563eb;
+  color: var(--fv-sample-accent-text);
   font-style: normal;
   font-weight: 500;
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

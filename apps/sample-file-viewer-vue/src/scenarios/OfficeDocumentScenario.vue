@@ -9,8 +9,11 @@
  * @since 2026-11-05
  */
 
-import { ref } from 'vue';
+import { ref, inject, computed, type ComputedRef } from 'vue';
 import { AtengFileViewer } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 interface PresetItem {
   label: string;
@@ -104,7 +107,10 @@ function handleError(err: unknown): void {
           :key="item.label"
           type="button"
           class="ctrl-btn"
-          :class="{ 'ctrl-btn--active': currentUrl === item.url && !selectedFile }"
+          :class="{
+            'ctrl-btn--active':
+              currentUrl === item.url && currentType === item.type && !selectedFile,
+          }"
           @click="selectPreset(item)"
         >
           {{ item.label }}
@@ -139,6 +145,7 @@ function handleError(err: unknown): void {
         :file="selectedFile"
         :file-name="currentName"
         :file-type="currentType"
+        :theme="currentTheme"
         height="100%"
         @load="handleLoad"
         @error="handleError"
@@ -175,62 +182,70 @@ function handleError(err: unknown): void {
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .ctrl-btn:hover {
-  background-color: #f1f5f9;
-  border-color: #94a3b8;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .ctrl-btn--active {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--fv-sample-accent);
+  border-color: var(--fv-sample-accent);
   color: #ffffff;
 }
 
+.ctrl-btn--active:hover {
+  background-color: var(--fv-sample-accent-hover);
+  border-color: var(--fv-sample-accent-hover);
+}
+
 .ctrl-btn--upload {
-  background-color: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #059669;
+  background-color: var(--fv-sample-success-bg);
+  border-color: var(--fv-sample-success-border);
+  color: var(--fv-sample-success-text);
 }
 
 .ctrl-btn--upload:hover {
-  background-color: #d1fae5;
+  opacity: 0.9;
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .status-msg {
-  color: #2563eb;
+  color: var(--fv-sample-accent-text);
   font-style: normal;
   font-weight: 500;
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

@@ -18,7 +18,7 @@
 ## 2. 运行环境与 Mock 双模切换
 
 - **默认/CI 模式**：内置 100% 离线自洽的 public 静态预设文件与 Web Worker/WASM 离线资产，无需启动或依赖任何外部物理后端与文件存储服务，即可体验全部核心格式的离线渲染与跑通自动化测试；
-- **Local 真实网关模式**：若需直连真实微服务网关或 MinIO 私有化对象存储，在工程根目录创建 `.env.local` 并配置 `VITE_API_BASE_URL`，重启开发服务即可代理直连真实文件流接口（该环境配置文件已被 Git 严格忽略，CI 零风险）。
+- **Local 真实网关模式**：复制 `.env.example` 为 `.env.local` 并按需修改 `VITE_PORT` / `VITE_API_BASE_URL`，重启开发服务即可直连真实文件流接口（该环境配置文件已被 Git 严格忽略，CI 零风险）。
 
 ---
 
@@ -33,7 +33,7 @@
 | **四维 DLP 与自愈水印**    | `src/scenarios/DlpSecurityScenario.vue`        | 勾选/取消下载、打印、复制、右键权限；选择标准文本/旋转高保真水印；点击触发打印测试                          | 验证 Ctrl+S / Ctrl+P 快捷键硬拦截、`@media print` 打印白屏抑制、文字防选防复制与 `MutationObserver` 水印防篡改自愈 |
 | **三级资产与预设插拔**     | `src/scenarios/AssetStrategyScenario.vue`      | 切换“本地同源 / 内网 MinIO / 公共 CDN”三级寻址策略，动态勾选 CAD / 3D 渲染器预设                            | 验证三级弹性资产寻址优先级与降级、重型渲染预设解耦动态插拔（DWG/DXF/GLTF）防核心包膨胀                             |
 | **百兆内存护栏与进度**     | `src/scenarios/SizeGuardScenario.vue`          | 选择 20MB ~ 500MB 防崩阈值，载入 120MB 虚拟超大文件，点击“强行破除拦截渲染”                                 | 验证超大文件堆内存溢出熔断警告、渐进下载百分比指示、瞬时速率（MB/s）与剩余时间（ETA）计算                          |
-| **异常诊断与原地解密**     | `src/scenarios/DiagnosticPasswordScenario.vue` | 点击注入 403 权限受阻、加密 PDF、老旧 .doc 二进制、损坏文件等故障，点击代填密码原地解密                     | 验证 ADR-0004 Blob-JSON 双态拦截、6 大错误分类指引（`DiagnosticClassifier`）与加密文档原地密码解密重试             |
+| **异常诊断与原地解密**     | `src/scenarios/DiagnosticPasswordScenario.vue` | 点击注入离线 403 JSON 错误流、加密 PDF 字节流、老旧 `.doc` OLE2 二进制与损坏文件，点击代填密码原地解密      | 验证 ADR-0004 Blob-JSON 双态拦截、5 大错误分类指引（`DiagnosticClassifier`）与加密文档原地密码解密重试             |
 | **多模态声明与命令式弹窗** | `src/scenarios/ModalPreviewScenario.vue`       | 点击唤起 `<AtengFileViewerDialog>` 全屏弹窗（含定制顶栏插槽），或点击通过 `FileViewer.preview` 一行 JS 唤起 | 验证声明式 `v-model` 双向受控、ESC 退出、全屏切换；命令式动态挂载与确定性 DOM 移除销毁零残留                       |
 | **无头状态机与状态记忆**   | `src/scenarios/HeadlessStateScenario.vue`      | 点击上/下一页或直达页码、切换 Excel 多个工作表、点击放大/缩小、点击“模拟切 Tab 销毁重绘”                    | 验证 `useFileViewer` 纯无头状态机与指令调度、基于 WeakMap 的 `preserveViewState` 阅读位置秒级自愈复原              |
 
@@ -58,10 +58,11 @@
 在自验展厅与核心子包交付前，必须在本地依次执行并通过以下四道全真质量门禁：
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/file-viewer-vue --filter sample-file-viewer-vue typecheck && \
 pnpm --filter @atengk/file-viewer-vue --filter sample-file-viewer-vue lint && \
-pnpm --filter @atengk/file-viewer-vue test && \
-pnpm --filter sample-file-viewer-vue build
+pnpm --filter @atengk/file-viewer-vue --filter sample-file-viewer-vue test && \
+pnpm --filter @atengk/file-viewer-vue --filter sample-file-viewer-vue build
 ```
 
 > 详细原理机制、Props/Options 强类型契约清单与生产防御边界，请参阅核心子包权威真理源文档：[@atengk/file-viewer-vue README](../../packages/file-viewer-vue/README.md)。

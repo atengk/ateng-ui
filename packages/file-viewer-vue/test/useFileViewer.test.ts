@@ -266,4 +266,40 @@ describe('useFileViewer 无头 Hook 状态响应与指令派发测试', () => {
     await controller.submitPassword('UnlockKey999');
     expect(mockSubmitPassword).toHaveBeenCalledWith('UnlockKey999');
   });
+
+  it('仅传入响应式 viewerRef 时自动同步实例状态，且非法 URL 编码不抛出 URIError', async () => {
+    const guarded = ref(false);
+    const pwdRequired = ref(false);
+    const dynamicViewer = {
+      isSizeGuarded: () => guarded.value,
+      isPasswordRequired: () => pwdRequired.value,
+      getPage: () => 1,
+      getPageCount: () => 3,
+      getSheet: () => 0,
+      isTocOpen: () => false,
+      getFileSize: () => 0,
+      getDiagnostic: () => null,
+    } as unknown as AtengFileViewerInstance;
+
+    const viewerRef = ref<AtengFileViewerInstance | null>(dynamicViewer);
+    const controller = useFileViewer({
+      viewerRef: () => viewerRef.value,
+      url: 'https://example.com/files/%E0%A4%A.pdf',
+    });
+
+    expect(controller.fileName.value).toBe('%E0%A4%A.pdf');
+    expect(controller.isSizeGuarded.value).toBe(false);
+    expect(controller.isPasswordRequired.value).toBe(false);
+
+    guarded.value = true;
+    pwdRequired.value = true;
+    await Promise.resolve();
+
+    expect(controller.isSizeGuarded.value).toBe(true);
+    expect(controller.isPasswordRequired.value).toBe(true);
+
+    controller.destroy();
+    expect(controller.isSizeGuarded.value).toBe(false);
+    expect(controller.isPasswordRequired.value).toBe(false);
+  });
 });

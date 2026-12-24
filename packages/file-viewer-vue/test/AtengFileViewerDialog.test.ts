@@ -127,6 +127,44 @@ describe('AtengFileViewerDialog 声明式全屏弹窗契约测试 (#138)', () =>
 
     wrapper.unmount();
   });
+
+  it('未传业务插槽时不遮蔽底层默认工具栏，且 #header 透传 isFullscreen 并透传双参事件', async () => {
+    const wrapper = mount(AtengFileViewerDialog, {
+      props: {
+        modelValue: true,
+        appendToBody: false,
+        url: 'https://example.com/demo.pdf',
+      },
+      slots: {
+        header: `
+          <template #header="{ isFullscreen, toggleFullscreen }">
+            <button class="fs-state-btn" @click="toggleFullscreen()">{{ isFullscreen ? 'FULL' : 'NORMAL' }}</button>
+          </template>
+        `,
+      },
+    });
+
+    await nextTick();
+
+    // 默认工具栏仍应正常呈现（未被空透传插槽遮蔽）
+    expect(wrapper.find('.at-file-viewer__meta').exists()).toBe(true);
+    expect(wrapper.find('.fs-state-btn').text()).toBe('NORMAL');
+
+    await wrapper.find('.fs-state-btn').trigger('click');
+    await nextTick();
+    expect(wrapper.find('.fs-state-btn').text()).toBe('FULL');
+
+    // 验证 page-change 与 sheet-change 透传第 2 参数
+    const innerViewer = wrapper.findComponent({ name: 'AtengFileViewer' });
+    innerViewer.vm.$emit('page-change', 3, 12);
+    innerViewer.vm.$emit('sheet-change', 1, '明细数据');
+    await nextTick();
+
+    expect(wrapper.emitted('page-change')?.[0]).toEqual([3, 12]);
+    expect(wrapper.emitted('sheet-change')?.[0]).toEqual([1, '明细数据']);
+
+    wrapper.unmount();
+  });
 });
 
 describe('FileViewer.preview / previewFile 命令式函数挂载与彻底销毁契约测试 (#138)', () => {
@@ -179,5 +217,34 @@ describe('FileViewer.preview / previewFile 命令式函数挂载与彻底销毁�
 
     handle.destroy();
     expect(document.querySelector('.at-file-viewer-preview-host')).toBeNull();
+  });
+
+  it('previewFile 连续调用 close 仅触发一次 onClose，且 destroy 会清除未到期的销毁定时器', async () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const onClosed = vi.fn();
+
+    try {
+      const handle = previewFile({
+        url: 'https://example.com/once.pdf',
+        fileName: '幂等测试.pdf',
+        onClose,
+        onClosed,
+      });
+
+      await nextTick();
+
+      handle.close();
+      handle.close();
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      handle.destroy();
+      expect(onClosed).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(500);
+      expect(onClosed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

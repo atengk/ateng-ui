@@ -9,8 +9,11 @@
  * @since 2026-11-05
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import { AtengFileViewer } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 const assetStrategy = ref<'local' | 'intranet' | 'cdn'>('local');
 const enableCadPreset = ref<boolean>(true);
@@ -86,6 +89,7 @@ const dynamicPresets = computed(() => {
         file-type="svg"
         :preset="dynamicPresets"
         :asset-base-url="resolvedAssetBaseUrl"
+        :theme="currentTheme"
         height="100%"
       />
     </div>
@@ -104,9 +108,9 @@ const dynamicPresets = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  gap: 12px 16px;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
   flex-wrap: wrap;
@@ -118,30 +122,35 @@ const dynamicPresets = computed(() => {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .toolbar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .dlp-select {
   padding: 4px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--fv-sample-border-strong);
   border-radius: 6px;
   font-size: 12px;
-  color: #334155;
+  background-color: var(--fv-sample-surface-subtle);
+  color: var(--fv-sample-text);
   outline: none;
+  max-width: 100%;
 }
 
 .asset-url-badge {
-  background-color: #eff6ff;
-  color: #1d4ed8;
+  background-color: var(--fv-sample-accent-soft);
+  color: var(--fv-sample-accent-text);
   font-size: 12px;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--fv-sample-accent-border);
+  word-break: break-all;
 }
 
 .dlp-checkbox {
@@ -151,31 +160,32 @@ const dynamicPresets = computed(() => {
   cursor: pointer;
   user-select: none;
   font-size: 13px;
-  color: #475569;
+  color: var(--fv-sample-text-secondary);
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

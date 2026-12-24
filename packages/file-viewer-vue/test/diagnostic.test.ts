@@ -86,4 +86,11 @@ describe('diagnoseFileViewerError 结构化异常诊断测试 (#137)', () => {
     expect(diag.title).toContain('损坏');
     expect(diag.canRetry).toBe(true);
   });
+
+  it('不将包含 code 100 等非 1 状态码的普通报错误判为加密异常', () => {
+    const err = new Error('Parser failed with status code 100');
+    const diag = diagnoseFileViewerError(err, { fileName: 'report.pdf', fileType: 'pdf' });
+    expect(diag.category).toBe('CORRUPTED');
+    expect(diag.needsPassword).toBe(false);
+  });
 });

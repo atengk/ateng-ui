@@ -190,7 +190,7 @@ export async function fetchRemoteFileStream(
     const disposition = response.headers.get('content-disposition') || '';
 
     // 4. ADR-0004 双态异常识别：若状态码非 2xx 或响应头指示为 JSON，拦截解析并抛出业务异常
-    if (!response.ok || contentType.includes('application/json')) {
+    if (!response.ok || contentType.toLowerCase().includes('application/json')) {
       const text = await response.text();
       let errorPayload: { code?: number; msg?: string; traceId?: string } | undefined;
       try {
@@ -318,7 +318,13 @@ export async function fetchRemoteFileStream(
           const slashIdx = clean.lastIndexOf('/');
           if (slashIdx >= 0) {
             const seg = clean.slice(slashIdx + 1);
-            if (seg) return decodeURIComponent(seg);
+            if (seg) {
+              try {
+                return decodeURIComponent(seg);
+              } catch {
+                return seg;
+              }
+            }
           }
         }
         return 'document';

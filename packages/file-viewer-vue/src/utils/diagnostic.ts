@@ -155,7 +155,7 @@ export function diagnoseFileViewerError(
     lowerMsg.includes('decrypt') ||
     lowerMsg.includes('bad password') ||
     lowerMsg.includes('need-password') ||
-    lowerMsg.includes('code 1'); // PDF.js PasswordResponses.NEED_PASSWORD === 1
+    /\bcode\s*[:=]?\s*1\b/.test(lowerMsg); // PDF.js PasswordResponses.NEED_PASSWORD === 1
 
   if (isEncrypted) {
     return {

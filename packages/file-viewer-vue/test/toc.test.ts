@@ -149,5 +149,11 @@ describe('toc 标题语义提取器与层级契约测试', () => {
 
     const unknown = document.createElement('p');
     expect(resolveHeadingLevel(unknown)).toBe(1);
+
+    const svgEl = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'svg',
+    ) as unknown as HTMLElement;
+    expect(resolveHeadingLevel(svgEl)).toBe(1);
   });
 });

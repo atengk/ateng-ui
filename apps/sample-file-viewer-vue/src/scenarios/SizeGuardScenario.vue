@@ -9,13 +9,16 @@
  * @since 2026-11-05
  */
 
-import { ref } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import {
   AtengFileViewer,
   useFileViewer,
   type FileViewerDownloadProgress,
   type AtengFileViewerInstance,
 } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 const viewerRef = ref<AtengFileViewerInstance | null>(null);
 const currentUrl = ref<string>('/sample.pdf');
@@ -114,6 +117,7 @@ function handleProgress(progress: FileViewerDownloadProgress): void {
         :file-name="currentName"
         :file-type="currentType"
         :max-size="maxSizeLimit"
+        :theme="currentTheme"
         height="100%"
         @size-guard="handleSizeGuard"
         @progress="handleProgress"
@@ -135,8 +139,8 @@ function handleProgress(progress: FileViewerDownloadProgress): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
   flex-wrap: wrap;
@@ -153,16 +157,18 @@ function handleProgress(progress: FileViewerDownloadProgress): void {
 .toolbar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .dlp-select {
   padding: 4px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--fv-sample-border-strong);
   border-radius: 6px;
   font-size: 12px;
-  color: #334155;
+  background-color: var(--fv-sample-surface-subtle);
+  color: var(--fv-sample-text);
   outline: none;
+  max-width: 100%;
 }
 
 .ctrl-btn {
@@ -170,71 +176,72 @@ function handleProgress(progress: FileViewerDownloadProgress): void {
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .ctrl-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .ctrl-btn--danger {
-  background-color: #fef2f2;
-  border-color: #fecaca;
-  color: #dc2626;
+  background-color: var(--fv-sample-danger-bg);
+  border-color: var(--fv-sample-danger-border);
+  color: var(--fv-sample-danger-text);
   font-weight: 600;
 }
 
 .ctrl-btn--warning {
-  background-color: #fffbeb;
-  border-color: #fde68a;
-  color: #b45309;
+  background-color: var(--fv-sample-warning-bg);
+  border-color: var(--fv-sample-warning-border);
+  color: var(--fv-sample-warning-text);
   font-weight: 600;
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
 .warn-badge {
-  background-color: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
+  background-color: var(--fv-sample-danger-bg);
+  color: var(--fv-sample-danger-text);
+  border: 1px solid var(--fv-sample-danger-border);
   padding: 1px 6px;
   border-radius: 4px;
   font-weight: 600;
 }
 
 .ok-badge {
-  background-color: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
+  background-color: var(--fv-sample-success-bg);
+  color: var(--fv-sample-success-text);
+  border: 1px solid var(--fv-sample-success-border);
   padding: 1px 6px;
   border-radius: 4px;
   font-weight: 600;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
 }
 </style>

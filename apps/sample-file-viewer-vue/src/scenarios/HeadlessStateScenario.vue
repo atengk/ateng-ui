@@ -9,13 +9,17 @@
  * @since 2026-11-05
  */
 
-import { ref } from 'vue';
+import { ref, computed, inject, onUnmounted, type ComputedRef } from 'vue';
 import {
   AtengFileViewer,
   useFileViewer,
   type FileViewerSheet,
   type AtengFileViewerInstance,
 } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
+let remountTimer: ReturnType<typeof setTimeout> | null = null;
 
 const viewerRef = ref<AtengFileViewerInstance | null>(null);
 const currentPage = ref<number>(1);
@@ -39,13 +43,25 @@ const headlessViewer = useFileViewer({
 });
 
 function remountViewer(): void {
+  if (remountTimer !== null) {
+    clearTimeout(remountTimer);
+    remountTimer = null;
+  }
   isViewerMounted.value = false;
   lastEventMsg.value = '组件已销毁卸载，正在验证 preserveViewState 状态记忆...';
-  setTimeout(() => {
+  remountTimer = setTimeout(() => {
+    remountTimer = null;
     isViewerMounted.value = true;
     lastEventMsg.value = '组件已重新挂载，阅读位置、工作表与缩放比例已自动恢复！';
   }, 300);
 }
+
+onUnmounted(() => {
+  if (remountTimer !== null) {
+    clearTimeout(remountTimer);
+    remountTimer = null;
+  }
+});
 
 function handlePageChange(page: number, total?: number): void {
   lastEventMsg.value = `页码流转: 第 ${page} 页 / 共 ${total || '?'} 页`;
@@ -137,6 +153,7 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
         file-type="xlsx"
         :sheets="sampleSheets"
         :preserve-view-state="preserveViewState"
+        :theme="currentTheme"
         height="100%"
         @page-change="handlePageChange"
         @sheet-change="handleSheetChange"
@@ -158,8 +175,8 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
 }
 
 .scenario-toolbar {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 8px 16px;
   border-radius: 8px;
 }
@@ -167,26 +184,27 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
 .control-row {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px 20px;
   flex-wrap: wrap;
 }
 
 .feature-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .feature-label {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--fv-sample-text-secondary);
 }
 
 .page-indicator {
   font-size: 12px;
   font-weight: 600;
-  color: #2563eb;
+  color: var(--fv-sample-accent-text);
   padding: 0 4px;
 }
 
@@ -194,27 +212,27 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface);
+  color: var(--fv-sample-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .mini-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .mini-btn--active {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--fv-sample-accent);
+  border-color: var(--fv-sample-accent);
   color: #ffffff;
 }
 
 .mini-btn--primary {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background-color: var(--fv-sample-accent-soft);
+  border-color: var(--fv-sample-accent-border);
+  color: var(--fv-sample-accent-text);
   font-weight: 600;
 }
 
@@ -225,38 +243,39 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
   cursor: pointer;
   user-select: none;
   font-size: 13px;
-  color: #475569;
+  color: var(--fv-sample-text-secondary);
 }
 
 .status-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12px;
-  color: #64748b;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  color: var(--fv-sample-text-muted);
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 6px 14px;
   border-radius: 6px;
 }
 
 .status-divider {
-  color: #cbd5e1;
+  color: var(--fv-sample-border-strong);
 }
 
 .status-msg {
-  color: #2563eb;
+  color: var(--fv-sample-accent-text);
   font-style: normal;
   font-weight: 500;
 }
 
 .viewer-container {
   flex: 1;
-  min-height: 0;
+  min-height: 460px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  background-color: #ffffff;
+  box-shadow: var(--fv-sample-shadow);
+  background-color: var(--fv-sample-surface);
   position: relative;
 }
 
@@ -266,15 +285,17 @@ function handleSheetChange(sheet: number | string, sheetName?: string): void {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #64748b;
+  color: var(--fv-sample-text-muted);
   gap: 12px;
+  padding: 20px;
+  text-align: center;
 }
 
 .remount-spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border: 3px solid var(--fv-sample-border);
+  border-top-color: var(--fv-sample-accent);
   border-radius: 50%;
   animation: remount-spin 0.6s linear infinite;
 }

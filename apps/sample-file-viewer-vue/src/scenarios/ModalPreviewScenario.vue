@@ -9,8 +9,11 @@
  * @since 2026-11-05
  */
 
-import { ref } from 'vue';
+import { ref, computed, inject, type ComputedRef } from 'vue';
 import { AtengFileViewerDialog, FileViewer } from '@atengk/file-viewer-vue';
+
+const injectedTheme = inject<ComputedRef<'light' | 'dark'>>('sampleTheme');
+const currentTheme = computed(() => injectedTheme?.value ?? 'light');
 
 const isDialogVisible = ref<boolean>(false);
 const lastEventMsg = ref<string>('就绪 (请点击按钮体验不同模态唤起)');
@@ -20,6 +23,7 @@ function openImperativePreview(): void {
     url: '/sample.pdf',
     fileName: '上市公司海外并购尽职调查报告.pdf',
     fileType: 'pdf',
+    theme: currentTheme.value,
     downloadable: false,
     printable: false,
     watermark: '法务审计专阅 2026-11-05',
@@ -58,14 +62,14 @@ function handleDialogError(err: unknown): void {
       <h3>多模态弹窗调用说明</h3>
       <div class="intro-grid">
         <div class="intro-box">
-          <h4>1. 声明式全屏弹窗 (`<AtengFileViewerDialog />`)</h4>
+          <h4>1. 声明式全屏弹窗（<code>&lt;AtengFileViewerDialog /&gt;</code>）</h4>
           <p>
             适用于常规页面视图中预埋弹窗结构，支持 <code>v-model</code> 响应式双向受控、ESC
             键盘快捷退出、遮罩点击关闭、全屏热切换与 100% 插槽定制。
           </p>
         </div>
         <div class="intro-box">
-          <h4>2. 命令式函数极速预览 (`FileViewer.preview`)</h4>
+          <h4>2. 命令式函数极速预览（<code>FileViewer.preview</code>）</h4>
           <p>
             适用于后台管理表格操作列、行内超链接点击等场景。一行代码动态在
             <code>document.body</code> 创建挂载容器，弹窗关闭后自动执行
@@ -86,6 +90,7 @@ function handleDialogError(err: unknown): void {
       url="/sample.docx"
       file-name="企业采购框架协议.docx"
       file-type="docx"
+      :theme="currentTheme"
       :downloadable="true"
       :printable="true"
       watermark="企业合规预览"
@@ -98,7 +103,7 @@ function handleDialogError(err: unknown): void {
         <div class="custom-dialog-header">
           <span class="custom-title">📑 [业务定制顶栏] {{ title }}</span>
           <div class="custom-actions">
-            <button type="button" class="mini-tool-btn" @click="toggleFullscreen">
+            <button type="button" class="mini-tool-btn" @click="toggleFullscreen()">
               {{ isFullscreen ? '🗗 还原' : '🗖 全屏' }}
             </button>
             <button type="button" class="mini-tool-btn mini-tool-btn--close" @click="close">
@@ -123,8 +128,8 @@ function handleDialogError(err: unknown): void {
   display: flex;
   align-items: center;
   gap: 12px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   padding: 12px 16px;
   border-radius: 8px;
 }
@@ -141,32 +146,32 @@ function handleDialogError(err: unknown): void {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
   border: 1px solid transparent;
 }
 
 .ctrl-btn--primary {
-  background-color: #2563eb;
+  background-color: var(--fv-sample-accent);
   color: #ffffff;
 }
 
 .ctrl-btn--primary:hover {
-  background-color: #1d4ed8;
+  background-color: var(--fv-sample-accent-hover);
 }
 
 .ctrl-btn--warning {
-  background-color: #f59e0b;
+  background-color: #d97706;
   color: #ffffff;
 }
 
 .ctrl-btn--warning:hover {
-  background-color: #d97706;
+  background-color: #b45309;
 }
 
 .modal-intro-card {
   flex: 1;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface);
+  border: 1px solid var(--fv-sample-border);
   border-radius: 8px;
   padding: 20px;
   display: flex;
@@ -177,18 +182,18 @@ function handleDialogError(err: unknown): void {
 .modal-intro-card h3 {
   margin: 0;
   font-size: 16px;
-  color: #0f172a;
+  color: var(--fv-sample-text);
 }
 
 .intro-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 16px;
 }
 
 .intro-box {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--fv-sample-surface-subtle);
+  border: 1px solid var(--fv-sample-border);
   border-radius: 6px;
   padding: 14px 16px;
 }
@@ -196,62 +201,74 @@ function handleDialogError(err: unknown): void {
 .intro-box h4 {
   margin: 0 0 8px 0;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--fv-sample-text);
 }
 
 .intro-box p {
   margin: 0;
   font-size: 13px;
-  color: #64748b;
+  color: var(--fv-sample-text-muted);
   line-height: 1.6;
 }
 
 .event-feedback {
-  background-color: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background-color: var(--fv-sample-accent-soft);
+  border: 1px solid var(--fv-sample-accent-border);
+  color: var(--fv-sample-accent-text);
   padding: 10px 14px;
   border-radius: 6px;
   font-size: 13px;
+  word-break: break-word;
 }
 
 .custom-dialog-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   width: 100%;
+  min-width: 0;
 }
 
 .custom-title {
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--fv-sample-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 .custom-actions {
   display: flex;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .mini-tool-btn {
   padding: 3px 8px;
   font-size: 12px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
+  border: 1px solid var(--fv-sample-border-strong);
+  background-color: var(--fv-sample-surface-subtle);
+  color: var(--fv-sample-text-secondary);
   border-radius: 4px;
   cursor: pointer;
 }
 
 .mini-tool-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--fv-sample-hover-bg);
 }
 
 .mini-tool-btn--close {
-  color: #dc2626;
-  border-color: #fecaca;
+  color: var(--fv-sample-danger-text);
+  border-color: var(--fv-sample-danger-border);
+  background-color: var(--fv-sample-danger-bg);
 }
 
 .mini-tool-btn--close:hover {
-  background-color: #fef2f2;
+  opacity: 0.9;
 }
 </style>

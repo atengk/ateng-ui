@@ -623,7 +623,12 @@ export interface AtengFileViewerDialogEmits extends AtengFileViewerEmits {
  * 声明式弹窗组件 AtengFileViewerDialog 插槽定义。
  */
 export interface AtengFileViewerDialogSlots extends AtengFileViewerSlots {
-  header?: (scope: { title: string; close: () => void; toggleFullscreen: () => void }) => unknown;
+  header?: (scope: {
+    title: string;
+    close: () => void;
+    toggleFullscreen: (fullscreen?: boolean) => void;
+    isFullscreen: boolean;
+  }) => unknown;
   footer?: () => unknown;
 }
 

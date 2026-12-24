@@ -71,6 +71,7 @@ import {
 } from '../utils/sizeGuard';
 import { diagnoseFileViewerError, type FileViewerDiagnostic } from '../utils/diagnostic';
 import { extractDocumentHeadings } from '../utils/toc';
+import { useResolvedTheme } from '../composables/useResolvedTheme';
 
 defineOptions({
   name: 'AtengFileViewer',
@@ -128,11 +129,16 @@ defineSlots<AtengFileViewerSlots>();
 // 内部核心容器引用与渲染状态
 const containerRef = ref<HTMLElement | null>(null);
 const innerFileViewerRef = ref<(ComponentPublicInstance & InnerViewerPublicMethods) | null>(null);
+const resolvedTheme = useResolvedTheme(() => props.theme);
 const isLoading = ref<boolean>(true);
 const loadError = ref<unknown>(null);
 const reloadKey = ref<number>(0);
 const zoomScale = ref<number>(1);
 const rotationDegree = ref<number>(0);
+let isUnmounted = false;
+let loadSeq = 0;
+let tocScanTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingRevokeTimers = new Map<ReturnType<typeof setTimeout>, string>();
 
 // SizeGuard 大文件防崩护栏与下载进度状态
 const isSizeGuarded = ref<boolean>(false);
@@ -207,7 +213,13 @@ const computedFileName = computed<string>(() => {
       const slashIdx = clean.lastIndexOf('/');
       if (slashIdx >= 0) {
         const extracted = clean.slice(slashIdx + 1);
-        if (extracted) return decodeURIComponent(extracted);
+        if (extracted) {
+          try {
+            return decodeURIComponent(extracted);
+          } catch {
+            return extracted;
+          }
+        }
       }
     }
   }
@@ -306,7 +318,7 @@ const mergedOptions = computed(() => {
   }, {});
 
   return {
-    theme: props.theme,
+    theme: resolvedTheme.value,
     styleIsolation: (props.options?.styleIsolation as string) || 'none',
     toolbar: false,
     ...tieredAssetOptions.value,
@@ -400,8 +412,53 @@ async function restoreSavedViewState(): Promise<void> {
   }
 }
 
+// 判断当前声明的目标格式是否为非 JSON（用于本地 Blob 双态错误识别防误伤）
+function isNonJsonTarget(): boolean {
+  if (props.fileType) {
+    const clean = props.fileType.trim().toLowerCase().replace(/^\./, '');
+    return clean.length > 0 && clean !== 'json';
+  }
+  const candidateName = props.fileName || (props.file instanceof File ? props.file.name : '');
+  const dotIdx = candidateName.lastIndexOf('.');
+  if (dotIdx >= 0) {
+    const ext = candidateName.slice(dotIdx + 1).toLowerCase();
+    return ext.length > 0 && ext !== 'json';
+  }
+  return false;
+}
+
+// 判断当前声明的目标格式是否为 PDF（用于上游渲染器静默吞异常时的前置预检）
+function isPdfTarget(): boolean {
+  if (props.fileType) {
+    return props.fileType.trim().toLowerCase().replace(/^\./, '') === 'pdf';
+  }
+  const candidateName = props.fileName || (props.file instanceof File ? props.file.name : '');
+  const dotIdx = candidateName.lastIndexOf('.');
+  return dotIdx >= 0 && candidateName.slice(dotIdx + 1).toLowerCase() === 'pdf';
+}
+
+// 轻量预检 PDF 头部损坏与 /Encrypt 加密标记（仅读取头尾切片，规避大文件全量读入）
+async function precheckPdfBlob(blob: Blob): Promise<'corrupted' | 'encrypted' | null> {
+  if (blob.size <= 0) return 'corrupted';
+  const headSlice = blob.slice(0, Math.min(blob.size, 32 * 1024));
+  const headText = await headSlice.text();
+  if (!headText.slice(0, 1024).includes('%PDF-')) {
+    return 'corrupted';
+  }
+  if (!currentPassword.value) {
+    const tailStart = Math.max(0, blob.size - 64 * 1024);
+    const tailText = tailStart === 0 ? headText : await blob.slice(tailStart, blob.size).text();
+    const combined = tailStart === 0 ? headText : `${headText}\n${tailText}`;
+    if (/\/Encrypt\s+\d+\s+\d+\s+R\b/.test(combined) || /\/Filter\s*\/Standard\b/.test(combined)) {
+      return 'encrypted';
+    }
+  }
+  return null;
+}
+
 // 异步加载与类型嗅探流程
 async function loadSource(preserveForce = false) {
+  const currentSeq = ++loadSeq;
   if (activeAbortController) {
     if (typeof activeAbortController.abort === 'function') {
       activeAbortController.abort();
@@ -414,6 +471,7 @@ async function loadSource(preserveForce = false) {
   resolvedFileName.value = '';
   resolvedFileType.value = '';
   loadError.value = null;
+  currentDiagnostic.value = null;
   isLoading.value = true;
   zoomScale.value = 1;
   rotationDegree.value = 0;
@@ -446,9 +504,56 @@ async function loadSource(preserveForce = false) {
         return;
       }
 
+      // ADR-0004 本地双态错误识别：当目标格式明确非 JSON 但 Blob MIME 为 application/json 时拦截错误帧
+      const mimeType = (props.file.type || '').toLowerCase();
+      if (mimeType.includes('application/json') && isNonJsonTarget()) {
+        try {
+          const text = await props.file.text();
+          if (currentSeq !== loadSeq || isUnmounted) return;
+          const payload = JSON.parse(text) as {
+            code?: number | string;
+            msg?: string;
+            message?: string;
+            traceId?: string;
+          } | null;
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            ('code' in payload || 'msg' in payload || 'message' in payload)
+          ) {
+            const bizCode = Number(payload.code) || 400;
+            const bizMsg = payload.msg || payload.message || '文件流业务异常';
+            handleError(new BusinessException(bizCode, bizMsg, payload.traceId));
+            return;
+          }
+        } catch {
+          // 非合法 JSON 文本时继续按常规二进制流处理
+        }
+        if (currentSeq !== loadSeq || isUnmounted) return;
+      }
+
+      if (isPdfTarget()) {
+        try {
+          const pdfIssue = await precheckPdfBlob(props.file);
+          if (currentSeq !== loadSeq || isUnmounted) return;
+          if (pdfIssue === 'corrupted') {
+            handleError(new Error('Invalid PDF structure: missing %PDF- header'));
+            return;
+          }
+          if (pdfIssue === 'encrypted') {
+            handleError(new Error('Password required to decrypt encrypted PDF'));
+            return;
+          }
+        } catch {
+          // 忽略切片读取异常，交由底层渲染器兜底
+        }
+        if (currentSeq !== loadSeq || isUnmounted) return;
+      }
+
       try {
         const slice = props.file.slice(0, 2048);
         const buf = await slice.arrayBuffer();
+        if (currentSeq !== loadSeq || isUnmounted) return;
         const detected = detectFileType({
           explicitType: props.fileType,
           fileName: props.fileName || (props.file instanceof File ? props.file.name : undefined),
@@ -461,6 +566,7 @@ async function loadSource(preserveForce = false) {
         // 忽略嗅探异常
       }
     }
+    if (currentSeq !== loadSeq || isUnmounted) return;
     isLoading.value = false;
     return;
   }
@@ -474,16 +580,18 @@ async function loadSource(preserveForce = false) {
     }
 
     const limit = parseSizeLimit(props.maxSize);
-    activeAbortController = new AbortController();
+    const controller = new AbortController();
+    activeAbortController = controller;
     try {
       const result = await fetchRemoteFileStream(props.url, {
-        signal: activeAbortController.signal,
+        signal: controller.signal,
         fileName: props.fileName,
         fileType: props.fileType,
         headers: props.headers,
         auth: props.auth,
         maxSizeBytes: isForceRendered.value ? undefined : limit,
         onProgress: progress => {
+          if (currentSeq !== loadSeq || isUnmounted) return;
           downloadProgress.value = progress;
           if (progress.total) {
             currentFileSize.value = progress.total;
@@ -493,6 +601,13 @@ async function loadSource(preserveForce = false) {
           emit('progress', progress);
         },
       });
+
+      if (currentSeq !== loadSeq || isUnmounted) {
+        if (result.objectUrl && typeof URL !== 'undefined') {
+          URL.revokeObjectURL(result.objectUrl);
+        }
+        return;
+      }
 
       resolvedFile.value = result.file;
       resolvedFileName.value = result.fileName;
@@ -509,6 +624,9 @@ async function loadSource(preserveForce = false) {
 
       isLoading.value = false;
     } catch (err: unknown) {
+      if (currentSeq !== loadSeq || isUnmounted) {
+        return;
+      }
       if (err instanceof FileSizeExceededError) {
         currentFileSize.value = err.size;
         isSizeGuarded.value = true;
@@ -538,11 +656,31 @@ function forceRender(): void {
   }
 }
 
+// 外部受控密码属性同步
+watch(
+  () => props.password,
+  newPwd => {
+    currentPassword.value = newPwd || '';
+  },
+);
+
+// 切换新文件源时重置密码与诊断状态，避免旧文档异常残留
+watch(
+  () => [props.url, props.file],
+  () => {
+    isPasswordRequired.value = false;
+    passwordErrorMessage.value = '';
+    passwordInputVal.value = '';
+    currentPassword.value = props.password || '';
+    currentDiagnostic.value = null;
+  },
+);
+
 // 监听文件来源变化
 watch(
   () => [props.url, props.file, reloadKey.value],
   () => {
-    loadSource();
+    void loadSource();
   },
   { immediate: true },
 );
@@ -610,7 +748,20 @@ watch(
 );
 
 onUnmounted(() => {
+  isUnmounted = true;
+  loadSeq++;
   captureAndSaveViewState();
+  if (tocScanTimer !== null) {
+    clearTimeout(tocScanTimer);
+    tocScanTimer = null;
+  }
+  for (const [timerId, blobUrl] of pendingRevokeTimers.entries()) {
+    clearTimeout(timerId);
+    if (typeof URL !== 'undefined') {
+      URL.revokeObjectURL(blobUrl);
+    }
+  }
+  pendingRevokeTimers.clear();
   if (activeAbortController) {
     if (typeof activeAbortController.abort === 'function') {
       activeAbortController.abort();
@@ -655,6 +806,12 @@ async function handleLoadComplete() {
 }
 
 function handleError(err: unknown) {
+  if (err instanceof Error && err.name === 'AbortError') {
+    return;
+  }
+  if (isUnmounted) {
+    return;
+  }
   isLoading.value = false;
   isDecrypting.value = false;
   loadError.value = err;
@@ -725,8 +882,9 @@ function handleViewStateChange(change: unknown) {
     const sp = rawState.spreadsheet as { sheetId?: number };
     if (sp.sheetId !== undefined && sp.sheetId !== currentSheet.value) {
       currentSheet.value = sp.sheetId;
+      const matched = resolvedSheets.value.find(s => s.id === sp.sheetId);
       emit('update:sheet', sp.sheetId);
-      emit('sheet-change', sp.sheetId);
+      emit('sheet-change', sp.sheetId, matched?.name);
     }
   }
 
@@ -815,14 +973,25 @@ function closeToc(): void {
 }
 
 async function updateDocumentAnchors(): Promise<void> {
+  if (tocScanTimer !== null) {
+    clearTimeout(tocScanTimer);
+    tocScanTimer = null;
+  }
   await nextTick();
+  if (isUnmounted) return;
   const container = containerRef.value;
   if (!container) return;
 
   let headings = extractDocumentHeadings(container);
   if (headings.length === 0) {
-    await new Promise(resolve => setTimeout(resolve, 80));
-    headings = extractDocumentHeadings(container);
+    await new Promise<void>(resolve => {
+      tocScanTimer = setTimeout(() => {
+        tocScanTimer = null;
+        resolve();
+      }, 80);
+    });
+    if (isUnmounted || !containerRef.value) return;
+    headings = extractDocumentHeadings(containerRef.value);
   }
   internalTocList.value = headings;
   emit('toc-change', headings);
@@ -896,7 +1065,12 @@ function download() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(blobUrl);
+    // 延迟释放临时 Blob URL，防止异步下载启动前地址被过早撤销
+    const timerId = setTimeout(() => {
+      pendingRevokeTimers.delete(timerId);
+      URL.revokeObjectURL(blobUrl);
+    }, 1000);
+    pendingRevokeTimers.set(timerId, blobUrl);
     return;
   }
   if (props.url && typeof window !== 'undefined') {
@@ -968,7 +1142,12 @@ defineExpose<AtengFileViewerExpose>({
   <div
     ref="containerRef"
     class="at-file-viewer"
-    :class="[customClass, `at-file-viewer--theme-${theme}`]"
+    :class="[
+      customClass,
+      `at-file-viewer--theme-${theme}`,
+      `at-file-viewer--theme-${resolvedTheme}`,
+      { 'is-dark': resolvedTheme === 'dark' },
+    ]"
     :style="containerStyle"
   >
     <!-- 顶部操作栏 -->
@@ -1051,6 +1230,7 @@ defineExpose<AtengFileViewerExpose>({
               v-model.number="inputPage"
               type="number"
               class="at-file-viewer__page-input"
+              aria-label="当前页码"
               :min="1"
               :max="pageCount"
               @blur="handlePageInputSubmit"
@@ -1284,7 +1464,11 @@ defineExpose<AtengFileViewerExpose>({
                   class="at-file-viewer__toc-item"
                   :class="`at-file-viewer__toc-item--level-${anchor.level || 1}`"
                   :style="{ paddingLeft: `${Math.max(0, ((anchor.level || 1) - 1) * 14) + 10}px` }"
+                  role="button"
+                  tabindex="0"
                   @click="scrollToAnchor(anchor)"
+                  @keydown.enter="scrollToAnchor(anchor)"
+                  @keydown.space.prevent="scrollToAnchor(anchor)"
                 >
                   <span class="at-file-viewer__toc-bullet" aria-hidden="true"></span>
                   <span class="at-file-viewer__toc-label" :title="anchor.label || anchor.text">{{
@@ -1307,7 +1491,7 @@ defineExpose<AtengFileViewerExpose>({
       <main class="at-file-viewer__body">
         <!-- 加载中遮罩 (平滑淡入淡出过渡，避免瞬切闪烁) -->
         <Transition name="at-fv-fade">
-          <div v-if="isLoading" class="at-file-viewer__loading">
+          <div v-if="isLoading" class="at-file-viewer__loading" role="status" aria-live="polite">
             <slot
               name="loading"
               :percent="downloadProgress.percent"
@@ -1430,6 +1614,7 @@ defineExpose<AtengFileViewerExpose>({
                     :type="showPasswordText ? 'text' : 'password'"
                     class="at-file-viewer__password-input"
                     placeholder="请输入文档解密密码"
+                    aria-label="文档解密密码"
                     :disabled="isDecrypting"
                     @keyup.enter="submitPassword(passwordInputVal)"
                   />
@@ -1635,36 +1820,74 @@ defineExpose<AtengFileViewerExpose>({
 <style scoped>
 .at-file-viewer {
   --at-fv-bg: #ffffff;
+  --at-fv-paper-bg: #ffffff;
+  --at-fv-surface: #ffffff;
+  --at-fv-surface-subtle: #f8fafc;
   --at-fv-border: #e4e7ed;
+  --at-fv-border-strong: #cbd5e1;
   --at-fv-toolbar-bg: #f8fafc;
   --at-fv-body-bg: #e2e8f0;
+  --at-fv-overlay-bg: rgba(255, 255, 255, 0.92);
   --at-fv-text: #1e293b;
+  --at-fv-text-secondary: #334155;
   --at-fv-text-subtle: #475569;
+  --at-fv-text-muted: #64748b;
+  --at-fv-text-faint: #94a3b8;
   --at-fv-btn-hover-bg: #e2e8f0;
   --at-fv-badge-bg: #e2e8f0;
   --at-fv-badge-color: #475569;
+  --at-fv-accent: #2563eb;
+  --at-fv-accent-soft: #e0e7ff;
+  --at-fv-accent-text: #4338ca;
+  --at-fv-btn-primary-bg: #3b82f6;
+  --at-fv-btn-primary-hover-bg: #2563eb;
+  --at-fv-input-bg: #ffffff;
+  --at-fv-warning-bg: #fffbeb;
+  --at-fv-warning-border: #fde68a;
+  --at-fv-warning-text: #b45309;
+  --at-fv-warning-hover-bg: #fef3c7;
+  --at-fv-danger-bg: #fef2f2;
+  --at-fv-danger-text: #dc2626;
+  --at-fv-info-bg: #e0f2fe;
+  --at-fv-info-text: #0369a1;
+  --at-fv-purple-bg: #ede9fe;
+  --at-fv-purple-text: #6d28d9;
+  --at-fv-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
   --file-viewer-render-surface-background: transparent;
 
   display: flex;
   flex-direction: column;
   position: relative;
-  background-color: var(--at-fv-bg, #ffffff);
-  border: 1px solid var(--at-fv-border, #e4e7ed);
+  background-color: var(--at-fv-bg);
+  color: var(--at-fv-text);
+  border: 1px solid var(--at-fv-border);
   border-radius: 8px;
   overflow: hidden;
   box-sizing: border-box;
+}
+
+.at-file-viewer--no-copy {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+@media print {
+  .at-file-viewer--no-print {
+    display: none !important;
+  }
 }
 
 .at-file-viewer__toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 16px;
-  background-color: var(--at-fv-toolbar-bg, #f8fafc);
-  border-bottom: 1px solid var(--at-fv-border, #e4e7ed);
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  background-color: var(--at-fv-toolbar-bg);
+  border-bottom: 1px solid var(--at-fv-border);
   min-height: 44px;
   box-sizing: border-box;
-  gap: 12px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -1673,6 +1896,7 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1 1 160px;
 }
 
 .at-file-viewer__badge {
@@ -1680,35 +1904,38 @@ defineExpose<AtengFileViewerExpose>({
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background-color: var(--at-fv-badge-bg, #e2e8f0);
-  color: var(--at-fv-badge-color, #475569);
+  background-color: var(--at-fv-badge-bg);
+  color: var(--at-fv-badge-color);
   letter-spacing: 0.5px;
+  flex-shrink: 0;
 }
 
 .at-file-viewer__filename {
   font-size: 13px;
   font-weight: 600;
-  color: var(--at-fv-text, #1e293b);
+  color: var(--at-fv-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 220px;
+  min-width: 0;
+  flex: 1;
 }
 
 .at-file-viewer__pagination {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background-color: var(--at-fv-bg, #ffffff);
-  border: 1px solid var(--at-fv-border, #e2e8f0);
+  gap: 4px;
+  background-color: var(--at-fv-surface);
+  border: 1px solid var(--at-fv-border);
   padding: 2px 6px;
   border-radius: 6px;
+  flex-shrink: 0;
 }
 
-.at-file-viewer__page-btn {
-  padding: 2px 4px !important;
-  height: 24px !important;
-  width: 24px !important;
+.at-file-viewer__btn.at-file-viewer__page-btn {
+  padding: 2px 4px;
+  height: 24px;
+  width: 24px;
 }
 
 .at-file-viewer__page-indicator {
@@ -1716,36 +1943,40 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
 }
 
 .at-file-viewer__page-input {
-  width: 36px;
+  width: 38px;
   height: 22px;
   text-align: center;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-fv-border-strong);
   border-radius: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: #1e293b;
+  background-color: var(--at-fv-input-bg);
+  color: var(--at-fv-text);
   padding: 0;
 }
 
 .at-file-viewer__page-input:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: var(--at-fv-accent);
 }
 
 .at-file-viewer__page-total {
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   user-select: none;
 }
 
 .at-file-viewer__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+  justify-content: flex-end;
 }
 
 .at-file-viewer__btn {
@@ -1753,19 +1984,23 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   justify-content: center;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 6px;
   background-color: transparent;
-  color: var(--at-fv-text-subtle, #475569);
+  color: var(--at-fv-text-subtle);
   cursor: pointer;
-  transition: all 0.15s ease-in-out;
+  transition:
+    background-color 0.15s ease-in-out,
+    color 0.15s ease-in-out,
+    border-color 0.15s ease-in-out;
   box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .at-file-viewer__btn:hover:not(:disabled) {
-  background-color: var(--at-fv-btn-hover-bg, #e2e8f0);
-  color: var(--at-fv-text, #0f172a);
+  background-color: var(--at-fv-btn-hover-bg);
+  color: var(--at-fv-text);
 }
 
 .at-file-viewer__btn:disabled {
@@ -1774,18 +2009,39 @@ defineExpose<AtengFileViewerExpose>({
 }
 
 .at-file-viewer__btn.is-active {
-  background-color: #e0e7ff;
-  color: #4338ca;
+  background-color: var(--at-fv-accent-soft);
+  color: var(--at-fv-accent-text);
 }
 
 .at-file-viewer__btn--primary {
-  background-color: var(--at-fv-btn-primary-bg, #3b82f6);
+  background-color: var(--at-fv-btn-primary-bg);
   color: #ffffff;
 }
 
 .at-file-viewer__btn--primary:hover:not(:disabled) {
-  background-color: var(--at-fv-btn-primary-hover-bg, #2563eb);
+  background-color: var(--at-fv-btn-primary-hover-bg);
   color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .at-file-viewer__toolbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .at-file-viewer__meta {
+    flex: 1 1 100%;
+  }
+
+  .at-file-viewer__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .at-file-viewer__btn {
+    height: 28px;
+    padding: 0 6px;
+  }
 }
 
 .at-file-viewer__workspace {
@@ -1798,14 +2054,15 @@ defineExpose<AtengFileViewerExpose>({
 
 .at-file-viewer__toc-drawer {
   width: 260px;
-  max-width: 40%;
+  max-width: 75%;
   height: 100%;
-  background-color: #ffffff;
-  border-right: 1px solid #e2e8f0;
+  background-color: var(--at-fv-surface);
+  border-right: 1px solid var(--at-fv-border);
   display: flex;
   flex-direction: column;
   z-index: 20;
-  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.04);
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
 }
 
 .at-file-viewer__toc-header {
@@ -1813,8 +2070,8 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-bottom: 1px solid #f1f5f9;
-  background-color: #f8fafc;
+  border-bottom: 1px solid var(--at-fv-border);
+  background-color: var(--at-fv-surface-subtle);
 }
 
 .at-file-viewer__toc-title {
@@ -1823,19 +2080,19 @@ defineExpose<AtengFileViewerExpose>({
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--at-fv-text-secondary);
 }
 
 .at-file-viewer__toc-count {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   font-weight: 400;
 }
 
-.at-file-viewer__toc-close {
-  height: 24px !important;
-  width: 24px !important;
-  padding: 0 !important;
+.at-file-viewer__btn.at-file-viewer__toc-close {
+  height: 24px;
+  width: 24px;
+  padding: 0;
 }
 
 .at-file-viewer__toc-content {
@@ -1857,50 +2114,56 @@ defineExpose<AtengFileViewerExpose>({
   padding: 7px 10px;
   border-radius: 6px;
   font-size: 13px;
-  color: #334155;
+  color: var(--at-fv-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
   user-select: none;
 }
 
-.at-file-viewer__toc-item:hover {
-  background-color: #f1f5f9;
-  color: #2563eb;
+.at-file-viewer__toc-item:hover,
+.at-file-viewer__toc-item:focus-visible {
+  background-color: var(--at-fv-btn-hover-bg);
+  color: var(--at-fv-accent);
+  outline: none;
 }
 
 .at-file-viewer__toc-bullet {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background-color: #94a3b8;
+  background-color: var(--at-fv-text-faint);
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .at-file-viewer__toc-item:hover .at-file-viewer__toc-bullet {
-  background-color: #2563eb;
+  background-color: var(--at-fv-accent);
   transform: scale(1.3);
 }
 
 .at-file-viewer__toc-item--level-1 {
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fv-text);
 }
 
 .at-file-viewer__toc-item--level-1 .at-file-viewer__toc-bullet {
   width: 6px;
   height: 6px;
-  background-color: #3b82f6;
+  background-color: var(--at-fv-accent);
 }
 
 .at-file-viewer__toc-item--level-2 {
   font-weight: 500;
-  color: #334155;
+  color: var(--at-fv-text-secondary);
 }
 
 .at-file-viewer__toc-item--level-3 {
   font-weight: 400;
-  color: #475569;
+  color: var(--at-fv-text-subtle);
 }
 
 .at-file-viewer__toc-label {
@@ -1913,7 +2176,7 @@ defineExpose<AtengFileViewerExpose>({
 
 .at-file-viewer__toc-page {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   font-weight: 500;
   margin-left: 4px;
   flex-shrink: 0;
@@ -1922,7 +2185,7 @@ defineExpose<AtengFileViewerExpose>({
 .at-file-viewer__toc-empty {
   padding: 32px 16px;
   text-align: center;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   font-size: 13px;
 }
 
@@ -1991,10 +2254,10 @@ defineExpose<AtengFileViewerExpose>({
   margin-bottom: 24px !important;
 }
 
-/* 4. 纸张核心实体化：纯白底色、清晰的纸张边缘微边框与环境光高阶立体投影 */
+/* 4. 纸张核心实体化：遵循主题变量底色、清晰的纸张边缘微边框与环境光高阶立体投影 */
 .at-file-viewer__body :deep(section.docx),
 .at-file-viewer__body :deep(.docx) {
-  background-color: #ffffff !important;
+  background-color: var(--at-fv-paper-bg, #ffffff) !important;
   box-shadow:
     0 4px 20px -2px rgba(15, 23, 42, 0.12),
     0 2px 8px -1px rgba(15, 23, 42, 0.06),
@@ -2027,7 +2290,7 @@ defineExpose<AtengFileViewerExpose>({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.85);
+  background-color: var(--at-fv-overlay-bg);
   backdrop-filter: blur(2px);
   z-index: 10;
   gap: 12px;
@@ -2036,8 +2299,8 @@ defineExpose<AtengFileViewerExpose>({
 .at-file-viewer__spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #3b82f6;
+  border: 3px solid var(--at-fv-border);
+  border-top-color: var(--at-fv-accent);
   border-radius: 50%;
   animation: at-fv-spin 0.8s linear infinite;
 }
@@ -2050,7 +2313,7 @@ defineExpose<AtengFileViewerExpose>({
 
 .at-file-viewer__loading-text {
   font-size: 13px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   font-weight: 500;
 }
 
@@ -2059,21 +2322,21 @@ defineExpose<AtengFileViewerExpose>({
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 240px;
+  width: min(240px, 85%);
   margin-top: 4px;
 }
 
 .at-file-viewer__progress-bar {
   width: 100%;
   height: 6px;
-  background-color: #e2e8f0;
+  background-color: var(--at-fv-border);
   border-radius: 9999px;
   overflow: hidden;
 }
 
 .at-file-viewer__progress-inner {
   height: 100%;
-  background-color: #3b82f6;
+  background-color: var(--at-fv-accent);
   border-radius: 9999px;
   transition: width 0.15s ease;
 }
@@ -2082,19 +2345,20 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .at-file-viewer__progress-percent {
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fv-text);
 }
 
 .at-file-viewer__progress-speed {
-  color: #3b82f6;
+  color: var(--at-fv-accent);
 }
 
 /* SizeGuard 防崩护栏警告卡片 */
@@ -2104,10 +2368,11 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.96);
+  overflow-y: auto;
+  background-color: var(--at-fv-overlay-bg);
   backdrop-filter: blur(4px);
   z-index: 20;
-  padding: 24px;
+  padding: 20px;
   box-sizing: border-box;
 }
 
@@ -2115,34 +2380,37 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   max-width: 460px;
-  padding: 32px 24px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  margin: auto;
+  padding: 28px 20px;
+  background-color: var(--at-fv-surface);
+  border: 1px solid var(--at-fv-border);
   border-radius: 12px;
-  box-shadow:
-    0 10px 25px -5px rgba(0, 0, 0, 0.05),
-    0 8px 10px -6px rgba(0, 0, 0, 0.02);
+  box-shadow: var(--at-fv-shadow);
   text-align: center;
+  box-sizing: border-box;
 }
 
 .at-file-viewer__size-guard-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fv-text);
   margin: 16px 0 8px;
 }
 
 .at-file-viewer__size-guard-desc {
   font-size: 13px;
   line-height: 1.6;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   margin: 0 0 20px;
 }
 
 .at-file-viewer__size-guard-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 .at-file-viewer__size-guard-btn {
@@ -2153,14 +2421,14 @@ defineExpose<AtengFileViewerExpose>({
 }
 
 .at-file-viewer__size-guard-btn--warning {
-  background-color: #fffbeb;
-  border-color: #fde68a;
-  color: #b45309;
+  background-color: var(--at-fv-warning-bg);
+  border-color: var(--at-fv-warning-border);
+  color: var(--at-fv-warning-text);
 }
 
-.at-file-viewer__size-guard-btn--warning:hover {
-  background-color: #fef3c7;
-  border-color: #fcd34d;
+.at-file-viewer__size-guard-btn--warning:hover:not(:disabled) {
+  background-color: var(--at-fv-warning-hover-bg);
+  border-color: var(--at-fv-warning-border);
 }
 
 .at-file-viewer__error {
@@ -2170,9 +2438,10 @@ defineExpose<AtengFileViewerExpose>({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.96);
+  overflow-y: auto;
+  background-color: var(--at-fv-overlay-bg);
   z-index: 10;
-  padding: 24px;
+  padding: 20px;
   text-align: center;
   box-sizing: border-box;
 }
@@ -2184,10 +2453,11 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.96);
+  overflow-y: auto;
+  background-color: var(--at-fv-overlay-bg);
   backdrop-filter: blur(4px);
   z-index: 25;
-  padding: 24px;
+  padding: 20px;
   box-sizing: border-box;
 }
 
@@ -2197,13 +2467,12 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   width: 100%;
   max-width: 420px;
-  padding: 32px 28px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  margin: auto;
+  padding: 28px 24px;
+  background-color: var(--at-fv-surface);
+  border: 1px solid var(--at-fv-border);
   border-radius: 12px;
-  box-shadow:
-    0 10px 25px -5px rgba(0, 0, 0, 0.06),
-    0 8px 10px -6px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--at-fv-shadow);
   text-align: center;
   box-sizing: border-box;
 }
@@ -2215,13 +2484,13 @@ defineExpose<AtengFileViewerExpose>({
 .at-file-viewer__password-title {
   font-size: 17px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fv-text);
   margin: 8px 0;
 }
 
 .at-file-viewer__password-desc {
   font-size: 13px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   margin: 0 0 20px;
   line-height: 1.5;
 }
@@ -2244,10 +2513,11 @@ defineExpose<AtengFileViewerExpose>({
   width: 100%;
   height: 38px;
   padding: 0 36px 0 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-fv-border-strong);
   border-radius: 6px;
   font-size: 13px;
-  color: #1e293b;
+  background-color: var(--at-fv-input-bg);
+  color: var(--at-fv-text);
   outline: none;
   box-sizing: border-box;
   transition:
@@ -2256,8 +2526,8 @@ defineExpose<AtengFileViewerExpose>({
 }
 
 .at-file-viewer__password-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: var(--at-fv-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
 .at-file-viewer__password-eye-btn {
@@ -2270,18 +2540,18 @@ defineExpose<AtengFileViewerExpose>({
   border: none;
   padding: 4px;
   cursor: pointer;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   border-radius: 4px;
   transition: color 0.15s ease;
 }
 
 .at-file-viewer__password-eye-btn:hover {
-  color: #475569;
+  color: var(--at-fv-text-subtle);
 }
 
 .at-file-viewer__password-err {
   font-size: 12px;
-  color: #dc2626;
+  color: var(--at-fv-danger-text);
   margin: -4px 0 0;
   text-align: left;
 }
@@ -2290,6 +2560,7 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
 }
@@ -2302,13 +2573,13 @@ defineExpose<AtengFileViewerExpose>({
 .at-file-viewer__password-download-btn {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #475569;
+  border: 1px solid var(--at-fv-border-strong);
+  background-color: var(--at-fv-surface);
+  color: var(--at-fv-text-subtle);
 }
 
-.at-file-viewer__password-download-btn:hover {
-  background-color: #f8fafc;
+.at-file-viewer__password-download-btn:hover:not(:disabled) {
+  background-color: var(--at-fv-surface-subtle);
 }
 
 .at-file-viewer__inline-spinner {
@@ -2327,18 +2598,22 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   max-width: 520px;
-  padding: 28px 24px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  margin: auto;
+  padding: 24px 20px;
+  background-color: var(--at-fv-surface);
+  border: 1px solid var(--at-fv-border);
   border-radius: 12px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--at-fv-shadow);
   box-sizing: border-box;
 }
 
 .at-file-viewer__diag-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   margin-bottom: 10px;
 }
@@ -2349,59 +2624,56 @@ defineExpose<AtengFileViewerExpose>({
   padding: 2px 8px;
   border-radius: 4px;
   text-transform: uppercase;
-  background-color: #f1f5f9;
-  color: #475569;
+  background-color: var(--at-fv-badge-bg);
+  color: var(--at-fv-badge-color);
 }
 
 .at-file-viewer__diag-card--encrypted .at-file-viewer__diag-badge {
-  background-color: #fef3c7;
-  color: #b45309;
+  background-color: var(--at-fv-warning-bg);
+  color: var(--at-fv-warning-text);
 }
 
 .at-file-viewer__diag-card--legacy-binary .at-file-viewer__diag-badge {
-  background-color: #e0f2fe;
-  color: #0369a1;
+  background-color: var(--at-fv-info-bg);
+  color: var(--at-fv-info-text);
 }
 
 .at-file-viewer__diag-card--network-cors .at-file-viewer__diag-badge {
-  background-color: #ede9fe;
-  color: #6d28d9;
+  background-color: var(--at-fv-purple-bg);
+  color: var(--at-fv-purple-text);
 }
 
-.at-file-viewer__diag-card--business-error .at-file-viewer__diag-badge {
-  background-color: #fee2e2;
-  color: #b91c1c;
-}
-
+.at-file-viewer__diag-card--business-error .at-file-viewer__diag-badge,
 .at-file-viewer__diag-card--corrupted .at-file-viewer__diag-badge {
-  background-color: #fef2f2;
-  color: #dc2626;
+  background-color: var(--at-fv-danger-bg);
+  color: var(--at-fv-danger-text);
 }
 
 .at-file-viewer__diag-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fv-text);
 }
 
 .at-file-viewer__diag-msg {
   font-size: 13px;
-  color: #475569;
+  color: var(--at-fv-text-subtle);
   line-height: 1.5;
   margin: 0 0 12px;
   max-width: 460px;
+  word-break: break-word;
 }
 
 .at-file-viewer__diag-suggestion {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  background-color: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background-color: var(--at-fv-surface-subtle);
+  border: 1px dashed var(--at-fv-border-strong);
   border-radius: 6px;
   padding: 8px 12px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-fv-text-muted);
   margin-bottom: 16px;
   text-align: left;
   line-height: 1.4;
@@ -2410,12 +2682,12 @@ defineExpose<AtengFileViewerExpose>({
 .at-file-viewer__diag-suggestion svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: #3b82f6;
+  color: var(--at-fv-accent);
 }
 
 .at-file-viewer__error-msg {
   font-size: 14px;
-  color: #1e293b;
+  color: var(--at-fv-text);
   font-weight: 600;
   margin: 12px 0 4px;
   max-width: 480px;
@@ -2423,13 +2695,16 @@ defineExpose<AtengFileViewerExpose>({
 
 .at-file-viewer__error-trace {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   font-family: monospace;
   margin: 0 0 16px;
+  word-break: break-all;
 }
 
 .at-file-viewer__error-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
 }
 
@@ -2438,26 +2713,28 @@ defineExpose<AtengFileViewerExpose>({
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
-  transition: all 0.15s ease;
+  border: 1px solid var(--at-fv-border-strong);
+  background-color: var(--at-fv-surface);
+  color: var(--at-fv-text-secondary);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .at-file-viewer__error-btn:hover {
-  background-color: #f8fafc;
-  border-color: #94a3b8;
+  background-color: var(--at-fv-surface-subtle);
+  border-color: var(--at-fv-text-faint);
 }
 
 .at-file-viewer__error-btn--primary {
-  background-color: #3b82f6;
-  border-color: #3b82f6;
+  background-color: var(--at-fv-btn-primary-bg);
+  border-color: var(--at-fv-btn-primary-bg);
   color: #ffffff;
 }
 
 .at-file-viewer__error-btn--primary:hover {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--at-fv-btn-primary-hover-bg);
+  border-color: var(--at-fv-btn-primary-hover-bg);
 }
 
 .at-file-viewer__engine {
@@ -2476,7 +2753,7 @@ defineExpose<AtengFileViewerExpose>({
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #94a3b8;
+  color: var(--at-fv-text-faint);
   font-size: 14px;
 }
 
@@ -2485,8 +2762,8 @@ defineExpose<AtengFileViewerExpose>({
   display: flex;
   align-items: center;
   padding: 4px 8px;
-  background-color: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background-color: var(--at-fv-toolbar-bg);
+  border-top: 1px solid var(--at-fv-border);
   min-height: 36px;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -2507,39 +2784,86 @@ defineExpose<AtengFileViewerExpose>({
   gap: 6px;
   height: 26px;
   padding: 0 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-fv-border-strong);
   border-radius: 4px;
-  background-color: #ffffff;
-  color: #475569;
+  background-color: var(--at-fv-surface);
+  color: var(--at-fv-text-subtle);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
   white-space: nowrap;
 }
 
 .at-file-viewer__sheet-tab:hover {
-  background-color: #f1f5f9;
-  color: #1e293b;
+  background-color: var(--at-fv-btn-hover-bg);
+  color: var(--at-fv-text);
 }
 
 .at-file-viewer__sheet-tab.is-active {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--at-fv-accent);
+  border-color: var(--at-fv-accent);
   color: #ffffff;
   font-weight: 600;
 }
 
+.at-file-viewer.is-dark,
 .at-file-viewer--theme-dark {
   --at-fv-bg: #0f172a;
+  --at-fv-paper-bg: #1e293b;
+  --at-fv-surface: #1e293b;
+  --at-fv-surface-subtle: #0f172a;
   --at-fv-border: #334155;
+  --at-fv-border-strong: #475569;
   --at-fv-toolbar-bg: #1e293b;
-  --at-fv-body-bg: #0f172a;
-  --at-fv-text: #f8fafc;
-  --at-fv-text-subtle: #94a3b8;
+  --at-fv-body-bg: #0b1120;
+  --at-fv-overlay-bg: rgba(15, 23, 42, 0.9);
+  --at-fv-text: #f1f5f9;
+  --at-fv-text-secondary: #e2e8f0;
+  --at-fv-text-subtle: #cbd5e1;
+  --at-fv-text-muted: #94a3b8;
+  --at-fv-text-faint: #64748b;
   --at-fv-btn-hover-bg: #334155;
   --at-fv-badge-bg: #334155;
-  --at-fv-badge-color: #cbd5e1;
+  --at-fv-badge-color: #e2e8f0;
+  --at-fv-accent: #60a5fa;
+  --at-fv-accent-soft: rgba(96, 165, 250, 0.2);
+  --at-fv-accent-text: #93c5fd;
+  --at-fv-btn-primary-bg: #2563eb;
+  --at-fv-btn-primary-hover-bg: #3b82f6;
+  --at-fv-input-bg: #0f172a;
+  --at-fv-warning-bg: rgba(217, 119, 6, 0.18);
+  --at-fv-warning-border: rgba(251, 191, 36, 0.45);
+  --at-fv-warning-text: #fcd34d;
+  --at-fv-warning-hover-bg: rgba(217, 119, 6, 0.28);
+  --at-fv-danger-bg: rgba(220, 38, 38, 0.2);
+  --at-fv-danger-text: #fca5a5;
+  --at-fv-info-bg: rgba(2, 132, 199, 0.22);
+  --at-fv-info-text: #7dd3fc;
+  --at-fv-purple-bg: rgba(124, 58, 237, 0.22);
+  --at-fv-purple-text: #c4b5fd;
+  --at-fv-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.55);
   --file-viewer-render-surface-background: transparent;
+}
+
+@media (max-width: 640px) {
+  .at-file-viewer__size-guard,
+  .at-file-viewer__error,
+  .at-file-viewer__password-overlay {
+    padding: 12px;
+  }
+
+  .at-file-viewer__size-guard-card,
+  .at-file-viewer__password-card,
+  .at-file-viewer__diag-card {
+    padding: 18px 14px;
+  }
+
+  .at-file-viewer__password-desc {
+    margin: 0 0 12px;
+  }
 }
 </style>

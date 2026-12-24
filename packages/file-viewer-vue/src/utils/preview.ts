@@ -44,8 +44,18 @@ export function previewFile(options: FileViewerPreviewOptions): FileViewerPrevie
   let dialogInstance: AtengFileViewerDialogInstance | null = null;
   let app: App | null = null;
   let isCleanedUp = false;
+  let isClosing = false;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearCloseTimer(): void {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  }
 
   function cleanup(): void {
+    clearCloseTimer();
     if (isCleanedUp) return;
     isCleanedUp = true;
 
@@ -63,17 +73,31 @@ export function previewFile(options: FileViewerPreviewOptions): FileViewerPrevie
   }
 
   function handleClose(): void {
+    if (isClosing || isCleanedUp) return;
+    isClosing = true;
     visible.value = false;
     options.onClose?.();
 
     // 稍微延迟等待弹窗淡出过渡动画结束，随后彻底销毁 DOM 节点
-    setTimeout(() => {
+    clearCloseTimer();
+    closeTimer = setTimeout(() => {
       cleanup();
     }, 280);
   }
 
   // 3. 构建渲染函数并挂载轻量 Vue 应用
-  const { onOpen, onOpened, onLoad, onError, onDiagnostic, ...restProps } = options;
+  const {
+    onOpen,
+    onOpened,
+    onClose: _ignoredOnClose,
+    onClosed: _ignoredOnClosed,
+    onLoad,
+    onError,
+    onDiagnostic,
+    ...restProps
+  } = options;
+  void _ignoredOnClose;
+  void _ignoredOnClosed;
 
   app = createApp({
     name: 'AtengFileViewerPreviewWrapper',

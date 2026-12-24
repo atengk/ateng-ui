@@ -756,5 +756,161 @@ describe('AtengFileViewer 基础容器组件挂载与契约测试', () => {
 
       wrapper.unmount();
     });
+
+    it('本地非 JSON 后缀的 application/json 错误 Blob 触发 BUSINESS_ERROR 诊断卡片，正常 .json 文件不误拦截', async () => {
+      const errorBlob = new Blob(
+        [
+          JSON.stringify({
+            code: 403,
+            msg: '无权查看机密财务报表',
+            traceId: 'tr-local-403',
+          }),
+        ],
+        { type: 'application/json' },
+      );
+
+      const wrapper = mount(AtengFileViewer, {
+        props: {
+          file: errorBlob,
+          fileName: '绝密报表.xlsx',
+          fileType: 'xlsx',
+        },
+      });
+
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      const diag = wrapper.vm.getDiagnostic();
+      expect(diag?.category).toBe('BUSINESS_ERROR');
+      expect(diag?.message).toBe('无权查看机密财务报表');
+      expect(diag?.traceId).toBe('tr-local-403');
+      expect(wrapper.find('.at-file-viewer__diag-card--business-error').exists()).toBe(true);
+
+      // 切换至合法 .json 文件应清空历史诊断且不被误拦截
+      const normalJson = new Blob(['{"ok":true}'], { type: 'application/json' });
+      await wrapper.setProps({
+        file: normalJson,
+        fileName: 'config.json',
+        fileType: 'json',
+      });
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.getDiagnostic()).toBeNull();
+      wrapper.unmount();
+    });
+
+    it('底层抛出 AbortError 时静默忽略，不弹出错误诊断卡片', async () => {
+      const wrapper = mount(AtengFileViewer, {
+        props: {
+          url: 'https://example.com/abort.docx',
+          fileType: 'docx',
+        },
+      });
+
+      await nextTick();
+      const innerViewer = wrapper.findComponent({ name: 'FileViewer' });
+      const abortErr = new Error('DOCX layout was detached or replaced');
+      abortErr.name = 'AbortError';
+      innerViewer.vm.$emit('error', abortErr);
+      await nextTick();
+
+      expect(wrapper.vm.getDiagnostic()).toBeNull();
+      expect(wrapper.find('.at-file-viewer__error').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('快速切换远程 URL 时丢弃过期响应并释放过期 ObjectURL', async () => {
+      let resolveFirst!: (val: Response) => void;
+      let resolveSecond!: (val: Response) => void;
+      const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const createSpy = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValueOnce('blob:http://localhost/fresh-second')
+        .mockReturnValueOnce('blob:http://localhost/stale-first');
+
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockImplementationOnce(() => new Promise<Response>(r => (resolveFirst = r)))
+          .mockImplementationOnce(() => new Promise<Response>(r => (resolveSecond = r))),
+      );
+
+      const wrapper = mount(AtengFileViewer, {
+        props: { url: 'https://example.com/slow-first.pdf' },
+      });
+
+      await wrapper.setProps({ url: 'https://example.com/fast-second.pdf' });
+
+      resolveSecond(
+        new Response(new TextEncoder().encode('%PDF-1.7 second'), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf' },
+        }),
+      );
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.getFileName()).toBe('fast-second.pdf');
+
+      resolveFirst(
+        new Response(new TextEncoder().encode('%PDF-1.7 first'), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf' },
+        }),
+      );
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.getFileName()).toBe('fast-second.pdf');
+      expect(createSpy).toHaveBeenCalledTimes(2);
+      expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/stale-first');
+
+      wrapper.unmount();
+    });
+
+    it('本地 PDF 损坏（缺 %PDF- 头）与加密（含 /Encrypt）时前置识别并呈现对应中文交互卡片', async () => {
+      const corruptPdf = new Blob(['INVALID_BINARY_BYTES_HEADER'], { type: 'application/pdf' });
+      const wrapper = mount(AtengFileViewer, {
+        props: {
+          file: corruptPdf,
+          fileName: '损坏.pdf',
+          fileType: 'pdf',
+        },
+      });
+
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.getDiagnostic()?.category).toBe('CORRUPTED');
+      expect(wrapper.find('.at-file-viewer__diag-card--corrupted').exists()).toBe(true);
+
+      const encryptedPdf = new Blob(
+        [
+          '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n4 0 obj\n<< /Filter /Standard /V 1 /R 2 >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF',
+        ],
+        { type: 'application/pdf' },
+      );
+      await wrapper.setProps({
+        file: encryptedPdf,
+        fileName: '受保护.pdf',
+        fileType: 'pdf',
+      });
+      await nextTick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      expect(wrapper.vm.isPasswordRequired()).toBe(true);
+      expect(wrapper.vm.getDiagnostic()?.category).toBe('ENCRYPTED');
+      expect(wrapper.find('.at-file-viewer__password-card').exists()).toBe(true);
+
+      wrapper.unmount();
+    });
   });
 });

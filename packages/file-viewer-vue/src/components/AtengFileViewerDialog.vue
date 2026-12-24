@@ -9,8 +9,9 @@
  * @since 2026-10-26
  */
 
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import AtengFileViewer from './AtengFileViewer.vue';
+import { useResolvedTheme } from '../composables/useResolvedTheme';
 import type {
   AtengFileViewerDialogProps,
   AtengFileViewerDialogEmits,
@@ -72,6 +73,9 @@ defineSlots<AtengFileViewerDialogSlots>();
 
 const viewerRef = ref<AtengFileViewerInstance | null>(null);
 const internalFullscreen = ref<boolean>(props.fullscreen);
+const resolvedTheme = useResolvedTheme(() => props.theme);
+let keydownAttached = false;
+let hasOpenedOnce = false;
 
 // 监听外部全屏属性变更
 watch(
@@ -102,8 +106,8 @@ const computedTitle = computed<string>(() => {
 const dialogContentStyle = computed(() => {
   if (internalFullscreen.value) {
     return {
-      width: '100vw',
-      height: '100vh',
+      width: '100dvw',
+      height: '100dvh',
       borderRadius: '0px',
     };
   }
@@ -114,15 +118,32 @@ const dialogContentStyle = computed(() => {
   return {
     width: w,
     height: h,
-    maxWidth: '96vw',
-    maxHeight: '94vh',
+    maxWidth: '96dvw',
+    maxHeight: '94dvh',
   };
 });
 
+function attachKeydownListener(): void {
+  if (!keydownAttached && typeof window !== 'undefined') {
+    window.addEventListener('keydown', handleKeyDown);
+    keydownAttached = true;
+  }
+}
+
+function detachKeydownListener(): void {
+  if (keydownAttached && typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleKeyDown);
+    keydownAttached = false;
+  }
+}
+
 function open(): void {
+  const alreadyVisible = isVisible.value;
   emit('update:modelValue', true);
   emit('update:visible', true);
-  emit('open');
+  if (alreadyVisible) {
+    emit('open');
+  }
 }
 
 function close(): void {
@@ -153,33 +174,24 @@ watch(
   isVisible,
   val => {
     if (val) {
-      if (typeof window !== 'undefined') {
-        window.addEventListener('keydown', handleKeyDown);
-      }
+      hasOpenedOnce = true;
+      attachKeydownListener();
       emit('open');
       nextTick(() => {
         emit('opened');
       });
     } else {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('keydown', handleKeyDown);
+      detachKeydownListener();
+      if (hasOpenedOnce) {
+        emit('closed');
       }
-      emit('closed');
     }
   },
   { immediate: true },
 );
 
-onMounted(() => {
-  if (isVisible.value && typeof window !== 'undefined') {
-    window.addEventListener('keydown', handleKeyDown);
-  }
-});
-
 onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', handleKeyDown);
-  }
+  detachKeydownListener();
 });
 
 defineExpose<AtengFileViewerDialogExpose>({
@@ -238,6 +250,10 @@ defineExpose<AtengFileViewerDialogExpose>({
       <div
         v-if="isVisible"
         class="at-file-viewer-dialog__overlay"
+        :class="{
+          'is-dark': resolvedTheme === 'dark',
+          'is-fullscreen': internalFullscreen,
+        }"
         :style="{ zIndex }"
         @click.self="handleMaskClick"
       >
@@ -247,9 +263,13 @@ defineExpose<AtengFileViewerDialogExpose>({
             customClass,
             {
               'is-fullscreen': internalFullscreen,
+              'is-dark': resolvedTheme === 'dark',
             },
           ]"
           :style="dialogContentStyle"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="computedTitle"
         >
           <!-- 弹窗顶栏 -->
           <header class="at-file-viewer-dialog__header">
@@ -258,6 +278,7 @@ defineExpose<AtengFileViewerDialogExpose>({
               :title="computedTitle"
               :close="close"
               :toggle-fullscreen="toggleFullscreen"
+              :is-fullscreen="internalFullscreen"
             >
               <div class="at-file-viewer-dialog__title" :title="computedTitle">
                 <svg
@@ -372,9 +393,9 @@ defineExpose<AtengFileViewerDialogExpose>({
               @error="emit('error', $event)"
               @unload="emit('unload', $event)"
               @update:page="emit('update:page', $event)"
-              @page-change="emit('page-change', $event)"
+              @page-change="(p, total) => emit('page-change', p, total)"
               @update:sheet="emit('update:sheet', $event)"
-              @sheet-change="emit('sheet-change', $event)"
+              @sheet-change="(s, name) => emit('sheet-change', s, name)"
               @update:toc-open="emit('update:toc-open', $event)"
               @toc-change="emit('toc-change', $event)"
               @view-state-change="emit('view-state-change', $event)"
@@ -385,25 +406,25 @@ defineExpose<AtengFileViewerDialogExpose>({
               @password-success="emit('password-success')"
               @password-error="emit('password-error', $event)"
             >
-              <template #toolbar="scope">
+              <template v-if="$slots.toolbar" #toolbar="scope">
                 <slot name="toolbar" v-bind="scope" />
               </template>
-              <template #sheetBar="scope">
+              <template v-if="$slots.sheetBar" #sheetBar="scope">
                 <slot name="sheetBar" v-bind="scope" />
               </template>
-              <template #toc="scope">
+              <template v-if="$slots.toc" #toc="scope">
                 <slot name="toc" v-bind="scope" />
               </template>
-              <template #loading="scope">
+              <template v-if="$slots.loading" #loading="scope">
                 <slot name="loading" v-bind="scope" />
               </template>
-              <template #sizeGuard="scope">
+              <template v-if="$slots.sizeGuard" #sizeGuard="scope">
                 <slot name="sizeGuard" v-bind="scope" />
               </template>
-              <template #error="scope">
+              <template v-if="$slots.error" #error="scope">
                 <slot name="error" v-bind="scope" />
               </template>
-              <template #password="scope">
+              <template v-if="$slots.password" #password="scope">
                 <slot name="password" v-bind="scope" />
               </template>
             </AtengFileViewer>
@@ -421,45 +442,82 @@ defineExpose<AtengFileViewerDialogExpose>({
 
 <style scoped>
 .at-file-viewer-dialog__overlay {
+  --at-fvd-bg: var(--el-bg-color, #ffffff);
+  --at-fvd-header-bg: var(--el-bg-color, #ffffff);
+  --at-fvd-footer-bg: var(--el-fill-color-lighter, #f8fafc);
+  --at-fvd-border: var(--el-border-color-light, #e2e8f0);
+  --at-fvd-text: var(--el-text-color-primary, #1e293b);
+  --at-fvd-text-subtle: var(--el-text-color-secondary, #64748b);
+  --at-fvd-hover-bg: var(--el-fill-color-light, #f1f5f9);
+  --at-fvd-accent: var(--el-color-primary, #2563eb);
+  --at-fvd-danger-bg: #fee2e2;
+  --at-fvd-danger-text: #dc2626;
+  --at-fvd-overlay-bg: rgba(15, 23, 42, 0.65);
+
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(15, 23, 42, 0.65);
+  background-color: var(--at-fvd-overlay-bg);
   backdrop-filter: blur(4px);
   padding: 16px;
   box-sizing: border-box;
+}
+
+.at-file-viewer-dialog__overlay.is-fullscreen {
+  padding: 0;
+}
+
+.at-file-viewer-dialog__overlay.is-dark,
+.at-file-viewer-dialog__content.is-dark {
+  --at-fvd-bg: #0f172a;
+  --at-fvd-header-bg: #1e293b;
+  --at-fvd-footer-bg: #1e293b;
+  --at-fvd-border: #334155;
+  --at-fvd-text: #f1f5f9;
+  --at-fvd-text-subtle: #94a3b8;
+  --at-fvd-hover-bg: #334155;
+  --at-fvd-accent: #60a5fa;
+  --at-fvd-danger-bg: rgba(220, 38, 38, 0.2);
+  --at-fvd-danger-text: #f87171;
+  --at-fvd-overlay-bg: rgba(2, 6, 23, 0.78);
 }
 
 .at-file-viewer-dialog__content {
   display: flex;
   flex-direction: column;
   position: relative;
-  background-color: #ffffff;
+  background-color: var(--at-fvd-bg);
+  color: var(--at-fvd-text);
   border-radius: 12px;
   box-shadow:
-    0 25px 50px -12px rgba(0, 0, 0, 0.25),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
+    0 25px 50px -12px rgba(0, 0, 0, 0.28),
+    0 0 0 1px var(--at-fvd-border);
   overflow: hidden;
   box-sizing: border-box;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    height 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.at-file-viewer-dialog__content.is-fullscreen {
-  max-width: 100vw !important;
-  max-height: 100vh !important;
-  border-radius: 0 !important;
+.at-file-viewer-dialog__overlay .at-file-viewer-dialog__content.is-fullscreen {
+  max-width: 100dvw;
+  max-height: 100dvh;
+  border-radius: 0;
 }
 
 .at-file-viewer-dialog__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 48px;
-  padding: 0 16px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 16px;
+  background-color: var(--at-fvd-header-bg);
+  border-bottom: 1px solid var(--at-fvd-border);
   box-sizing: border-box;
   flex-shrink: 0;
 }
@@ -468,16 +526,24 @@ defineExpose<AtengFileViewerDialogExpose>({
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
   font-size: 15px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-fvd-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-file-viewer-dialog__title span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .at-file-viewer-dialog__title-icon {
-  color: #2563eb;
+  color: var(--at-fvd-accent);
   flex-shrink: 0;
 }
 
@@ -485,6 +551,7 @@ defineExpose<AtengFileViewerDialogExpose>({
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .at-file-viewer-dialog__btn {
@@ -496,38 +563,56 @@ defineExpose<AtengFileViewerDialogExpose>({
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--at-fvd-text-subtle);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .at-file-viewer-dialog__btn:hover {
-  background-color: #f1f5f9;
-  color: #1e293b;
+  background-color: var(--at-fvd-hover-bg);
+  color: var(--at-fvd-text);
 }
 
 .at-file-viewer-dialog__btn--close:hover {
-  background-color: #fee2e2;
-  color: #dc2626;
+  background-color: var(--at-fvd-danger-bg);
+  color: var(--at-fvd-danger-text);
 }
 
 .at-file-viewer-dialog__body {
   position: relative;
   flex: 1;
+  min-height: 0;
   width: 100%;
-  height: calc(100% - 48px);
   overflow: hidden;
   box-sizing: border-box;
 }
 
 .at-file-viewer-dialog__footer {
   padding: 10px 16px;
-  border-top: 1px solid #e2e8f0;
-  background-color: #f8fafc;
+  border-top: 1px solid var(--at-fvd-border);
+  background-color: var(--at-fvd-footer-bg);
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .at-file-viewer-dialog__overlay {
+    padding: 8px;
+  }
+
+  .at-file-viewer-dialog__header {
+    padding: 6px 10px;
+  }
+
+  .at-file-viewer-dialog__title {
+    font-size: 13px;
+  }
 }
 
 /* 弹窗打开动效 */

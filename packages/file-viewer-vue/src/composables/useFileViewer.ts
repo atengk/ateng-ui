@@ -199,7 +199,13 @@ export function useFileViewer(options: UseFileViewerOptions = {}): UseFileViewer
       const slashIdx = clean.lastIndexOf('/');
       if (slashIdx >= 0) {
         const extracted = clean.slice(slashIdx + 1);
-        if (extracted) return decodeURIComponent(extracted);
+        if (extracted) {
+          try {
+            return decodeURIComponent(extracted);
+          } catch {
+            return extracted;
+          }
+        }
       }
     }
     return '';
@@ -267,6 +273,40 @@ export function useFileViewer(options: UseFileViewerOptions = {}): UseFileViewer
         setSheet(newSheet);
       }
     },
+  );
+
+  // 实时同步绑定组件实例的响应式状态（兼容仅传入 viewerRef 而未手动调用 bindViewer 的场景）
+  watch(
+    () => {
+      const instance = activeInstance.value;
+      if (!instance) return null;
+      return {
+        page: instance.getPage?.(),
+        pageCount: instance.getPageCount?.(),
+        sheet: instance.getSheet?.(),
+        isTocOpen: instance.isTocOpen?.(),
+        isSizeGuarded: instance.isSizeGuarded?.(),
+        progress: instance.getProgress?.(),
+        fileSize: instance.getFileSize?.(),
+        diagnostic: instance.getDiagnostic?.(),
+        isPasswordRequired: instance.isPasswordRequired?.(),
+      };
+    },
+    snapshot => {
+      if (!snapshot) return;
+      if (snapshot.page !== undefined) page.value = snapshot.page;
+      if (snapshot.pageCount !== undefined) pageCount.value = snapshot.pageCount;
+      if (snapshot.sheet !== undefined) sheet.value = snapshot.sheet;
+      if (snapshot.isTocOpen !== undefined) isTocOpen.value = snapshot.isTocOpen;
+      if (snapshot.isSizeGuarded !== undefined) isSizeGuarded.value = snapshot.isSizeGuarded;
+      if (snapshot.progress !== undefined) downloadProgress.value = snapshot.progress;
+      if (snapshot.fileSize !== undefined) currentFileSize.value = snapshot.fileSize;
+      if (snapshot.diagnostic !== undefined) diagnostic.value = snapshot.diagnostic;
+      if (snapshot.isPasswordRequired !== undefined) {
+        isPasswordRequired.value = snapshot.isPasswordRequired;
+      }
+    },
+    { immediate: true },
   );
 
   // 6. 控制指令实现
@@ -402,6 +442,25 @@ export function useFileViewer(options: UseFileViewerOptions = {}): UseFileViewer
     internalViewerInstance.value = null;
     isLoading.value = false;
     error.value = null;
+    diagnostic.value = null;
+    isSizeGuarded.value = false;
+    isPasswordRequired.value = false;
+    currentFileSize.value = 0;
+    page.value = 1;
+    pageCount.value = 1;
+    sheet.value = 0;
+    zoomScale.value = 1;
+    rotation.value = 0;
+    isTocOpen.value = false;
+    downloadProgress.value = {
+      loaded: 0,
+      total: undefined,
+      percent: 0,
+      speed: 0,
+      formattedSpeed: '0 KB/s',
+      formattedLoaded: '0 B',
+      formattedTotal: '未知大小',
+    };
   }
 
   function getViewState(): Record<string, unknown> | null {
