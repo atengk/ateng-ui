@@ -134,10 +134,39 @@ const {
 });
 
 let decorationsCollection: monaco.editor.IEditorDecorationsCollection | null = null;
+let editorEventDisposables: monaco.IDisposable[] = [];
+let escListenerAttached = false;
+
+const disposeEditorEventListeners = (): void => {
+  editorEventDisposables.forEach(d => d.dispose());
+  editorEventDisposables = [];
+};
+
+const handleFullscreenEsc = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape' && isFullscreen.value) {
+    isFullscreen.value = false;
+    nextTick(() => {
+      layout();
+    });
+  }
+};
+
+const syncFullscreenEscListener = (active: boolean): void => {
+  if (typeof window === 'undefined') return;
+  if (active && !escListenerAttached) {
+    window.addEventListener('keydown', handleFullscreenEsc);
+    escListenerAttached = true;
+  } else if (!active && escListenerAttached) {
+    window.removeEventListener('keydown', handleFullscreenEsc);
+    escListenerAttached = false;
+  }
+};
 
 const applyHighlightLines = (): void => {
   if (!editor.value) return;
-  const lines = props.highlightLines ?? [];
+  const lines = (props.highlightLines ?? []).filter(
+    line => typeof line === 'number' && Number.isInteger(line) && line >= 1,
+  );
   const decorations: monaco.editor.IModelDeltaDecoration[] = lines.map(line => ({
     range: new monaco.Range(line, 1, line, 1),
     options: {
@@ -158,22 +187,23 @@ const applyHighlightLines = (): void => {
 watch(
   () => editor.value,
   ed => {
+    disposeEditorEventListeners();
     if (!ed) return;
 
-    ed.onDidChangeCursorPosition(e => {
-      cursorPosition.value = {
-        line: e.position.lineNumber,
-        column: e.position.column,
-      };
-    });
-
-    ed.onDidFocusEditorText(() => {
-      emit('focus');
-    });
-
-    ed.onDidBlurEditorText(() => {
-      emit('blur');
-    });
+    editorEventDisposables.push(
+      ed.onDidChangeCursorPosition(e => {
+        cursorPosition.value = {
+          line: e.position.lineNumber,
+          column: e.position.column,
+        };
+      }),
+      ed.onDidFocusEditorText(() => {
+        emit('focus');
+      }),
+      ed.onDidBlurEditorText(() => {
+        emit('blur');
+      }),
+    );
 
     emit('mount', ed, monaco);
     syncTheme();
@@ -227,12 +257,38 @@ watch(
   },
 );
 
-// 监听自动换行
+// 监听自动换行、Tab 宽度、行号与小地图动态变更
 watch(
   () => props.wordWrap,
   wrap => {
     if (!editor.value || !wrap) return;
     editor.value.updateOptions({ wordWrap: wrap });
+  },
+);
+
+watch(
+  () => props.tabSize,
+  size => {
+    if (!model.value || !size) return;
+    model.value.updateOptions({ tabSize: size });
+  },
+);
+
+watch(
+  () => props.lineNumbers,
+  ln => {
+    if (!editor.value || ln === undefined) return;
+    editor.value.updateOptions({ lineNumbers: ln });
+  },
+);
+
+watch(
+  () => props.minimap,
+  mm => {
+    if (!editor.value || mm === undefined) return;
+    editor.value.updateOptions({
+      minimap: typeof mm === 'boolean' ? { enabled: mm } : mm,
+    });
   },
 );
 
@@ -271,12 +327,15 @@ const handleCopy = async (): Promise<void> => {
 // 全屏切换
 const toggleFullscreen = (): void => {
   isFullscreen.value = !isFullscreen.value;
+  syncFullscreenEscListener(isFullscreen.value);
   nextTick(() => {
     layout();
   });
 };
 
 onUnmounted(() => {
+  disposeEditorEventListeners();
+  syncFullscreenEscListener(false);
   if (decorationsCollection) {
     decorationsCollection.clear();
     decorationsCollection = null;

@@ -162,9 +162,38 @@ const handleCopyModified = async (): Promise<void> => {
   }
 };
 
+let diffEventDisposables: monaco.IDisposable[] = [];
+let escListenerAttached = false;
+
+const disposeDiffEventListeners = (): void => {
+  diffEventDisposables.forEach(d => d.dispose());
+  diffEventDisposables = [];
+};
+
+const handleFullscreenEsc = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape' && isFullscreen.value) {
+    isFullscreen.value = false;
+    nextTick(() => {
+      layout();
+    });
+  }
+};
+
+const syncFullscreenEscListener = (active: boolean): void => {
+  if (typeof window === 'undefined') return;
+  if (active && !escListenerAttached) {
+    window.addEventListener('keydown', handleFullscreenEsc);
+    escListenerAttached = true;
+  } else if (!active && escListenerAttached) {
+    window.removeEventListener('keydown', handleFullscreenEsc);
+    escListenerAttached = false;
+  }
+};
+
 // 全屏切换
 const toggleFullscreen = (): void => {
   isFullscreen.value = !isFullscreen.value;
+  syncFullscreenEscListener(isFullscreen.value);
   nextTick(() => {
     layout();
   });
@@ -174,11 +203,14 @@ const toggleFullscreen = (): void => {
 watch(
   () => diffEditor.value,
   ed => {
+    disposeDiffEventListeners();
     if (!ed) return;
     const modifiedEd = ed.getModifiedEditor();
     if (modifiedEd) {
-      modifiedEd.onDidFocusEditorText(() => emit('focus'));
-      modifiedEd.onDidBlurEditorText(() => emit('blur'));
+      diffEventDisposables.push(
+        modifiedEd.onDidFocusEditorText(() => emit('focus')),
+        modifiedEd.onDidBlurEditorText(() => emit('blur')),
+      );
     }
     emit('mount', ed, monaco);
     syncTheme();
@@ -244,8 +276,34 @@ watch(
     if (diffEditor.value && wrap) diffEditor.value.updateOptions({ wordWrap: wrap });
   },
 );
+watch(
+  () => props.tabSize,
+  size => {
+    if (!size) return;
+    originalModel.value?.updateOptions({ tabSize: size });
+    modifiedModel.value?.updateOptions({ tabSize: size });
+  },
+);
+watch(
+  () => props.lineNumbers,
+  ln => {
+    if (diffEditor.value && ln !== undefined) diffEditor.value.updateOptions({ lineNumbers: ln });
+  },
+);
+watch(
+  () => props.minimap,
+  mm => {
+    if (diffEditor.value && mm !== undefined) {
+      diffEditor.value.updateOptions({
+        minimap: typeof mm === 'boolean' ? { enabled: mm } : mm,
+      });
+    }
+  },
+);
 
 onUnmounted(() => {
+  disposeDiffEventListeners();
+  syncFullscreenEscListener(false);
   if (copyTimer) {
     clearTimeout(copyTimer);
     copyTimer = null;

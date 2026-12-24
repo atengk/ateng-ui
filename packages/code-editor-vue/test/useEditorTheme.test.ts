@@ -19,11 +19,13 @@ describe('useEditorTheme 主题双源热跟随状态机测试', () => {
 
   beforeEach(() => {
     document.documentElement.className = '';
+    document.documentElement.removeAttribute('data-theme');
     themeSpy = vi.spyOn(monaco.editor, 'setTheme').mockImplementation(() => {});
   });
 
   afterEach(() => {
     document.documentElement.className = '';
+    document.documentElement.removeAttribute('data-theme');
     vi.restoreAllMocks();
   });
 
@@ -92,5 +94,42 @@ describe('useEditorTheme 主题双源热跟随状态机测试', () => {
 
     expect(disconnectSpy).toHaveBeenCalled();
     window.MutationObserver = originalMutationObserver;
+  });
+
+  it('auto 模式下 data-theme="light" 显式浅色应覆盖系统暗黑偏好，并支持切换至 data-theme="dark"', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation(() => ({
+      matches: true,
+      media: '(prefers-color-scheme: dark)',
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      document.documentElement.setAttribute('data-theme', 'light');
+      const TestComponent = {
+        template: '<div></div>',
+        setup() {
+          return useEditorTheme(() => 'auto');
+        },
+      };
+
+      const wrapper = mount(TestComponent);
+      expect(wrapper.vm.isDark).toBe(false);
+      expect(themeSpy).toHaveBeenCalledWith('vs');
+
+      document.documentElement.setAttribute('data-theme', 'dark');
+      wrapper.vm.syncTheme();
+      expect(wrapper.vm.isDark).toBe(true);
+      expect(themeSpy).toHaveBeenCalledWith('vs-dark');
+
+      wrapper.unmount();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

@@ -71,6 +71,25 @@ export interface UseCodeDiffReturn {
   dispose: () => void;
 }
 
+function resolveInitialDiffAutoTheme(): 'vs' | 'vs-dark' {
+  if (typeof document === 'undefined') return 'vs';
+  const root = document.documentElement;
+  if (root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark') {
+    return 'vs-dark';
+  }
+  if (root.classList.contains('light') || root.getAttribute('data-theme') === 'light') {
+    return 'vs';
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'vs-dark';
+  }
+  return 'vs';
+}
+
 /**
  * 创建并管理 Monaco DiffEditor 实例的无头状态机。
  *
@@ -131,6 +150,7 @@ export function useCodeDiff(
       clearTimeout(layoutHealingTimer);
     }
     layoutHealingTimer = setTimeout(() => {
+      layoutHealingTimer = null;
       if (diffEditor.value && !isSuspended.value) {
         diffEditor.value.layout();
       }
@@ -311,7 +331,8 @@ export function useCodeDiff(
     const initialLanguage = options.language ?? 'typescript';
     const initialOriginal = options.original ?? '';
     const initialModified = options.modified ?? '';
-    const initialTheme = options.theme === 'auto' ? 'vs' : (options.theme ?? 'vs');
+    const initialTheme =
+      options.theme === 'auto' ? resolveInitialDiffAutoTheme() : (options.theme ?? 'vs');
 
     // 探测初始视口状态
     checkViewportSuspension();

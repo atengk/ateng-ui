@@ -72,8 +72,10 @@ const clearAlerts = (): void => {
       </template>
 
       <div class="audit-info">
-        <el-tag type="danger">只读审计模式已锁定 (readOnly: true)</el-tag>
-        <el-tag type="warning">当前高亮行号：{{ highlightedLines.join(', ') || '无' }}</el-tag>
+        <el-tag type="danger" class="audit-tag">只读审计模式已锁定 (readOnly: true)</el-tag>
+        <el-tag type="warning" class="audit-tag"
+          >当前高亮行号：{{ highlightedLines.join(', ') || '无' }}</el-tag
+        >
       </div>
     </el-card>
 
@@ -101,22 +103,59 @@ const clearAlerts = (): void => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .card-title {
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.actions :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
 }
 
 .audit-info {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.audit-tag {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  line-height: 1.4;
+  padding: 4px 8px;
 }
 
 .editor-container {
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--el-border-color-light);
+}
+
+@media (max-width: 768px) {
+  .control-card :deep(.el-card__header),
+  .control-card :deep(.el-card__body) {
+    padding: 12px;
+  }
+
+  .actions :deep(.el-button) {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
 }
 </style>

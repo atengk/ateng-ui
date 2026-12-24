@@ -104,7 +104,7 @@ const handleReset = (): void => {
           </el-radio-group>
         </el-form-item>
         <el-form-item>
-          <el-tag type="info"
+          <el-tag type="info" class="sql-tip-tag"
             >💡 提示：在编辑器中输入 <code>sys_</code> 或 <code>biz_</code> 体验表名智能补全</el-tag
           >
         </el-form-item>
@@ -136,16 +136,75 @@ const handleReset = (): void => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .card-title {
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.control-card :deep(.el-form-item) {
+  max-width: 100%;
+  margin-right: 16px;
+}
+
+.control-card :deep(.el-radio-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sql-tip-tag {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  line-height: 1.4;
+  padding: 4px 8px;
 }
 
 .editor-container {
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--el-border-color-light);
+}
+
+@media (max-width: 768px) {
+  .control-card :deep(.el-card__header),
+  .control-card :deep(.el-card__body) {
+    padding: 12px;
+  }
+
+  .control-card :deep(.el-form-item) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin-right: 0;
+    margin-bottom: 12px;
+    width: 100%;
+  }
+
+  .control-card :deep(.el-radio-button__inner) {
+    white-space: normal;
+    text-align: left;
+    line-height: 1.4;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: var(--el-border-radius-base);
+    border-left: var(--el-border);
+  }
 }
 </style>

@@ -44,6 +44,47 @@ interface MonacoJsonModule {
   };
 }
 
+let jsonModelSeq = 0;
+
+interface ManagedJsonSchemaEntry {
+  uri: string;
+  fileMatch: string[];
+  schema: object;
+}
+
+const managedJsonSchemas = new Map<string, ManagedJsonSchemaEntry>();
+
+/**
+ * 兼容读取 Monaco JSON 语言诊断配置入口（0.56+ 顶级 monaco.json，0.50~0.55 为 monaco.languages.json）。
+ */
+function getMonacoJsonDefaults(): MonacoJsonModule['jsonDefaults'] | undefined {
+  const topLevelJson = (monaco as unknown as { json?: MonacoJsonModule }).json;
+  if (topLevelJson?.jsonDefaults) {
+    return topLevelJson.jsonDefaults;
+  }
+  const legacyJson = (monaco.languages as unknown as { json?: MonacoJsonModule }).json;
+  return legacyJson?.jsonDefaults;
+}
+
+function resolveInitialAutoTheme(): 'vs' | 'vs-dark' {
+  if (typeof document === 'undefined') return 'vs';
+  const root = document.documentElement;
+  if (root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark') {
+    return 'vs-dark';
+  }
+  if (root.classList.contains('light') || root.getAttribute('data-theme') === 'light') {
+    return 'vs';
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'vs-dark';
+  }
+  return 'vs';
+}
+
 /**
  * 创建并管理 Monaco Editor 实例的无头状态机。
  *
@@ -67,6 +108,8 @@ export function useCodeEditor(
   let resizeObserver: ResizeObserver | null = null;
   let layoutHealingTimer: ReturnType<typeof setTimeout> | null = null;
   let completionDisposables: monaco.IDisposable[] = [];
+  let hasAppliedJsonSchema = false;
+  let currentSchemaUri: string | null = null;
 
   // 受管模型池与视图状态管理器
   const poolManager = createModelPoolManager(() => options.language ?? 'typescript');
@@ -134,6 +177,7 @@ export function useCodeEditor(
       clearTimeout(layoutHealingTimer);
     }
     layoutHealingTimer = setTimeout(() => {
+      layoutHealingTimer = null;
       if (editor.value && !isSuspended.value) {
         editor.value.layout();
       }
@@ -313,21 +357,32 @@ export function useCodeEditor(
     return poolManager.getModels();
   };
 
-  // 动态更新声明式 JSON Schema 诊断配置
+  // 动态更新声明式 JSON Schema 诊断配置（按实例 URI 增量注册与清理，避免多实例互覆）
   const setJsonSchema = (schema?: object): void => {
-    const jsonLang = (monaco.languages as unknown as { json?: MonacoJsonModule }).json;
-    if (!jsonLang?.jsonDefaults) return;
+    const jsonDefaults = getMonacoJsonDefaults();
+    if (!jsonDefaults) return;
+    if (currentSchemaUri) {
+      managedJsonSchemas.delete(currentSchemaUri);
+      currentSchemaUri = null;
+    }
     if (!schema) {
-      jsonLang.jsonDefaults.setDiagnosticsOptions({ validate: true, schemas: [] });
+      hasAppliedJsonSchema = false;
+      jsonDefaults.setDiagnosticsOptions({
+        validate: true,
+        schemas: Array.from(managedJsonSchemas.values()),
+      });
       return;
     }
-    const fileMatch: string[] = ['*'];
-    if (model.value) {
-      fileMatch.push(model.value.uri.toString());
-    }
-    jsonLang.jsonDefaults.setDiagnosticsOptions({
+    hasAppliedJsonSchema = true;
+    const fileMatch: string[] = model.value ? [model.value.uri.toString()] : ['*'];
+    const schemaUri = model.value
+      ? `http://ateng-ui/schema/${encodeURIComponent(model.value.uri.path)}.json`
+      : 'http://ateng-ui/schema.json';
+    currentSchemaUri = schemaUri;
+    managedJsonSchemas.set(schemaUri, { uri: schemaUri, fileMatch, schema });
+    jsonDefaults.setDiagnosticsOptions({
       validate: true,
-      schemas: [{ uri: 'http://ateng-ui/schema.json', fileMatch, schema }],
+      schemas: Array.from(managedJsonSchemas.values()),
     });
   };
 
@@ -348,8 +403,8 @@ export function useCodeEditor(
       contentChangeListener.dispose();
       contentChangeListener = null;
     }
-    // 确定性清理全局 JSON Schema 诊断配置，杜绝跨页全局污染
-    if (options.jsonSchema) {
+    // 确定性清理全局 JSON Schema 诊断配置，杜绝跨页全局污染（兼容动态 setJsonSchema）
+    if (hasAppliedJsonSchema || options.jsonSchema) {
       setJsonSchema(undefined);
     }
     poolManager.disposeAll();
@@ -377,15 +432,18 @@ export function useCodeEditor(
 
     const initialLanguage = options.language ?? 'typescript';
     const initialValue = options.value ?? '';
-    const initialTheme = options.theme === 'auto' ? 'vs' : (options.theme ?? 'vs');
+    const initialTheme =
+      options.theme === 'auto' ? resolveInitialAutoTheme() : (options.theme ?? 'vs');
 
     // 探测初始视口状态
     checkViewportSuspension();
 
-    // 1. 创建独立 TextModel 并使用 markRaw 封装（JSON 语言强制配备标准 .json 后缀 URI）
+    // 1. 创建独立 TextModel 并使用 markRaw 封装（JSON 语言强制配备唯一 .json 后缀 URI）
     let initialUri: monaco.Uri | undefined;
     if (initialLanguage === 'json' || options.jsonSchema) {
-      initialUri = monaco.Uri.parse(`inmemory://model/document-${Date.now()}.json`);
+      initialUri = monaco.Uri.parse(
+        `inmemory://model/document-${++jsonModelSeq}-${Date.now()}.json`,
+      );
     }
     const createdModel = markRaw(
       initialUri

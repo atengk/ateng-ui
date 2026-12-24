@@ -109,7 +109,7 @@ const handleBreakJson = (): void => {
       </template>
 
       <div class="schema-info">
-        <el-tag type="info"
+        <el-tag type="info" class="schema-tag"
           >已生效 Schema 规范：必填 [serviceName, version, replicas, port, environment] · replicas ∈
           [1, 32]</el-tag
         >
@@ -142,28 +142,58 @@ const handleBreakJson = (): void => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .card-title {
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .schema-info {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.schema-tag {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  line-height: 1.4;
+  padding: 4px 8px;
 }
 
 .schema-tip {
   margin: 0;
   font-size: 13px;
-  color: #64748b;
+  color: var(--el-text-color-secondary);
 }
 
 .editor-container {
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--el-border-color-light);
+}
+
+@media (max-width: 768px) {
+  .control-card :deep(.el-card__header),
+  .control-card :deep(.el-card__body) {
+    padding: 12px;
+  }
 }
 </style>

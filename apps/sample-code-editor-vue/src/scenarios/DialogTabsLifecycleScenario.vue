@@ -153,7 +153,7 @@ const openDrawer = (): void => {
     <el-dialog
       v-model="dialogVisible"
       title="模态弹窗代码编辑器 (0x0 -> 可见自愈验证)"
-      width="60%"
+      width="min(92vw, 860px)"
       destroy-on-close
     >
       <div class="dialog-editor-container">
@@ -176,7 +176,7 @@ const openDrawer = (): void => {
     <el-drawer
       v-model="drawerVisible"
       title="侧滑抽屉代码编辑器 (滑动动画自愈验证)"
-      size="50%"
+      size="min(92vw, 680px)"
       destroy-on-close
     >
       <div class="drawer-editor-container">
@@ -207,18 +207,24 @@ const openDrawer = (): void => {
 .intro-title {
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
 }
 
 .intro-desc {
   font-size: 13px;
   line-height: 1.6;
-  color: #64748b;
+  color: var(--el-text-color-secondary);
   margin: 0 0 16px 0;
 }
 
 .intro-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.intro-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .tabs-card {
@@ -228,6 +234,7 @@ const openDrawer = (): void => {
 .tabs-title {
   font-weight: 600;
   font-size: 14px;
+  color: var(--el-text-color-primary);
 }
 
 .tab-editor-container {
@@ -240,6 +247,15 @@ const openDrawer = (): void => {
 }
 
 .drawer-editor-container {
-  height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
+}
+
+@media (max-width: 768px) {
+  .scenario-intro :deep(.el-card__header),
+  .scenario-intro :deep(.el-card__body),
+  .tabs-card :deep(.el-card__header),
+  .tabs-card :deep(.el-card__body) {
+    padding: 12px;
+  }
 }
 </style>

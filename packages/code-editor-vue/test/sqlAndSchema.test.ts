@@ -239,4 +239,87 @@ describe('SQL 智能补全美化、JSON Schema 校验与只读审计高亮 (Tick
     // 验证 setJsonSchema 能正常调用而不崩溃
     expect(() => vm.setJsonSchema({ type: 'object' })).not.toThrow();
   });
+
+  it('防线 6.1：同毫秒创建两个 JSON 编辑器时 URI 必须唯一且不冲突', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
+    const secondWrapper = mount(AtengCodeEditor, {
+      props: { modelValue: '{"a": 1}', language: 'json' },
+      attachTo: document.body,
+    });
+    wrapper = mount(AtengCodeEditor, {
+      props: { modelValue: '{"b": 2}', language: 'json' },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    const vm1 = secondWrapper.vm as unknown as CodeEditorExpose;
+    const vm2 = wrapper.vm as unknown as CodeEditorExpose;
+    const uri1 = vm1.getModel()?.uri.toString();
+    const uri2 = vm2.getModel()?.uri.toString();
+
+    expect(uri1).toMatch(/\.json$/);
+    expect(uri2).toMatch(/\.json$/);
+    expect(uri1).not.toBe(uri2);
+
+    secondWrapper.unmount();
+  });
+
+  it('防线 6.2：未传 initial jsonSchema 但动态调用 setJsonSchema 后，卸载时应确定性清理（兼容 0.56+ monaco.json）', async () => {
+    const spy = vi.spyOn(monaco.json.jsonDefaults, 'setDiagnosticsOptions');
+
+    wrapper = mount(AtengCodeEditor, {
+      props: { modelValue: '{"ok": true}', language: 'json' },
+      attachTo: document.body,
+    });
+    await nextTick();
+
+    const vm = wrapper.vm as unknown as CodeEditorExpose;
+    vm.setJsonSchema({ type: 'object', required: ['ok'] });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    const firstCallArg = spy.mock.calls[0]?.[0] as {
+      schemas?: Array<{ uri?: string }>;
+    };
+    expect(firstCallArg.schemas?.[0]?.uri).toContain('http://ateng-ui/schema/');
+
+    wrapper.unmount();
+    wrapper = null;
+
+    expect(spy).toHaveBeenLastCalledWith({ validate: true, schemas: [] });
+  });
+
+  it('防线 6.3：多 JSON 编辑器共存时卸载其中一个不应误清另一个的 Schema', async () => {
+    const spy = vi.spyOn(monaco.json.jsonDefaults, 'setDiagnosticsOptions');
+
+    const wrapperA = mount(AtengCodeEditor, {
+      props: {
+        modelValue: '{"a": 1}',
+        language: 'json',
+        jsonSchema: { type: 'object', properties: { a: { type: 'number' } } },
+      },
+      attachTo: document.body,
+    });
+    wrapper = mount(AtengCodeEditor, {
+      props: {
+        modelValue: '{"b": 2}',
+        language: 'json',
+        jsonSchema: { type: 'object', properties: { b: { type: 'string' } } },
+      },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    const lastBeforeUnmount = spy.mock.calls.at(-1)?.[0] as {
+      schemas?: Array<{ uri?: string }>;
+    };
+    expect(lastBeforeUnmount.schemas?.length).toBe(2);
+
+    wrapperA.unmount();
+    const lastAfterUnmount = spy.mock.calls.at(-1)?.[0] as {
+      schemas?: Array<{ uri?: string }>;
+    };
+    expect(lastAfterUnmount.schemas?.length).toBe(1);
+    wrapper.unmount();
+    wrapper = null;
+  });
 });

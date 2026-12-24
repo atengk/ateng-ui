@@ -18,7 +18,7 @@
 ## 2. 运行环境与 Mock 双模切换
 
 - **默认/CI 模式**：内置 100% 离线自洽 Mock 逻辑（涵盖企业级微服务发布配置版本比对、SQL 数据库系统表名与字段元数据补全、微服务部署契约 JSON Schema 校验规则、多标签页转换脚本等），无需启动或依赖任何外部物理网络与真实后端服务即可跑通完整交互与自动化检查；
-- **Local 真实网关模式**：若需直连真实微服务配置发布中心或 SQL 执行网关，可配置本地环境变量通过工程统一网络适配层进行真实接口通信（该环境配置已被 Git 严格忽略，CI 零风险）。
+- **Local 真实网关模式**：复制 `.env.example` 为 `.env.local`（包含固定端口 `VITE_PORT=3008` 与可选网关地址 `VITE_API_BASE_URL`），即可通过工程统一网络适配层连接真实微服务配置发布中心或 SQL 执行网关（`.env.local` 已被 Git 严格忽略，CI 零风险）。
 
 ---
 
@@ -40,10 +40,11 @@
 ## 4. 全真自动化回归命令
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/code-editor-vue --filter sample-code-editor-vue typecheck && \
 pnpm --filter @atengk/code-editor-vue --filter sample-code-editor-vue lint && \
-pnpm --filter @atengk/code-editor-vue test && \
-pnpm --filter sample-code-editor-vue build
+pnpm --filter @atengk/code-editor-vue --filter sample-code-editor-vue test && \
+pnpm --filter @atengk/code-editor-vue --filter sample-code-editor-vue build
 ```
 
 > 详细原理机制、Props/Options 接口清单与生产边界，请参阅核心子包文档：[@atengk/code-editor-vue README](../../packages/code-editor-vue/README.md)。

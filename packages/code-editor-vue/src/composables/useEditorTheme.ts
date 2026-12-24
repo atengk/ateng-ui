@@ -38,12 +38,18 @@ export function useEditorTheme(themeGetter: () => EditorTheme | undefined): UseE
     const theme = themeGetter();
     if (theme === 'vs-dark' || theme === 'hc-black') return true;
     if (theme === 'vs') return false;
-    // auto 模式下优先探测 html.dark 类名与媒体查询
+    const root = document.documentElement;
+    // auto 模式下优先遵循宿主显式标记（data-theme / html.dark / html.light），再回落至系统配色
+    if (root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark') {
+      return true;
+    }
+    if (root.classList.contains('light') || root.getAttribute('data-theme') === 'light') {
+      return false;
+    }
     return (
-      document.documentElement.classList.contains('dark') ||
-      (typeof window !== 'undefined' &&
-        window.matchMedia !== undefined &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches)
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
     );
   };
 
@@ -73,19 +79,23 @@ export function useEditorTheme(themeGetter: () => EditorTheme | undefined): UseE
       });
       themeObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['class'],
+        attributeFilter: ['class', 'data-theme'],
       });
     }
 
     // 2. 注册系统色彩方案变更监听
-    if (typeof window !== 'undefined' && window.matchMedia) {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       mediaQueryListener = () => {
         if (themeGetter() === 'auto') {
           syncTheme();
         }
       };
-      mediaQuery.addEventListener('change', mediaQueryListener);
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', mediaQueryListener);
+      } else if (typeof mediaQuery.addListener === 'function') {
+        mediaQuery.addListener(mediaQueryListener);
+      }
     }
   });
 
@@ -95,7 +105,11 @@ export function useEditorTheme(themeGetter: () => EditorTheme | undefined): UseE
       themeObserver = null;
     }
     if (mediaQuery && mediaQueryListener) {
-      mediaQuery.removeEventListener('change', mediaQueryListener);
+      if (typeof mediaQuery.removeEventListener === 'function') {
+        mediaQuery.removeEventListener('change', mediaQueryListener);
+      } else if (typeof mediaQuery.removeListener === 'function') {
+        mediaQuery.removeListener(mediaQueryListener);
+      }
       mediaQuery = null;
       mediaQueryListener = null;
     }

@@ -137,7 +137,7 @@ const handleDiffUpdated = (stats: DiffStats): void => {
           <el-tag type="success" effect="light">新增行：+{{ diffStats.additions }}</el-tag>
           <el-tag type="danger" effect="light">删除行：-{{ diffStats.deletions }}</el-tag>
           <el-tag type="info" effect="plain">变更块：{{ diffStats.changesCount }} 处</el-tag>
-          <el-divider direction="vertical" />
+          <el-divider direction="vertical" class="desktop-divider" />
           <el-checkbox v-model="isModifiedReadOnly" label="锁定修改侧只读" />
           <el-checkbox v-model="isOriginalReadOnly" label="锁定原始侧只读" />
         </div>
@@ -180,39 +180,65 @@ const handleDiffUpdated = (stats: DiffStats): void => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .card-title {
   font-weight: 600;
   font-size: 15px;
-  color: #1e293b;
-}
-
-:global(html.dark) .card-title {
-  color: #f8fafc;
+  color: var(--el-text-color-primary);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  max-width: 100%;
+}
+
+.actions :deep(.el-radio-group),
+.actions :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
 }
 
 .control-panel {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .panel-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .editor-container {
   border-radius: 6px;
   overflow: hidden;
+  border: 1px solid var(--el-border-color-light);
+}
+
+@media (max-width: 768px) {
+  .control-card :deep(.el-card__header),
+  .control-card :deep(.el-card__body) {
+    padding: 12px;
+  }
+
+  .desktop-divider {
+    display: none;
+  }
+
+  .actions :deep(.el-radio-button__inner),
+  .actions :deep(.el-button) {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
 }
 </style>

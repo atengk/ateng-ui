@@ -178,4 +178,66 @@ describe('AtengCodeEditor 组件单元测试', () => {
     expect(wrapper.find('.at-code-editor__badge--warning').exists()).toBe(true);
     expect(wrapper.find('.at-code-editor__badge--warning').text()).toContain('大文件保护已启用');
   });
+
+  it('highlightLines 应自动过滤非正整数与非法行号，避免装饰项异常', async () => {
+    wrapper = mount(AtengCodeEditor, {
+      props: {
+        modelValue: ['l1', 'l2', 'l3', 'l4'].join('\n'),
+        highlightLines: [0, -1, 1.5, Number.NaN, 2, 4],
+      },
+      attachTo: document.body,
+    });
+
+    await nextTick();
+    const vm = wrapper.vm as unknown as CodeEditorExpose;
+    const decorations = vm.getEditor()?.getModel()?.getAllDecorations() ?? [];
+    const highlightDecs = decorations.filter(d =>
+      d.options.className?.includes('at-code-editor__highlight-line'),
+    );
+
+    expect(highlightDecs.map(d => d.range.startLineNumber).sort((a, b) => a - b)).toEqual([2, 4]);
+  });
+
+  it('全屏模式下按 Escape 应退出全屏并移除键盘监听', async () => {
+    wrapper = mount(AtengCodeEditor, {
+      props: { modelValue: 'const full = true;' },
+      attachTo: document.body,
+    });
+    await nextTick();
+
+    const fsBtn = wrapper.findAll('.at-code-editor__btn').find(b => b.text() === '全屏');
+    expect(fsBtn).toBeDefined();
+    await fsBtn?.trigger('click');
+    expect(wrapper.find('.at-code-editor--fullscreen').exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('.at-code-editor--fullscreen').exists()).toBe(false);
+  });
+
+  it('tabSize、lineNumbers 与 minimap props 动态变更应同步到底层实例与模型', async () => {
+    wrapper = mount(AtengCodeEditor, {
+      props: {
+        modelValue: 'const a = 1;\nconst b = 2;',
+        tabSize: 2,
+        lineNumbers: 'on',
+        minimap: true,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+
+    const vm = wrapper.vm as unknown as CodeEditorExpose;
+    const ed = vm.getEditor()!;
+    const model = vm.getModel()!;
+    const editorUpdateSpy = vi.spyOn(ed, 'updateOptions');
+    const modelUpdateSpy = vi.spyOn(model, 'updateOptions');
+
+    await wrapper.setProps({ tabSize: 4, lineNumbers: 'relative', minimap: false });
+    await nextTick();
+
+    expect(modelUpdateSpy).toHaveBeenCalledWith({ tabSize: 4 });
+    expect(editorUpdateSpy).toHaveBeenCalledWith({ lineNumbers: 'relative' });
+    expect(editorUpdateSpy).toHaveBeenCalledWith({ minimap: { enabled: false } });
+  });
 });

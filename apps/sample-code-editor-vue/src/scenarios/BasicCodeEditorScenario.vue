@@ -225,13 +225,27 @@ let modelPoolInitialized = false;
 const initModelPool = (): void => {
   if (modelPoolInitialized || !editorRef.value) return;
   modelPoolInitialized = true;
+  // 首次初始化模型池时保留当前语言对应的已编辑内容，避免被预设模板覆盖
+  const initialContents: Record<string, string> = {
+    main: currentLang.value === 'typescript' ? code.value : (languageSnippets.typescript ?? ''),
+    config: currentLang.value === 'json' ? code.value : (languageSnippets.json ?? ''),
+    queries: currentLang.value === 'sql' ? code.value : (languageSnippets.sql ?? ''),
+  };
   editorRef.value.createModel(
-    languageSnippets.typescript ?? '',
+    initialContents.main ?? '',
     'typescript',
     'file:///workspace/main.ts',
   );
-  editorRef.value.createModel(languageSnippets.json ?? '', 'json', 'file:///workspace/config.json');
-  editorRef.value.createModel(languageSnippets.sql ?? '', 'sql', 'file:///workspace/queries.sql');
+  editorRef.value.createModel(
+    initialContents.config ?? '',
+    'json',
+    'file:///workspace/config.json',
+  );
+  editorRef.value.createModel(
+    initialContents.queries ?? '',
+    'sql',
+    'file:///workspace/queries.sql',
+  );
 };
 
 const handleSwitchFileTab = (tab: FileTab): void => {
@@ -321,7 +335,7 @@ const handleSwitchFileTab = (tab: FileTab): void => {
           {{ tab.name }}
         </el-button>
       </el-button-group>
-      <el-tag size="small" type="info" effect="plain">
+      <el-tag size="small" type="info" effect="plain" class="file-tabs-tip">
         共享单底座 Canvas · 独立保留各文件光标位置与撤销历史
       </el-tag>
     </div>
@@ -374,42 +388,76 @@ const handleSwitchFileTab = (tab: FileTab): void => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .panel-title {
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.actions :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.control-panel :deep(.el-form-item) {
+  max-width: 100%;
+  margin-right: 16px;
+}
+
+.control-panel :deep(.el-form-item__content) {
+  min-width: 0;
+}
+
+.control-panel :deep(.el-radio-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .file-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 8px 12px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
-}
-
-:global(html.dark) .file-tabs-bar {
-  background-color: #1e293b;
-  border-color: #334155;
 }
 
 .file-tabs-label {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--el-text-color-regular);
 }
 
-:global(html.dark) .file-tabs-label {
-  color: #cbd5e1;
+.file-tabs-tip {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  line-height: 1.4;
+  padding: 4px 8px;
 }
 
 .editor-wrapper {
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--el-border-color-light);
 }
 
 .preview-panel {
@@ -419,19 +467,50 @@ const handleSwitchFileTab = (tab: FileTab): void => {
 .preview-title {
   font-size: 13px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--el-text-color-secondary);
 }
 
 .code-preview {
   margin: 0;
   padding: 12px;
-  background-color: #f8fafc;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
   font-family: Consolas, Monaco, 'Courier New', monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--el-text-color-regular);
   max-height: 160px;
-  overflow-y: auto;
+  overflow: auto;
+}
+
+@media (max-width: 768px) {
+  .control-panel :deep(.el-card__header),
+  .control-panel :deep(.el-card__body),
+  .preview-panel :deep(.el-card__header),
+  .preview-panel :deep(.el-card__body) {
+    padding: 12px;
+  }
+
+  .control-panel :deep(.el-form-item) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin-right: 0;
+    margin-bottom: 12px;
+    width: 100%;
+  }
+
+  .control-panel :deep(.el-form-item__label) {
+    padding-bottom: 4px;
+    line-height: 1.4;
+  }
+
+  .control-panel :deep(.el-radio-button__inner) {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: var(--el-border-radius-base);
+    border-left: var(--el-border);
+  }
 }
 </style>
