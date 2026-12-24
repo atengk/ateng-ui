@@ -10,11 +10,13 @@
 | :------------------- | :------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------- | :------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
 | **基础导出**         | 基线版本标识        | `VERSION`                                                                                                                                                                                            | `string`                                         | 导出当前模块编译版本基线                                                                                       | [index.test.ts](./test/index.test.ts)                                                                             |
 | **统一响应契约**     | 统一 API 响应载荷   | `Result<T>`                                                                                                                                                                                          | `code, data, msg, traceId`                       | 统一泛型响应数据信封与链路追踪                                                                                 | [contracts.test.ts](./test/contracts.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts) |
-| **统一响应契约**     | 分页查询与响应      | `PageResult<T>`, `PageQuery`, `SortItem`, `SortDirection`                                                                                                                                            | `records, total`, `current, size, sorts`         | 标准分页入参与出参实体契约                                                                                     | [contracts.test.ts](./test/contracts.test.ts)                                                                     |
-| **统一响应契约**     | 统一因果业务异常    | `BusinessException`                                                                                                                                                                                  | `code, msg, traceId, cause`                      | 保留原始底层调用堆栈的因果业务异常类                                                                           | [contracts.test.ts](./test/contracts.test.ts)                                                                     |
-| **网络数据转换**     | 雪花 ID 大数防截断  | `parseSnowflakeJson`, `transformSnowflakeResponse`                                                                                                                                                   | `json: string => unknown`                        | 纳秒级正则匹配 16 位以上无引号数字加引号固化                                                                   | [snowflake.test.ts](./test/snowflake.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts) |
+| **统一响应契约**     | 分页查询与响应      | `PageResult<T>`, `PageQuery`, `SortItem`, `SortDirection`, `createPageResult`                                                                                                                        | `records, total`, `current, size, sorts`         | 标准分页入参与空安全分页实体构造（`null` 保底为 `[]`）                                                         | [contracts.test.ts](./test/contracts.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts) |
+| **统一响应契约**     | 响应信封类型守卫    | `isResult`                                                                                                                                                                                           | `value: unknown => value is Result<T>`           | 校验未知对象是否满足标准 `Result` 响应信封契约                                                                 | [contracts.test.ts](./test/contracts.test.ts)                                                                     |
+| **统一响应契约**     | 统一因果业务异常    | `BusinessException`                                                                                                                                                                                  | `code, msg, traceId, cause`                      | 保留原始底层调用堆栈的因果业务异常类                                                                           | [contracts.test.ts](./test/contracts.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts) |
+| **网络数据转换**     | 雪花 ID 大数防截断  | `stringifySnowflakeInJsonText`, `parseSnowflakeJson`, `transformSnowflakeResponse`                                                                                                                   | `json: string => unknown`                        | 正则匹配 16 位以上无引号数字加引号固化，杜绝 $2^{53}-1$ 截断                                                   | [snowflake.test.ts](./test/snowflake.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts) |
 | **网关多路由引擎**   | 路由调度引擎与工厂  | `GatewayRouter`, `createGatewayRouter`                                                                                                                                                               | `routes, defaultTarget => ResolvedRoute`         | 多微服务网关前缀最长匹配与路径重写分发                                                                         | [routing.test.ts](./test/routing.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)               |
 | **网关多路由引擎**   | 路由纯函数门面      | `resolveGatewayRoute`                                                                                                                                                                                | `url, routes, defaultTarget => ResolvedRoute`    | 开箱即用单次路由与服务覆盖解析                                                                                 | [routing.test.ts](./test/routing.test.ts)                                                                         |
+| **安全重定向防护**   | 站内重定向白名单    | `sanitizeRedirectTarget`, `SanitizeRedirectOptions`                                                                                                                                                  | `(target, fallback?, options?) => string`        | 拦截协议相对 `//`、反斜杠混淆、控制字符与未授权外域，仅放行站内路径或白名单源                                  | [redirect.test.ts](./test/redirect.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)             |
 | **内存真明文脱敏**   | 通用文本掩码        | `formatMask`                                                                                                                                                                                         | `(val, start, end, char?) => string`             | 底层通用前后保留文本掩码展示计算                                                                               | [mask.test.ts](./test/mask.test.ts)                                                                               |
 | **内存真明文脱敏**   | 手机号脱敏          | `formatMaskPhone`                                                                                                                                                                                    | `(phone, char?) => string`                       | 3-4-4 手机号掩码脱敏与分隔符容错                                                                               | [mask.test.ts](./test/mask.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts)             |
 | **内存真明文脱敏**   | 身份证号脱敏        | `formatMaskIdCard`                                                                                                                                                                                   | `(idCard, start?, end?, char?) => string`        | 18位/15位二代与一代身份证出生日期脱敏                                                                          | [mask.test.ts](./test/mask.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts)             |
@@ -22,17 +24,18 @@
 | **内存真明文脱敏**   | 中文姓名脱敏        | `formatMaskName`                                                                                                                                                                                     | `(name, char?) => string`                        | 2字末尾/3字居中/多字中间自适应脱敏                                                                             | [mask.test.ts](./test/mask.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts)             |
 | **鉴权凭据门面**     | 鉴权凭据操作门面    | `AuthManager`, `createAuthManager`, `authManager`, `AuthManagerOptions`                                                                                                                              | `getToken, setToken, clearToken, getHeaders`     | 双轨请求头注入 (`token` + `Bearer`) 与 401 自动清理广播                                                        | [auth.test.ts](./test/auth.test.ts) / [auth.ts](../../apps/sample-core/src/scenarios/auth.ts)                     |
 | **鉴权凭据门面**     | 跨宿主存储适配器    | `AuthStorage`, `MemoryAuthStorage`, `LocalStorageAuthStorage`, `createDefaultAuthStorage`, `isLocalStorageAvailable`                                                                                 | `getItem, setItem, removeItem, clear?`           | 浏览器 LocalStorage 与 Node/SSR 内存环境自适应探测存储契约                                                     | [auth.test.ts](./test/auth.test.ts)                                                                               |
+| **OAuth2 / PKCE**    | PKCE 与 CSRF State  | `generateCodeVerifier`, `deriveS256CodeChallenge`, `generateOAuthState`, `DEFAULT_PKCE_VERIFIER_BYTES`, `DEFAULT_OAUTH_STATE_BYTES`                                                                  | `() => string / Promise<string>`                 | 基于原生 WebCrypto 的 RFC 7636 无填充 Base64URL S256 挑战码派生与防 CSRF state 生成                            | [pkce.test.ts](./test/pkce.test.ts) / [auth.ts](../../apps/sample-core/src/scenarios/auth.ts)                     |
 | **请求取消与防竞态** | 请求取消协调器      | `AbortCoordinator`, `createAbortCoordinator`, `RegisterAbortOptions`, `AbortRegistration`                                                                                                            | `register, cancel, cancelAll, remove, isPending` | 未决请求生命周期托管、`cancelDuplicate` 防竞态中断与外部信号级联                                               | [abort.test.ts](./test/abort.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)                   |
 | **请求取消与防竞态** | 指纹生成与错误判定  | `generateRequestKey`, `isAbortError`, `RequestKeyTarget`                                                                                                                                             | `target => string`, `error => boolean`           | 基于 Method+URL+Params+Data 的确定性请求键生成与受控中断判定                                                   | [abort.test.ts](./test/abort.test.ts)                                                                             |
 | **文件与Blob处理**   | 文件名解析          | `parseContentDispositionFilename`                                                                                                                                                                    | `disposition: string => string`                  | 优先解析 RFC 5987/6266 filename* 与常规 filename，支持容错清理                                                 | [file.test.ts](./test/file.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)                 |
 | **文件与Blob处理**   | Blob双态异常识别    | `checkBlobForJsonError`                                                                                                                                                                              | `(data, contentType?, status?) => Promise<void>` | 探测 Blob 载荷是否为 JSON 业务错误并反序列化转译为业务异常                                                     | [file.test.ts](./test/file.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)                 |
-| **文件与Blob处理**   | 安全文件下载        | `saveBlobAsFile`, `SaveBlobOptions`                                                                                                                                                                  | `(blob, filename, options?) => boolean`          | 平台环境守卫（Node/SSR降级）、内存确定性回收与安全触发浏览器下载                                               | [file.test.ts](./test/file.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)                 |
+| **文件与Blob处理**   | 安全文件下载        | `saveBlobAsFile`, `isSafeDownloadUrl`, `triggerUrlDownload`, `SaveBlobOptions`, `TriggerUrlDownloadOptions`, `getBlobDisposition`                                                                    | `(blob/url, filename?, options?) => boolean`     | 平台守卫、直链危险协议拦截、隐藏 `<a>` 流式直链下载与临时 ObjectURL 确定性回收                                 | [file.test.ts](./test/file.test.ts) / [upload.ts](../../apps/sample-core/src/scenarios/upload.ts)                 |
 | **HTTP 客户端**      | 全局默认客户端      | `http`                                                                                                                                                                                               | `HttpClient`                                     | 开箱即用的工业级单例，默认自动解包 `Promise<T>` 与统一拦截管道                                                 | [http.test.ts](./test/http.test.ts) / [contracts.ts](../../apps/sample-core/src/scenarios/contracts.ts)           |
 | **HTTP 客户端**      | 客户端工厂与门面    | `createHttpClient`, `DefaultHttpClient`, `HttpClient`, `HttpClientOptions`, `HttpRequestConfig`                                                                                                      | `options => HttpClient`                          | 创建具备独立路由表、鉴权域与取消协调器的客户端实例                                                             | [http.test.ts](./test/http.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)                     |
 | **HTTP 客户端**      | 拦截器管道挂载      | `setupInterceptors`, `InterceptorContext`                                                                                                                                                            | `(instance, context) => void`                    | 为自定义 Axios 实例挂载全套工业级请求与响应拦截器                                                              | [http.test.ts](./test/http.test.ts)                                                                               |
 | **高可用韧性防线**   | 幂等安全重试策略    | `RetryPolicy`, `isIdempotentMethod`, `isRetriableError`, `calculateBackoffDelay`                                                                                                                     | `(method) => boolean, (error) => boolean`        | 安全重试不变量（GET/HEAD指数退避，POST/PUT/DELETE严禁重试）                                                    | [retry.test.ts](./test/retry.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)                   |
 | **高可用韧性防线**   | 飞行中请求合并去重  | `RequestDeduplicator`, `createRequestDeduplicator`, `requestDeduplicator`, `generateDedupeKey`, `DedupeTarget`                                                                                       | `(key, task) => Promise<T>`                      | 基于 Method+URL+Params 指纹合并未决 Promise，N 次调用降为 1 次                                                 | [dedupe.test.ts](./test/dedupe.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)                 |
-| **金融级金额计算**   | 原生金额换算与格式  | `toCents`, `toYuan`, `formatCurrency`, `Currency`                                                                                                                                                    | `(yuan) => number, (cents) => number`            | 纯原生位移补齐，彻底杜绝浮点数精度失真（元分互转、标准千分位）                                                 | [currency.test.ts](./test/currency.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts)     |
+| **金融级金额计算**   | 原生金额换算与格式  | `toCents`, `toYuan`, `formatCurrency`, `CurrencyFormatOptions`                                                                                                                                       | `(yuan) => number, (cents) => string`            | 十进制字符串切分与精确舍入，杜绝 `-0`、前导零与 `1.005`/`Infinity` 失真                                        | [currency.test.ts](./test/currency.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts)     |
 | **强类型条件断言**   | 业务断言与类型收窄  | `assert`, `assertNonNull`, `isEmpty`, `isNotEmpty`, `Assertions`                                                                                                                                     | `(condition, msg) => asserts condition`          | 卫语句校验失败抛出 BusinessException，并在编译期实现类型安全收窄                                               | [assertions.test.ts](./test/assertions.test.ts) / [security.ts](../../apps/sample-core/src/scenarios/security.ts) |
 | **多租户隔离门面**   | 多租户上下文操作    | `TenantManager`, `createTenantManager`, `tenantManager`, `TenantStorage`                                                                                                                             | `getTenantId, setTenantId, clearTenantId`        | 自动化 `X-Tenant-Id` 请求头注入与多租户跨宿主隔离存储                                                          | [tenant.test.ts](./test/tenant.test.ts) / [auth.ts](../../apps/sample-core/src/scenarios/auth.ts)                 |
 | **时效命名空间缓存** | 带TTL本地键值缓存   | `CacheStorage`, `createCacheStorage`, `cacheStorage`, `CacheStorageOptions`                                                                                                                          | `get, set(key, val, ttl?), remove, clear`        | 命名空间前缀隔离、毫秒级存活时间（TTL）与自动惰性垃圾清理                                                      | [cache.test.ts](./test/cache.test.ts) / [auth.ts](../../apps/sample-core/src/scenarios/auth.ts)                   |
@@ -51,6 +54,7 @@
 | **全双工长连接**     | 多字段本地事件路由  | `subscribe<T>`, `eventField`, `WebSocketEventField`, `WebSocketSubscribeOptions`                                                                                                                     | `(topic, handler, opt?) => unbind`               | 默认按 `['event', 'type']` 提取事件名精准分发并自适应透传完整信封，兼容单参测试桩与双参 `{ event, data }` 回调 | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
 | **全双工长连接**     | 受管通道自动复订    | `subscribeChannel`, `unsubscribeChannel`, `getSubscribedChannels`, `WebSocketSubscriptionOptions`                                                                                                    | `(channel, options?) => unsubscribe`             | 协议中立的引用计数受管通道注册表，首连与重连就绪后自动按活跃集合幂等同步                                       | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
 | **全双工长连接**     | 高频帧批刷与合流    | `batching`, `WebSocketBatchingOptions`, `WebSocketBatchingMode`                                                                                                                                      | `'queue' \| 'coalesce'`, `coalesceKey, interval` | 可选按 rAF（非 DOM 回退 16ms）或时间窗保序集中派发或同 Key 覆盖合并；心跳应答同步直通                          | [websocket.test.ts](./test/websocket.test.ts) / [stream-ws.ts](../../apps/sample-core/src/scenarios/stream-ws.ts) |
+| **模板变量原语**     | 解析、校验与插入    | `parseTemplateVariables`, `validateTemplateVariables`, `insertVariableAtCursor`, `formatTemplatePlaceholder`, `findNestedTemplatePaths`, `resolveTemplateSyntax`                                     | `(template, options?) => string[] / result`      | 扁平 `${var}` 提取、未声明/未使用/嵌套反射路径诊断与无 DOM 光标选区插入                                        | [template.test.ts](./test/template.test.ts) / [http.ts](../../apps/sample-core/src/scenarios/http.ts)             |
 
 ---
 
@@ -949,9 +953,12 @@ const results = await coordinator.upload(chunks);
 #### 专属 TypeScript 契约片段
 
 ```ts
-export function toCents(yuan: number | string): number;
-export function toYuan(cents: number | string): number;
-export function formatCurrency(amount: number | string, decimals?: number): string;
+export function toCents(yuan: number | string | null | undefined): number;
+export function toYuan(cents: number | string | null | undefined): string;
+export function formatCurrency(
+  amount: number | string | null | undefined,
+  options?: CurrencyFormatOptions,
+): string;
 ```
 
 #### 实战业务 TS 代码示例
@@ -961,9 +968,11 @@ export function formatCurrency(amount: number | string, decimals?: number): stri
 ```ts
 import { toCents, toYuan, formatCurrency } from '@atengk/core';
 
-toCents(12.34); // 1234 (元转分，零浮点偏差)
-toYuan(1234); // 12.34 (分转元)
-formatCurrency(987654321.05); // "987,654,321.05" (标准千分位)
+toCents(12.34); // 1234 (元转分，零浮点偏差且 -0 归零)
+toYuan(1234); // "12.34" (分转元，前导零剥离)
+toYuan('0005'); // "0.05"
+formatCurrency('1.005'); // "1.01" (十进制字符串舍入)
+formatCurrency('9999999999999999.99', { symbol: '¥' }); // "¥9,999,999,999,999,999.99"
 ```
 
 ---
@@ -1301,4 +1310,47 @@ export interface RequestCipherOptions {
   strictResponseDecrypt?: boolean;
   shouldEncrypt?: (config: HttpRequestConfig) => boolean;
 }
+
+// ==================== 7. 安全重定向、PKCE 与模板变量 ====================
+export interface SanitizeRedirectOptions {
+  allowedOrigins?: readonly string[];
+  allowedPathPrefixes?: readonly string[];
+  allowRelative?: boolean;
+}
+
+export interface TriggerUrlDownloadOptions {
+  target?: '_self' | '_blank' | string;
+  rel?: string;
+}
+
+export function sanitizeRedirectTarget(
+  target?: string | null,
+  fallback?: string,
+  options?: SanitizeRedirectOptions,
+): string;
+export function isSafeDownloadUrl(url: unknown): boolean;
+export function triggerUrlDownload(
+  url: string,
+  filename?: string,
+  options?: TriggerUrlDownloadOptions,
+): boolean;
+export function generateCodeVerifier(byteLength?: number): string;
+export function deriveS256CodeChallenge(codeVerifier: string): Promise<string>;
+export function generateOAuthState(byteLength?: number): string;
+export function parseTemplateVariables(
+  template: string | null | undefined,
+  syntaxOrOptions?: TemplateSyntax | ParseTemplateVariablesOptions,
+): string[];
+export function validateTemplateVariables(
+  template: string | null | undefined,
+  declaredKeys: readonly string[] | null | undefined,
+  options?: ValidateTemplateVariablesOptions,
+): TemplateValidationResult;
+export function insertVariableAtCursor(
+  content: string | null | undefined,
+  selectionStart: number | null | undefined,
+  selectionEnd: number | null | undefined,
+  variableName: string,
+  syntax?: TemplateSyntax,
+): InsertVariableResult;
 ```

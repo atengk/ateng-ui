@@ -64,6 +64,15 @@ describe('CacheStorage (带 TTL 时效与命名空间隔离缓存)', () => {
       expect(cache.get('key1')).toBeNull();
     });
 
+    it('缓存字面量 null 值时 has 应准确返回 true，过期或移除后返回 false', () => {
+      cache.set('nullable_key', null);
+      expect(cache.has('nullable_key')).toBe(true);
+      expect(cache.get('nullable_key')).toBeNull();
+
+      cache.remove('nullable_key');
+      expect(cache.has('nullable_key')).toBe(false);
+    });
+
     it('clear 应仅清除当前命名空间下的缓存，不影响其他数据', () => {
       mockStorage.set('other_namespace:key', 'safe_data');
       cache.set('temp_1', 'val1');

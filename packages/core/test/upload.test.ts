@@ -259,5 +259,39 @@ describe('UploadCoordinator & createFileChunks (大文件切片与并发上传�
       // 并发为 2，只有第 0 和 1 片被触发开始，后续切片绝不应该被调度启动
       expect(startedChunks.length).toBeLessThanOrEqual(2);
     });
+
+    it('传入 NaN 并发或重试参数时应安全回退默认值而非静默返回空数组', async () => {
+      const chunks = createFileChunks(createDummyBlob(2 * 1024 * 1024), 1024 * 1024);
+      const coordinator = createUploadCoordinator({
+        concurrency: Number.NaN,
+        maxRetries: Number.NaN,
+        retryDelay: Number.NaN,
+        uploadChunk: async chunk => chunk.index,
+      });
+
+      const results = await coordinator.upload(chunks);
+      expect(results).toHaveLength(2);
+    });
+
+    it('uploadChunk 忽略 signal 在中止后仍 resolve 时不得写入结果或回调成功', async () => {
+      const controller = new AbortController();
+      const chunks = createFileChunks(createDummyBlob(2 * 1024 * 1024), 1024 * 1024);
+      const succeeded: number[] = [];
+
+      const coordinator = createUploadCoordinator({
+        concurrency: 1,
+        onChunkSuccess: chunk => {
+          succeeded.push(chunk.index);
+        },
+        uploadChunk: async chunk => {
+          await new Promise(resolve => setTimeout(resolve, 20));
+          controller.abort();
+          return chunk.index;
+        },
+      });
+
+      await expect(coordinator.upload(chunks, controller.signal)).rejects.toThrow();
+      expect(succeeded).toEqual([]);
+    });
   });
 });

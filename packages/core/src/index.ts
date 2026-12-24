@@ -5,7 +5,7 @@
  * @since 2026-10-19
  */
 
-export const VERSION: string = '0.1.0';
+export const VERSION: string = '1.2.0';
 
 export * from './contracts';
 export * from './transform';

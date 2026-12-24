@@ -130,24 +130,20 @@ export class CacheStorage {
   }
 
   /**
-   * 读取指定键的缓存数据。
-   * 若数据已过期或底层损坏，将自动执行物理剔除并安全返回 null。
-   *
-   * @param key 缓存键
-   * @returns 泛型缓存数据实体，不存在或过期返回 null
+   * 内部读取并校验信封存在性与时效，区分“键不存在”与“缓存字面量值为 null”。
    */
-  public get<T = unknown>(key: string): T | null {
+  private readEntry<T>(key: string): { exists: true; value: T } | { exists: false } {
     const fullKey = this.toFullKey(key);
     const raw = this.driver.getItem(fullKey);
     if (!raw) {
-      return null;
+      return { exists: false };
     }
 
     try {
       const envelope = JSON.parse(raw) as CacheEnvelope<T>;
       if (!envelope || typeof envelope !== 'object' || !('value' in envelope)) {
         this.driver.removeItem(fullKey);
-        return null;
+        return { exists: false };
       }
 
       // 检查是否过期
@@ -155,16 +151,28 @@ export class CacheStorage {
         if (Date.now() > envelope.expiresAt) {
           // 物理清理过期脏数据
           this.driver.removeItem(fullKey);
-          return null;
+          return { exists: false };
         }
       }
 
-      return envelope.value;
+      return { exists: true, value: envelope.value };
     } catch {
       // 损坏的非 JSON 数据物理自愈剔除
       this.driver.removeItem(fullKey);
-      return null;
+      return { exists: false };
     }
+  }
+
+  /**
+   * 读取指定键的缓存数据。
+   * 若数据已过期或底层损坏，将自动执行物理剔除并安全返回 null。
+   *
+   * @param key 缓存键
+   * @returns 泛型缓存数据实体，不存在或过期返回 null
+   */
+  public get<T = unknown>(key: string): T | null {
+    const entry = this.readEntry<T>(key);
+    return entry.exists ? entry.value : null;
   }
 
   /**
@@ -172,7 +180,7 @@ export class CacheStorage {
    *
    * @param key 缓存键
    * @param value 缓存数据实体
-   * @param ttlMs 存活时长（毫秒）。未传时采用 defaultTtlMs；均未配置则永久有效。
+   * @param ttlMs 存活时长（毫秒）。未传时采用 defaultTtlMs；均未配置或 <= 0 则永久有效。
    */
   public set<T = unknown>(key: string, value: T, ttlMs?: number): void {
     const fullKey = this.toFullKey(key);
@@ -195,13 +203,13 @@ export class CacheStorage {
   }
 
   /**
-   * 判断指定键是否存在且未过期。
+   * 判断指定键是否存在且未过期（即使缓存值本身为 null 亦准确返回 true）。
    *
    * @param key 缓存键
    * @returns 是否有效存在
    */
   public has(key: string): boolean {
-    return this.get(key) !== null;
+    return this.readEntry(key).exists;
   }
 
   /**

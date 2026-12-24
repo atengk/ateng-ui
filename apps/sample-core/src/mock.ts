@@ -17,6 +17,7 @@ import {
   RsaAesGcmCipherAdapter,
   buildResponseCanonicalString,
   buildStandardAad,
+  buildStandardCanonicalString,
   hmacSha256,
   sha256Hex,
 } from '@atengk/core';
@@ -124,7 +125,7 @@ export function installMockAdapter(targetAxios: AxiosInstance): void {
       let transformed: unknown = rawText;
       if (Array.isArray(config.transformResponse)) {
         for (const fn of config.transformResponse) {
-          transformed = fn.call(config, transformed, config.headers);
+          transformed = fn.call(config, transformed, config.headers, 200);
         }
       }
 
@@ -137,18 +138,66 @@ export function installMockAdapter(targetAxios: AxiosInstance): void {
       };
     }
 
-    // 4. 微服务路由分发验证
-    if (fullUrl.includes('order-service.cloud') || url.includes('/detail/100')) {
+    // 4. 微服务路由分发验证（真实反映 baseURL 命中目标主机）
+    if (
+      fullUrl.includes('order-service.cloud') ||
+      fullUrl.includes('vip-service.cloud') ||
+      url.includes('/detail/100')
+    ) {
+      let routedHost = 'default';
+      try {
+        routedHost = new URL(baseURL).host;
+      } catch {
+        routedHost = baseURL || 'default';
+      }
       return {
         data: {
           code: 200,
           data: {
-            serviceRouted: 'order-service.cloud',
+            serviceRouted: routedHost,
             receivedUrl: url,
             receivedBaseURL: baseURL,
           },
           msg: '微服务网关分发成功',
           traceId: 'tr-route-777',
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    }
+
+    // 4.1 模拟业务失败码（code !== 200）
+    if (url.includes('/api/business/error')) {
+      return {
+        data: {
+          code: 40012,
+          data: null,
+          msg: '库存不足，扣减失败',
+          traceId: 'tr-biz-err-40012',
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: { 'X-Trace-Id': 'tr-biz-err-40012' },
+        config,
+      };
+    }
+
+    // 4.2 模拟多账号隔离请求回显
+    if (url.includes('/api/auth/echo-headers')) {
+      const hdrs = (config.headers ?? {}) as Record<string, string | undefined>;
+      return {
+        data: {
+          code: 200,
+          data: {
+            token: hdrs['token'] ?? null,
+            authorization: hdrs['Authorization'] ?? null,
+            adminHeader: hdrs['satoken-admin'] ?? null,
+            tenantHeader: hdrs['X-Tenant-Id'] ?? null,
+          },
+          msg: '请求头回显成功',
+          traceId: 'tr-headers-001',
         },
         status: 200,
         statusText: 'OK',
@@ -272,22 +321,34 @@ export function installMockAdapter(targetAxios: AxiosInstance): void {
       };
     }
 
-    // 8.1 模拟标准 HMAC-SHA256 防重放签名与 3 行出站回签
+    // 8.1 模拟标准 HMAC-SHA256 防重放签名真实校验与 3 行出站回签
     if (url.includes('/api/security/sign-verify')) {
       const headers = (config.headers ?? {}) as Record<string, string>;
       const timestamp = String(headers['X-Timestamp'] || Date.now());
       const nonce = String(headers['X-Nonce'] || 'mock-nonce');
+      const incomingSig = String(headers['X-Signature'] || '');
+      const reqCanonical = await buildStandardCanonicalString({
+        method,
+        baseURL,
+        url,
+        params: config.params,
+        data: config.data,
+        timestamp: Number(timestamp),
+        nonce,
+      });
+      const expectedReqSig = await hmacSha256(reqCanonical, 'ateng-sample-secret-2026', 'base64');
+      const verified = Boolean(incomingSig) && incomingSig === expectedReqSig;
       const rawBody = JSON.stringify({
         code: 200,
         data: {
-          verified: true,
+          verified,
           receivedAppId: headers['X-App-Id'],
           receivedTimestamp: timestamp,
           receivedNonce: nonce,
-          receivedSignature: headers['X-Signature'],
+          receivedSignature: incomingSig,
           receivedTenant: headers['X-Tenant-Id'],
         },
-        msg: '服务端 HMAC-SHA256 6 行规范签校验通过',
+        msg: verified ? '服务端 HMAC-SHA256 6 行规范签真实校验通过' : '服务端签名校验不匹配',
         traceId: 'tr-sign-verified-001',
       });
       const bodyHash = await sha256Hex(rawBody);
@@ -297,7 +358,7 @@ export function installMockAdapter(targetAxios: AxiosInstance): void {
       let parsed: unknown = rawBody;
       if (Array.isArray(config.transformResponse)) {
         for (const fn of config.transformResponse) {
-          parsed = fn.call(config, parsed, config.headers);
+          parsed = fn.call(config, parsed, config.headers, 200);
         }
       }
 
@@ -357,7 +418,7 @@ export function installMockAdapter(targetAxios: AxiosInstance): void {
       let transformed: unknown = respEnvelopeRaw;
       if (Array.isArray(config.transformResponse)) {
         for (const fn of config.transformResponse) {
-          transformed = fn.call(config, transformed, config.headers);
+          transformed = fn.call(config, transformed, config.headers, 200);
         }
       }
 
@@ -415,7 +476,7 @@ export function createMockStreamFetch(): typeof fetch {
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
         if (signal?.aborted) {
-          controller.close();
+          controller.error(signal.reason ?? new DOMException('Aborted', 'AbortError'));
           return;
         }
 
@@ -423,7 +484,7 @@ export function createMockStreamFetch(): typeof fetch {
           // 模拟网络打字延迟 (120ms)
           await new Promise(r => setTimeout(r, 120));
           if (signal?.aborted) {
-            controller.close();
+            controller.error(signal.reason ?? new DOMException('Aborted', 'AbortError'));
             return;
           }
           const sseEventStr = `id: evt-${index + 1}\nevent: delta\ndata: ${textPieces[index]}\n\n`;

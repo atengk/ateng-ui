@@ -44,6 +44,9 @@ describe('Currency (金融级金额精度与格式化)', () => {
       expect(toCents(-12.34)).toBe(-1234);
       expect(toCents('-12.34')).toBe(-1234);
       expect(toCents('-0.05')).toBe(-5);
+      expect(Object.is(toCents('-0'), 0)).toBe(true);
+      expect(Object.is(toCents('-0.00'), 0)).toBe(true);
+      expect(Object.is(toCents('-0.004'), 0)).toBe(true);
     });
 
     it('非法或空值应防御性安全返回 0', () => {
@@ -65,6 +68,8 @@ describe('Currency (金融级金额精度与格式化)', () => {
       expect(toYuan('5')).toBe('0.05');
       expect(toYuan(0)).toBe('0.00');
       expect(toYuan('0')).toBe('0.00');
+      expect(toYuan('0005')).toBe('0.05');
+      expect(toYuan('000')).toBe('0.00');
     });
 
     it('负数分值应精确转换为带符号的元字符串', () => {
@@ -132,6 +137,15 @@ describe('Currency (金融级金额精度与格式化)', () => {
       expect(formatCurrency(null as unknown as number)).toBe('0.00');
       expect(formatCurrency(undefined as unknown as number, { symbol: '¥' })).toBe('¥0.00');
       expect(formatCurrency('invalid', { symbol: '¥' })).toBe('¥0.00');
+      expect(formatCurrency('Infinity', { symbol: '¥' })).toBe('¥0.00');
+      expect(formatCurrency(-Infinity, { symbol: '¥' })).toBe('¥0.00');
+    });
+
+    it('十进制字符串舍入应规避 1.005 浮点误差与超长整数精度截断', () => {
+      expect(formatCurrency(1.005)).toBe('1.01');
+      expect(formatCurrency('1.005')).toBe('1.01');
+      expect(formatCurrency('9999999999999999.99')).toBe('9,999,999,999,999,999.99');
+      expect(formatCurrency('9.995', { precision: 2 })).toBe('10.00');
     });
   });
 });

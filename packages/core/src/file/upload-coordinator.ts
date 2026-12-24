@@ -71,9 +71,18 @@ export class UploadCoordinator<T = unknown> implements IUploadCoordinator<T> {
       throw new TypeError('uploadChunk must be a function');
     }
 
-    this.concurrency = Math.max(1, concurrency);
-    this.maxRetries = Math.max(0, maxRetries);
-    this.retryDelay = Math.max(0, retryDelay);
+    this.concurrency =
+      typeof concurrency === 'number' && Number.isFinite(concurrency)
+        ? Math.max(1, Math.floor(concurrency))
+        : 3;
+    this.maxRetries =
+      typeof maxRetries === 'number' && Number.isFinite(maxRetries)
+        ? Math.max(0, Math.floor(maxRetries))
+        : 3;
+    this.retryDelay =
+      typeof retryDelay === 'number' && Number.isFinite(retryDelay)
+        ? Math.max(0, retryDelay)
+        : 1000;
     this.uploadChunkFn = uploadChunk;
     this.onProgress = onProgress;
     this.onChunkSuccess = onChunkSuccess;
@@ -131,6 +140,11 @@ export class UploadCoordinator<T = unknown> implements IUploadCoordinator<T> {
 
           try {
             const result = await this.uploadChunkFn(chunk, signal);
+            // 若底层 uploadChunk 忽略了 signal 且在取消后依然 resolve，严禁污染结果集合与进度回调
+            if (signal?.aborted || isAborted) {
+              isAborted = true;
+              break;
+            }
             results.push({ index: chunk.index, result });
             this.onChunkSuccess?.(chunk, result);
 

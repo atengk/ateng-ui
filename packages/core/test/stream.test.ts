@@ -214,6 +214,7 @@ describe('StreamClient & SseParser (Web 原生流式响应与 SSE 客户端)', (
       });
 
       const received: string[] = [];
+      let doneCalled = false;
       const subscribePromise = client.subscribe('/api/stream', {
         signal: controller.signal,
         onMessage: data => {
@@ -222,10 +223,72 @@ describe('StreamClient & SseParser (Web 原生流式响应与 SSE 客户端)', (
             controller.abort();
           }
         },
+        onDone: () => {
+          doneCalled = true;
+        },
       });
 
       await expect(subscribePromise).resolves.toBeUndefined();
       expect(received).toEqual(['1']);
+      expect(doneCalled).toBe(false);
+    });
+
+    it('挂起的 reader.read() 被 abort 触发 cancel() 返回 done:true 时不得误调 onDone', async () => {
+      const controller = new AbortController();
+      let enqueueFirst = false;
+
+      const stream = new ReadableStream<Uint8Array>({
+        pull(ctrl) {
+          if (!enqueueFirst) {
+            enqueueFirst = true;
+            ctrl.enqueue(new TextEncoder().encode('data: token-1\n\n'));
+            return;
+          }
+          // 模拟真实 SSE 流挂起等待下一个 chunk（abort 会触发 reader.cancel()）
+          return new Promise<void>(() => {});
+        },
+      });
+
+      const mockFetch = vi.fn(async () => new Response(stream));
+      const client = createStreamClient({ fetch: mockFetch as unknown as typeof fetch });
+
+      const received: string[] = [];
+      let doneCalled = false;
+      const p = client.subscribe('/api/stream', {
+        signal: controller.signal,
+        onMessage: data => {
+          received.push(data);
+          setTimeout(() => controller.abort(), 10);
+        },
+        onDone: () => {
+          doneCalled = true;
+        },
+      });
+
+      await expect(p).resolves.toBeUndefined();
+      expect(received).toEqual(['token-1']);
+      expect(doneCalled).toBe(false);
+    });
+
+    it('非 2xx JSON 错误响应应提取业务码、msg 与 traceId', async () => {
+      const mockFetch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ code: 42901, msg: '模型调用限流', traceId: 'tr-stream-429' }),
+            {
+              status: 429,
+              statusText: 'Too Many Requests',
+              headers: { 'Content-Type': 'application/json', 'X-Trace-Id': 'tr-header-fallback' },
+            },
+          ),
+      );
+      const client = createStreamClient({ fetch: mockFetch as unknown as typeof fetch });
+
+      await expect(client.subscribe('/api/stream')).rejects.toMatchObject({
+        code: 42901,
+        msg: '模型调用限流',
+        traceId: 'tr-stream-429',
+      });
     });
   });
 

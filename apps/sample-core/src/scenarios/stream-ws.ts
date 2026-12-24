@@ -1,25 +1,46 @@
 /**
- * Web 原生流式打字机与全双工 WebSocket 长连接矩阵场景看板。
+ * Web 原生流式打字机与全双工 WebSocket 长连接矩阵场景看板（卡片 14 ~ 15）。
  *
  * @author Ateng
  * @since 2026-11-04
  */
 
 import { createWebSocketClient, type WebSocketStatus } from '@atengk/core';
-import { sampleStreamClient, mockWebSocketServer } from '../client';
+import { mockWebSocketServer, sampleStreamClient } from '../client';
+
+/**
+ * 格式化 WebSocket 入站消息，区分纯文本、已反序列化 JSON 对象与真实二进制载荷。
+ */
+function formatInboundMessage(data: unknown): string {
+  if (typeof data === 'string') {
+    return data;
+  }
+  if (
+    data instanceof ArrayBuffer ||
+    ArrayBuffer.isView(data) ||
+    (typeof Blob !== 'undefined' && data instanceof Blob)
+  ) {
+    return '[二进制数据]';
+  }
+  try {
+    return JSON.stringify(data);
+  } catch {
+    return String(data);
+  }
+}
 
 /**
  * 渲染流式与 WebSocket 看板 HTML 模板。
  */
 export function renderStreamWsCard(): string {
   return `
-    <!-- 卡片 9: AI 流式响应与打字机输出 -->
-    <div class="dashboard-card" id="card-stream">
+    <!-- 卡片 14: AI 流式响应与打字机输出 -->
+    <div class="dashboard-card full-width" id="card-stream">
       <div class="card-title">
-        <span>9. AI 流式响应门面 (StreamClient)</span>
-        <span style="font-size: 12px; color: #0284c7;">原生 fetch & SSE</span>
+        <span>14. AI 流式响应门面与中断守卫 (StreamClient)</span>
+        <span class="card-badge" style="color: #0284c7;">原生 fetch & SSE</span>
       </div>
-      <p class="card-desc">纯 Web 原生 ReadableStream 与打字机流式消费，零 Axios 依赖，支持即时 AbortSignal 级联中断与断线重连。</p>
+      <p class="card-desc">纯 Web 原生 ReadableStream 与打字机流式消费，零 Axios 依赖；中断后严格阻断 reader.cancel() 引发的假完成 onDone 回调。</p>
       <div class="actions-row">
         <button class="btn btn-primary" id="btn-stream-start">启动打字机输出</button>
         <button class="btn btn-danger" id="btn-stream-abort">中途即刻中断</button>
@@ -27,40 +48,40 @@ export function renderStreamWsCard(): string {
       <div class="log-box" id="log-stream" style="min-height: 100px;">// 点击上方按钮查看 AI 打字机增量输出...</div>
     </div>
 
-    <!-- 卡片 14: WebSocketClient 全双工长连接矩阵 -->
+    <!-- 卡片 15: WebSocketClient 全双工长连接矩阵 -->
     <div class="dashboard-card full-width" id="card-websocket">
       <div class="card-title">
-        <span>14. WebSocket 全双工长连接客户端 (WebSocketClient)</span>
-        <span style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
+        <span>15. WebSocket 全双工长连接客户端 (WebSocketClient)</span>
+        <span class="card-badge" style="display: inline-flex; align-items: center; gap: 8px;">
           <span id="ws-status-dot" style="width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; display: inline-block;"></span>
           <strong id="ws-status-text">CLOSED</strong>
         </span>
       </div>
-      <p class="card-desc">纯原生全双工通信底座，集成双向心跳保活、Pong 超时假死切断、指数退避自动重连、受控容量离线缓冲队列与强类型主题订阅分发。</p>
+      <p class="card-desc">纯原生全双工通信底座，集成双向心跳保活、Pong 超时假死切断、抖动指数退避重连、受管通道引用计数复订、FIFO 离线缓冲队列与强类型主题订阅分发。</p>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; font-size: 13px; background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color);">
-        <div><strong>心跳保活:</strong> <span id="ws-heartbeat-status">未启动</span> | 已收到Pong: <span id="ws-pong-count">0</span> 次</div>
-        <div><strong>指数退避重连:</strong> 第 <span id="ws-reconnect-attempt">0</span> 次重试 | 延迟: <span id="ws-reconnect-delay">0ms</span></div>
-        <div><strong>离线发送缓冲:</strong> <span id="ws-buffer-count">0</span> / 5 条 (FIFO受控)</div>
+      <div class="ws-meta-grid">
+        <div><strong>心跳保活:</strong> <span id="ws-heartbeat-status">未启动</span> | Pong: <span id="ws-pong-count">0</span> 次</div>
+        <div><strong>指数退避重连:</strong> 第 <span id="ws-reconnect-attempt">0</span> 次 | 延迟: <span id="ws-reconnect-delay">0ms</span></div>
+        <div><strong>离线缓冲 / 受管通道:</strong> <span id="ws-buffer-count">0</span> / 5 条 | <span id="ws-channel-count">0</span> 个通道</div>
       </div>
 
-      <div class="input-row" style="margin-top: 10px; gap: 8px; align-items: center;">
-        <input class="input-control" id="input-ws-url" placeholder="留空使用内置离线 Mock；可输入真实地址如 ws://localhost:8080/ws 或 wss://echo.websocket.events" style="flex: 1;" />
-        <span id="ws-mode-badge" style="display: inline-flex; align-items: center; padding: 6px 12px; font-size: 12px; font-weight: 500; border-radius: 4px; background: #e0e7ff; color: #4338ca; white-space: nowrap;">当前: 离线 Mock</span>
+      <div class="input-row">
+        <input class="input-control" id="input-ws-url" placeholder="留空使用离线 Mock；也可输入 ws://localhost:8080/ws" style="flex: 1;" />
+        <span id="ws-mode-badge" class="ws-mode-badge">当前: 离线 Mock</span>
       </div>
 
-      <div class="actions-row" style="flex-wrap: wrap; gap: 8px;">
+      <div class="actions-row">
         <button class="btn btn-primary" id="btn-ws-connect">建立连接</button>
         <button class="btn btn-danger" id="btn-ws-disconnect">主动断开 (close)</button>
-        <button class="btn" style="background: #f59e0b; color: white;" id="btn-ws-simulate-disconnect">模拟异常闪断 (1006)</button>
-        <button class="btn" style="background: #8b5cf6; color: white;" id="btn-ws-toggle-drop-pong">模拟服务端假死 (停回Pong)</button>
-        <button class="btn" style="background: #64748b; color: white;" id="btn-ws-clear-log">清空日志</button>
+        <button class="btn btn-amber" id="btn-ws-simulate-disconnect">模拟异常闪断 (1006)</button>
+        <button class="btn btn-violet" id="btn-ws-toggle-drop-pong">模拟服务端假死 (停回Pong)</button>
+        <button class="btn btn-slate" id="btn-ws-clear-log">清空日志</button>
       </div>
 
-      <div class="input-row" style="flex-wrap: wrap; gap: 8px;">
-        <input class="input-control" id="input-ws-chat" placeholder="输入聊天内容..." value="你好，WebSocket！" style="flex: 1; min-width: 200px;" />
+      <div class="input-row">
+        <input class="input-control" id="input-ws-chat" placeholder="输入聊天内容..." value="你好，WebSocket！" style="flex: 1; min-width: 180px;" />
         <button class="btn btn-success" id="btn-ws-send-chat">发送主题消息 (chat)</button>
-        <button class="btn" style="background: #0ea5e9; color: white;" id="btn-ws-send-quote">订阅实时行情 (quote)</button>
+        <button class="btn btn-sky" id="btn-ws-send-quote">订阅实时行情 (quote)</button>
       </div>
 
       <div class="log-box" id="log-ws" style="height: 180px; overflow-y: auto;">// WebSocket 全双工通信与主题订阅日志流...</div>
@@ -69,10 +90,9 @@ export function renderStreamWsCard(): string {
 }
 
 /**
- * 初始化流式与 WebSocket 场景交互事件。
+ * 初始化流式与 WebSocket 场景交互事件，并返回确定性销毁清理函数。
  */
-export function initStreamWsScenario(): void {
-  // 1. AI 流式响应与打字机
+export function initStreamWsScenario(): () => void {
   const logStream = document.getElementById('log-stream');
   let streamAbortController: AbortController | null = null;
 
@@ -81,6 +101,7 @@ export function initStreamWsScenario(): void {
       streamAbortController.abort();
     }
     streamAbortController = new AbortController();
+    const currentController = streamAbortController;
 
     if (logStream) {
       logStream.textContent = '[连接建立] 正在接收大模型增量 SSE 数据流...\n\n';
@@ -88,7 +109,7 @@ export function initStreamWsScenario(): void {
 
     try {
       await sampleStreamClient.subscribe('/api/llm/stream', {
-        signal: streamAbortController.signal,
+        signal: currentController.signal,
         onMessage: (data, event) => {
           if (logStream) {
             logStream.textContent += data;
@@ -108,6 +129,10 @@ export function initStreamWsScenario(): void {
       if (logStream) {
         logStream.textContent += `\n[流式错误] ${String(err)}`;
       }
+    } finally {
+      if (streamAbortController === currentController) {
+        streamAbortController = null;
+      }
     }
   });
 
@@ -121,7 +146,6 @@ export function initStreamWsScenario(): void {
     }
   });
 
-  // 2. WebSocket 全双工长连接客户端
   const logWs = document.getElementById('log-ws');
   const dotEl = document.getElementById('ws-status-dot');
   const statusTextEl = document.getElementById('ws-status-text');
@@ -130,6 +154,7 @@ export function initStreamWsScenario(): void {
   const reconnectAttemptEl = document.getElementById('ws-reconnect-attempt');
   const reconnectDelayEl = document.getElementById('ws-reconnect-delay');
   const bufferCountEl = document.getElementById('ws-buffer-count');
+  const channelCountEl = document.getElementById('ws-channel-count');
   const btnDropPong = document.getElementById('btn-ws-toggle-drop-pong');
   const inputWsUrl = document.getElementById('input-ws-url') as HTMLInputElement | null;
   const wsModeBadge = document.getElementById('ws-mode-badge');
@@ -191,9 +216,7 @@ export function initStreamWsScenario(): void {
   };
 
   const getOrCreateClient = (): ReturnType<typeof createWebSocketClient> => {
-    if (wsClient) {
-      return wsClient;
-    }
+    if (wsClient) return wsClient;
 
     const rawUrl = inputWsUrl?.value?.trim() || '';
     const isRealUrl = rawUrl.startsWith('ws://') || rawUrl.startsWith('wss://');
@@ -203,21 +226,21 @@ export function initStreamWsScenario(): void {
     wsClient = createWebSocketClient({
       url: targetUrl,
       webSocketFactory: isRealUrl ? undefined : mockWebSocketServer.factory,
-      heartbeat: {
-        enabled: true,
-        interval: 4000,
-        timeout: 2000,
-      },
-      reconnect: {
-        enabled: true,
-        baseDelay: 1000,
-        factor: 1.5,
-        maxDelay: 5000,
-        maxRetries: 5,
+      heartbeat: { enabled: true, interval: 4000, timeout: 2000 },
+      reconnect: { enabled: true, baseDelay: 1000, factor: 1.5, maxDelay: 5000, maxRetries: 5 },
+      subscription: {
+        buildSubscribe: channel => ({ type: 'subscribe', data: { channel } }),
+        buildUnsubscribe: channel => ({ type: 'unsubscribe', data: { channel } }),
       },
       bufferWhileConnecting: true,
       maxBufferSize: 5,
     });
+
+    // 登记一个受管通道，展示连接就绪与重连后引用计数自动复订
+    wsClient.subscribeChannel('quote:ATENG');
+    if (channelCountEl) {
+      channelCountEl.textContent = String(wsClient.getSubscribedChannels().length);
+    }
 
     wsClient.on('open', () => {
       updateStatusUI('OPEN');
@@ -225,7 +248,12 @@ export function initStreamWsScenario(): void {
       if (reconnectAttemptEl) reconnectAttemptEl.textContent = '0';
       if (reconnectDelayEl) reconnectDelayEl.textContent = '0ms';
       if (bufferCountEl && wsClient) bufferCountEl.textContent = String(wsClient.getBufferSize());
-      appendLog(`【连接成功】WebSocket 握手就绪 (${targetUrl})！心跳保活启动，冲刷离线队列`);
+      if (channelCountEl && wsClient) {
+        channelCountEl.textContent = String(wsClient.getSubscribedChannels().length);
+      }
+      appendLog(
+        `【连接成功】WebSocket 握手就绪 (${targetUrl})！心跳保活启动，已同步受管通道与离线队列`,
+      );
     });
 
     wsClient.on('close', event => {
@@ -247,7 +275,7 @@ export function initStreamWsScenario(): void {
         if (pongCountEl) pongCountEl.textContent = String(pongCount);
         appendLog('【心跳响应】收到对端 Pong 探针应答，连接健康续命');
       } else {
-        appendLog(`【接收消息】${typeof data === 'string' ? data : '[二进制数据]'}`);
+        appendLog(`【接收消息】${formatInboundMessage(data)}`);
       }
     });
 
@@ -270,6 +298,8 @@ export function initStreamWsScenario(): void {
       wsClient.destroy();
       wsClient = null;
     }
+    pongCount = 0;
+    if (pongCountEl) pongCountEl.textContent = '0';
     const client = getOrCreateClient();
     appendLog('【用户操作】发起建立连接...');
     void client.connect();
@@ -343,4 +373,11 @@ export function initStreamWsScenario(): void {
   document.getElementById('btn-ws-clear-log')?.addEventListener('click', () => {
     if (logWs) logWs.textContent = '// WebSocket 全双工通信与主题订阅日志流...';
   });
+
+  return () => {
+    streamAbortController?.abort();
+    streamAbortController = null;
+    wsClient?.destroy();
+    wsClient = null;
+  };
 }

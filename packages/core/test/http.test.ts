@@ -718,4 +718,74 @@ describe('HttpClient Integration Suite (Issue #9)', () => {
       expect(seenHeaders[1]?.['accept-language']).toBe('fr-FR');
     });
   });
+
+  describe('9. 并发控制器精确注销与大小写无关响应头读取', () => {
+    it('cancelDuplicate: false 下首个并发请求完成时不得误删同指纹其余在途请求', async () => {
+      const client = createHttpClient({ cancelDuplicate: false });
+      const resolvers: Array<() => void> = [];
+
+      mockAdapter(
+        client,
+        cfg =>
+          new Promise<AxiosResponse>(resolve => {
+            resolvers.push(() =>
+              resolve({
+                data: { code: 200, data: 'ok', msg: 'ok' },
+                status: 200,
+                statusText: 'OK',
+                headers: {},
+                config: cfg,
+              }),
+            );
+          }),
+      );
+
+      const p1 = client.get('/api/concurrent');
+      const p2 = client.get('/api/concurrent');
+      await new Promise(resolve => setTimeout(resolve, 0));
+
+      expect(client.abortCoordinator.getPendingCount()).toBe(2);
+      resolvers[0]?.();
+      await p1;
+      expect(client.abortCoordinator.getPendingCount()).toBe(1);
+
+      resolvers[1]?.();
+      await p2;
+      expect(client.abortCoordinator.getPendingCount()).toBe(0);
+    });
+
+    it('首字母大写的 Content-Type、Content-Disposition 与 X-Trace-Id 响应头应正确识别', async () => {
+      const client = createHttpClient();
+      mockAdapter(client, async cfg => {
+        if (cfg.url === '/blob-err') {
+          const json = JSON.stringify({ code: 50002, msg: '导出失败', traceId: '' });
+          return {
+            data: new Blob([json], { type: 'application/json' }),
+            status: 200,
+            statusText: 'OK',
+            headers: { 'Content-Type': 'application/json' },
+            config: cfg,
+          };
+        }
+        const err = new axios.AxiosError('Bad Gateway', 'ERR_BAD_RESPONSE', cfg);
+        err.response = {
+          status: 502,
+          statusText: 'Bad Gateway',
+          data: { code: 502, msg: '网关错误' },
+          headers: { 'X-Trace-Id': 'tr-upper-502' },
+          config: cfg,
+        };
+        throw err;
+      });
+
+      await expect(client.get('/blob-err', { responseType: 'blob' })).rejects.toMatchObject({
+        code: 50002,
+        msg: '导出失败',
+      });
+      await expect(client.get('/gateway-err')).rejects.toMatchObject({
+        code: 502,
+        traceId: 'tr-upper-502',
+      });
+    });
+  });
 });

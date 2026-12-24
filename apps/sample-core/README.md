@@ -1,6 +1,6 @@
 # sample-core 核心契约与网络层自验展厅
 
-> 专注于演示与自验 `@atengk/core` 核心契约、HTTP 客户端调度、长连接、流式响应与大文件切片并发上传在真实原生 TypeScript 环境下的开箱使用与交互自验。
+> 专注于演示与自验 `@atengk/core` 核心契约、HTTP 客户端调度、长连接、流式响应、安全清洗、模板变量与大文件切片并发上传在真实原生 TypeScript 环境下的开箱使用与交互自验。
 
 ---
 
@@ -17,23 +17,21 @@
 
 ## 2. 运行环境与 Mock 双模切换
 
-- **默认/CI 模式**：内置离线自洽 Mock 数据（涵盖响应解包、雪花大数 64 位截断防线、微服务路由、401 凭据失效、SSE 流式打字机与 WebSocket 心跳模拟），无需启动任何外部后端服务即可直接体验完整交互与跑通自动化测试；
-- **Local 真实网关模式**：在页面中或通过配置切换为真实物理网络地址（例如在 WebSocket 场景直接输入 `ws://localhost:8080/ws` 或 `wss://echo.websocket.events`），系统自动无缝切换为真实网络传输。
+- **默认/CI 模式**：内置离线自洽 Mock 数据（涵盖响应解包、雪花大数 64 位截断防线、真实 HMAC-SHA256 双向验签、微服务路由、401 凭据失效广播、SSE 流式打字机与 WebSocket 心跳模拟），无需启动任何外部后端服务即可直接体验完整交互与跑通自动化测试；
+- **Local 真实网关模式**：复制 `.env.example` 为 `.env.local` 按需配置网关变量，或在 WebSocket 卡片直接输入 `ws://localhost:8080/ws` 切换为真实物理网络连接。
 
 ---
 
-## 3. 核心场景看板与交互索引表
+## 3. 核心场景看板与交互索引表（01 ~ 19 连续编号）
 
-应用启动后，可通过以下原生协议场景看板与 DOM 交互卡片进行直观体验：
-
-| 场景分类                 | 场景看板模块 / DOM 锚点                                                                                                            | 核心可视化交互操作                                                                                                                                                                         | 验证重点                                                                                                                                                                                                  |
-| :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **统一契约与雪花防截断** | `scenarios/contracts.ts`<br/>(`#card-contracts-unwrap`, `#card-contracts-snowflake`)                                               | 点击“发送常规请求”与“逃生门”按钮；点击“测试雪花大数请求管道”                                                                                                                               | 验证 `unwrap: true` 自动解包与 `{ unwrap: false }` 保留完整信封；验证 64 位雪花大数正则加引号固化防失真                                                                                                   |
-| **网关路由与调度防线**   | `scenarios/http.ts`<br/>(`#card-http-routing`, `#card-http-race`, `#card-http-resilience`, `#card-http-sign`, `#card-http-cipher`) | 触发网关前缀与 service 显式覆盖；连续点击慢速搜索触发竞态；触发 GET 幂等重试、POST 写操作重试与并发 5 请求去重合并；发起 POST 标准 HMAC-SHA256 签名与 Encrypt-then-Sign 双向混合加解密请求 | 验证网关路由最长前缀重写与分发；验证 `cancelDuplicate: true` 自动中断旧请求；验证安全重试不变量与飞行中 Promise 复用；验证标准 6 行/3 行 HMAC-SHA256 双向验签与 RSA-OAEP+AES-GCM 混合加解密及雪花大数还原 |
-| **凭据门面与多租户隔离** | `scenarios/auth.ts`<br/>(`#card-auth-token`, `#card-auth-tenant-cache`)                                                            | 登录注入 Token、切换多账号自定义请求头 (`satoken-admin`)、手动清空、模拟 401 过期广播；切换租户 ID 并写入/读取带 TTL 缓存                                                                  | 验证双轨请求头注入 (`token` / `Bearer`)、多账号隔离 (`createAuthManager`) 与 401 自动清理回调；验证 `X-Tenant-Id` 请求头透传与 5000ms TTL 惰性过期清理                                                    |
-| **流式打字机与长连接**   | `scenarios/stream-ws.ts`<br/>(`#card-stream`, `#card-websocket`)                                                                   | 点击启动/中断 AI 大模型 SSE 打字机；连接 WebSocket、模拟网络闪断 (1006)、模拟假死停回 Pong、发送 chat/quote 主题消息与离线缓冲                                                             | 验证原生 ReadableStream 增量流消费与 `AbortSignal` 级联中断；验证 WebSocket 四态状态机、双向心跳假死切断、指数退避自动重连、受控 FIFO 离线缓冲与主题订阅精准分发                                          |
-| **二进制安全与并发切片** | `scenarios/upload.ts`<br/>(`#card-upload-blob`, `#card-upload-chunks`)                                                             | 下载正常 CSV 清单与异常文件 (模拟服务端 500 JSON)；切片 15MB 虚拟大文件并受控并发上传                                                                                                      | 验证 RFC 5987 中文文件名解析与 Blob-JSON 双态异常阻断；验证原生文件切片、最大并发数限制 (concurrency: 2)、单调递增加权进度与外部级联中断                                                                  |
-| **真明文脱敏与金融计算** | `scenarios/security.ts`<br/>(`#card-security-mask`, `#card-security-currency`)                                                     | 查看手机号/身份证/邮箱/姓名脱敏表格；点击执行元分互转与千分位格式化；触发 `assertNonNull` 异常拦截                                                                                         | 验证“内存真明文”纯函数脱敏；验证纯原生位移金额换算与标准千分位；验证业务卫语句快速失败与 TS 编译期类型安全收窄                                                                                            |
+| 场景分类                 | 场景看板模块 / DOM 锚点                                                                                                                                                             | 核心可视化交互操作                                                                                                                                       | 验证重点                                                                                                                                                                |
+| :----------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **统一契约与雪花防截断** | `scenarios/contracts.ts`<br/>(`#card-contracts-unwrap`, `#card-contracts-snowflake`, `#card-contracts-page`)                                                                        | 发送常规请求与逃生门；测试雪花大数管道；点击空值分页保底与模拟业务失败 (`40012`)                                                                         | `unwrap: true/false` 解包与信封保留；64 位雪花大数固化为 `string`；`createPageResult(null)` 空数组保底与 `BusinessException` 携带 `traceId`/`cause`                     |
+| **网关路由、安全与模板** | `scenarios/http.ts`<br/>(`#card-http-routing`, `#card-http-race`, `#card-http-sign`, `#card-http-resilience`, `#card-http-cipher`, `#card-routing-redirect`, `#card-template-vars`) | 触发 `/order` 与 `service: vip`；高频连点模拟竞态；POST 标准双向验签；GET 重试、POST 禁重试与 5 并发去重；双向混合加解密；重定向清洗；模板校验与光标插入 | 最长前缀重写与真实目标主机回显；`cancelDuplicate` 与精确 `pendingCount`；Mock 端真实复算 6 行 HMAC 签名；Encrypt-then-Sign 闭环；开放重定向防绕过；扁平 `${var}` 防反射 |
+| **凭据、PKCE 与缓存**    | `scenarios/auth.ts`<br/>(`#card-auth-token`, `#card-auth-pkce`, `#card-auth-tenant-cache`)                                                                                          | 登录注入、多账号独立客户端请求、主动清空、401 过期广播；生成 PKCE 挑战码与 State；切换租户并写入/读取带 TTL 缓存与字面量 `null` 键                       | 双轨头注入 (`token` / `Bearer`)、401 自动清空广播、RFC 7636 无填充 Base64URL、`X-Tenant-Id` 透传、5000ms TTL 与 `cacheStorage.has(null)`                                |
+| **流式打字机与长连接**   | `scenarios/stream-ws.ts`<br/>(`#card-stream`, `#card-websocket`)                                                                                                                    | 启动/中断 AI SSE 打字机；离线缓冲、建立连接、受管通道同步、模拟闪断 (1006)、停回 Pong 假死切断与发送 chat/quote                                          | `AbortSignal` 严禁在 `reader.cancel()` 后误调 `onDone`；WS 四态状态机、受管通道 `quote:ATENG`、心跳假死切断、退避重连与 JSON 对象正确格式化                             |
+| **二进制安全与并发切片** | `scenarios/upload.ts`<br/>(`#card-upload-blob`, `#card-upload-chunks`)                                                                                                              | 下载正常 CSV（动态解析响应头文件名）与异常 JSON 拦截；校验 `isSafeDownloadUrl` 直链；切片 15MB 虚拟文件并发上传与中途取消                                | RFC 5987 中文文件名动态解析与 Blob 双态异常阻断；危险协议拦截；`concurrency: 2` 受控并发、单调加权进度与取消清理                                                        |
+| **真明文脱敏与金融计算** | `scenarios/security.ts`<br/>(`#card-security-mask`, `#card-security-currency`)                                                                                                      | 浏览脱敏表格（窄屏支持横向滚动）；点击金额换算与边界验证（`-0` / 前导零 / `1.005` / 超长金额）；触发 `assertNonNull` 异常拦截                            | 内存真明文纯函数脱敏；十进制字符串精确舍入与 `toYuan` 返回 `string`；`BusinessException` 快速失败与类型收窄                                                             |
 
 ---
 

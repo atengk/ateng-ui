@@ -46,6 +46,9 @@ export function toCents(yuan: number | string | null | undefined): number {
     cents += 1;
   }
 
+  if (cents === 0) {
+    return 0;
+  }
   return isNegative ? -cents : cents;
 }
 
@@ -69,18 +72,68 @@ export function toYuan(cents: number | string | null | undefined): string {
 
   const isNegative = str.startsWith('-');
   const cleanStr = isNegative ? str.slice(1) : str.startsWith('+') ? str.slice(1) : str;
+  const normalized = cleanStr.replace(/^0+(?=\d)/, '');
 
-  if (cleanStr === '' || cleanStr === '0') {
+  if (normalized === '' || normalized === '0') {
     return '0.00';
   }
 
   // 补齐至少 3 位以便安全分割整数与小数位（如 5 -> 005 -> 0.05）
-  const padded = cleanStr.padStart(3, '0');
+  const padded = normalized.padStart(3, '0');
   const intPart = padded.slice(0, -2);
   const decPart = padded.slice(-2);
   const result = `${intPart}.${decPart}`;
 
   return isNegative ? `-${result}` : result;
+}
+
+/**
+ * 纯十进制字符串四舍五入，避免 Number.prototype.toFixed 的二进制浮点误差（如 1.005 -> 1.00）
+ * 以及超 15 位长数字精度截断。
+ */
+function roundDecimalString(
+  absStr: string,
+  precision: number,
+): { intPart: string; decPart: string } {
+  const [rawInt = '0', rawDec = ''] = absStr.split('.');
+  const cleanInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
+
+  // 若待保留小数位数大于现有小数位数，直接补零返回
+  if (rawDec.length <= precision) {
+    return {
+      intPart: cleanInt,
+      decPart: precision > 0 ? rawDec.padEnd(precision, '0') : '',
+    };
+  }
+
+  const keepDec = rawDec.slice(0, precision);
+  const roundDigit = Number(rawDec[precision] ?? '0');
+  const digits = `${cleanInt}${keepDec}`.split('').map(Number);
+
+  if (roundDigit >= 5) {
+    let carry = 1;
+    for (let i = digits.length - 1; i >= 0 && carry > 0; i--) {
+      const sum = (digits[i] ?? 0) + carry;
+      digits[i] = sum % 10;
+      carry = Math.floor(sum / 10);
+    }
+    if (carry > 0) {
+      digits.unshift(carry);
+    }
+  }
+
+  const merged = digits.join('');
+  if (precision === 0) {
+    return {
+      intPart: merged.replace(/^0+(?=\d)/, '') || '0',
+      decPart: '',
+    };
+  }
+
+  const splitIndex = merged.length - precision;
+  const intPart = merged.slice(0, splitIndex).replace(/^0+(?=\d)/, '') || '0';
+  const decPart = merged.slice(splitIndex).padStart(precision, '0');
+  return { intPart, decPart };
 }
 
 /**
@@ -105,13 +158,15 @@ export function formatCurrency(
     fromCents = false,
   } = options;
 
+  const safePrecision = Number.isFinite(precision) ? Math.max(0, Math.floor(precision)) : 2;
+
   if (amount === null || amount === undefined) {
-    return formatZero(symbol, precision, decimalSeparator);
+    return formatZero(symbol, safePrecision, decimalSeparator);
   }
 
   let sourceStr = String(amount).trim();
   if (!sourceStr) {
-    return formatZero(symbol, precision, decimalSeparator);
+    return formatZero(symbol, safePrecision, decimalSeparator);
   }
 
   // 若来源于分单位，先转换为元单位
@@ -119,26 +174,40 @@ export function formatCurrency(
     sourceStr = toYuan(sourceStr);
   }
 
-  const num = Number(sourceStr);
-  if (Number.isNaN(num)) {
-    return formatZero(symbol, precision, decimalSeparator);
+  const isPlainDecimal = /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(sourceStr);
+  let isNegativeInput = false;
+  let intPart = '0';
+  let decPart = '';
+
+  if (isPlainDecimal) {
+    isNegativeInput = sourceStr.startsWith('-');
+    const unsigned =
+      sourceStr.startsWith('-') || sourceStr.startsWith('+') ? sourceStr.slice(1) : sourceStr;
+    const rounded = roundDecimalString(unsigned, safePrecision);
+    intPart = rounded.intPart;
+    decPart = rounded.decPart;
+  } else {
+    const num = Number(sourceStr);
+    if (!Number.isFinite(num)) {
+      return formatZero(symbol, safePrecision, decimalSeparator);
+    }
+    isNegativeInput = num < 0;
+    const fixedStr = Math.abs(num).toFixed(safePrecision);
+    const [rawInt = '0', rawDec = ''] = fixedStr.split('.');
+    intPart = rawInt;
+    decPart = rawDec;
   }
 
-  const absNum = Math.abs(num);
-
-  // 四舍五入到指定精度
-  const fixedStr = absNum.toFixed(precision);
-  const isZero = Number(fixedStr) === 0;
-  const isNegative = num < 0 && !isZero;
-  const [rawInt = '0', rawDec = ''] = fixedStr.split('.');
+  const isZero = /^0+$/.test(intPart) && (decPart.length === 0 || /^0+$/.test(decPart));
+  const isNegative = isNegativeInput && !isZero;
 
   // 整数部分添加千分位
-  const formattedInt = rawInt.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator);
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator);
 
   // 拼接整数与小数部分
   let formattedNumber = formattedInt;
-  if (precision > 0 && rawDec) {
-    formattedNumber += `${decimalSeparator}${rawDec}`;
+  if (safePrecision > 0 && decPart) {
+    formattedNumber += `${decimalSeparator}${decPart}`;
   }
 
   // 处理负数符号与会计括号

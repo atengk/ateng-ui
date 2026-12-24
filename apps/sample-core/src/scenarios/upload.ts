@@ -1,42 +1,52 @@
 /**
- * Blob 双态异常识别安全下载与大文件分片受控并发上传场景看板。
+ * Blob 双态异常识别安全下载、直链协议校验与大文件分片受控并发上传场景看板（卡片 16 ~ 17）。
  *
  * @author Ateng
  * @since 2026-11-04
  */
 
-import { http, BusinessException, createFileChunks, createUploadCoordinator } from '@atengk/core';
+import {
+  BusinessException,
+  createFileChunks,
+  createUploadCoordinator,
+  getBlobDisposition,
+  http,
+  isSafeDownloadUrl,
+  parseContentDispositionFilename,
+  saveBlobAsFile,
+} from '@atengk/core';
 
 /**
  * 渲染文件下载与分片上传看板 HTML 模板。
  */
 export function renderUploadCard(): string {
   return `
-    <!-- 卡片 6: Blob 双态异常与安全下载 -->
-    <div class="dashboard-card" id="card-upload-blob">
+    <!-- 卡片 16: Blob 双态异常、安全下载与直链校验 -->
+    <div class="dashboard-card full-width" id="card-upload-blob">
       <div class="card-title">
-        <span>6. Blob 双态异常与安全下载</span>
-        <span style="font-size: 12px; color: #ec4899;">RFC 5987 / 异常嗅探</span>
+        <span>16. Blob 双态异常、动态文件名与直链安全下载</span>
+        <span class="card-badge" style="color: #ec4899;">RFC 5987 / 协议守卫</span>
       </div>
-      <p class="card-desc">正常文件提取中文名下载并确定性释放内存；业务异常 JSON 自动阻断并抛出 BusinessException。</p>
+      <p class="card-desc">动态解析响应头 Content-Disposition 中文文件名并确定性释放临时 ObjectURL；业务异常 JSON 自动阻断；预签名直链通过 isSafeDownloadUrl 防御危险协议。</p>
       <div class="actions-row">
         <button class="btn btn-success" id="btn-download-normal">下载正常清单 (CSV)</button>
         <button class="btn btn-danger" id="btn-download-error">下载异常文件 (JSON拦截)</button>
+        <button class="btn btn-secondary" id="btn-check-download-url">直链安全协议校验</button>
       </div>
-      <div class="log-box" id="log-download">// 下载状态与异常拦截日志...</div>
+      <div class="log-box" id="log-download">// 下载状态、文件名解析与直链安全检查日志...</div>
     </div>
 
-    <!-- 卡片 13: 大文件分片切片与受控并发上传协调器 -->
+    <!-- 卡片 17: 大文件分片切片与受控并发上传协调器 -->
     <div class="dashboard-card full-width" id="card-upload-chunks">
       <div class="card-title">
-        <span>13. 大文件分片切片与受控并发上传 (UploadCoordinator)</span>
-        <span style="font-size: 12px; color: #16a34a;">并发数受控限制 (concurrency: 2)</span>
+        <span>17. 大文件分片切片与受控并发上传 (UploadCoordinator)</span>
+        <span class="card-badge" style="color: #16a34a;">concurrency: 2</span>
       </div>
-      <p class="card-desc">将大文件按安全字节区间切分，受控限制最大并发上传连接数，提供单调递增加权进度统计、单片局部重试与外部中断。</p>
+      <p class="card-desc">将大文件按安全字节区间切分，受控限制最大并发上传连接数，提供单调递增加权进度统计、单片局部重试与外部级联中断。</p>
       <div class="progress-container">
         <div class="progress-bar" id="upload-progress-bar"></div>
       </div>
-      <div style="font-size: 12px; color: #64748b; margin-top: -6px;">
+      <div class="upload-meta">
         当前上传进度: <strong id="upload-percent-text">0%</strong> | 已上传: <span id="upload-loaded-text">0 B / 0 B</span>
       </div>
       <div class="actions-row">
@@ -51,15 +61,17 @@ export function renderUploadCard(): string {
 /**
  * 初始化文件下载与分片上传场景交互事件。
  */
-export function initUploadScenario(): void {
-  // 1. Blob 双态异常与安全下载
+export function initUploadScenario(): () => void {
   const logDownload = document.getElementById('log-download');
   document.getElementById('btn-download-normal')?.addEventListener('click', async () => {
     if (logDownload) logDownload.textContent = '请求下载正常清单...';
     try {
-      const ok = await http.download('/api/download/normal');
+      const blob = await http.get<Blob>('/api/download/normal', { responseType: 'blob' });
+      const disposition = getBlobDisposition(blob);
+      const filename = parseContentDispositionFilename(disposition);
+      const ok = saveBlobAsFile(blob, filename);
       if (logDownload) {
-        logDownload.textContent = `[下载触发] 状态: ${ok ? '已成功通过浏览器触发下载' : '在非浏览器环境安全降级'}\n已解析 RFC 5987 文件名: 用户清单_2026.csv\n临时 ObjectURL 已安排确定性释放`;
+        logDownload.textContent = `[下载触发] 状态: ${ok ? '已成功通过浏览器触发下载' : '在非浏览器环境安全降级'}\n动态解析响应头文件名: ${filename}\n临时 ObjectURL 已安排确定性释放`;
       }
     } catch (err) {
       if (logDownload) logDownload.textContent = `[下载失败] ${String(err)}`;
@@ -76,13 +88,27 @@ export function initUploadScenario(): void {
         if (logDownload) {
           logDownload.textContent = `[已安全拦截损坏伪文件]\n成功捕获 BusinessException:\n- 错误码: ${err.code}\n- 错误消息: ${err.msg}\n- 链路追踪: ${err.traceId}\n彻底避免了损坏伪文件的下载落地！`;
         }
-      } else {
-        if (logDownload) logDownload.textContent = `[错误] ${String(err)}`;
+      } else if (logDownload) {
+        logDownload.textContent = `[错误] ${String(err)}`;
       }
     }
   });
 
-  // 2. 大文件分片并发上传
+  document.getElementById('btn-check-download-url')?.addEventListener('click', () => {
+    const urls = [
+      'https://cdn.ateng.local/export/report.xlsx',
+      '/api/files/123',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      '//evil.example/a.exe',
+    ];
+    if (logDownload) {
+      logDownload.textContent = `[isSafeDownloadUrl 直链安全嗅探]\n${urls
+        .map(u => `${isSafeDownloadUrl(u) ? '✅ 放行' : '🚫 拦截'}  ${u}`)
+        .join('\n')}`;
+    }
+  });
+
   const logUpload = document.getElementById('log-upload');
   const progressBar = document.getElementById('upload-progress-bar');
   const percentText = document.getElementById('upload-percent-text');
@@ -95,9 +121,8 @@ export function initUploadScenario(): void {
     }
     uploadController = new AbortController();
 
-    // 创建 15MB 虚拟大文件
     const totalBytes = 15 * 1024 * 1024;
-    const chunkSize = 3 * 1024 * 1024; // 3MB / 片，共 5 片
+    const chunkSize = 3 * 1024 * 1024;
     const dummyBlob = new Blob([new Uint8Array(totalBytes)]);
 
     if (logUpload) {
@@ -163,4 +188,9 @@ export function initUploadScenario(): void {
       }
     }
   });
+
+  return () => {
+    uploadController?.abort();
+    uploadController = null;
+  };
 }

@@ -24,6 +24,7 @@ import { generateRequestKey, isAbortError, type AbortCoordinator } from '../abor
 import { checkBlobForJsonError } from '../file';
 import { isIdempotentMethod, isRetriableError, calculateBackoffDelay } from '../retry';
 import type { RequestCipher, RequestSigner } from '../security';
+import { getHeaderIgnoreCase } from '../security/crypto-utils';
 import {
   applyInboundResponseSecurity,
   applyOutboundRequestSecurity,
@@ -202,6 +203,7 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
       cancelDuplicate: shouldCancelDuplicate,
     });
 
+    customRecord.__abortController = registration.controller;
     customConfig.signal = registration.signal;
 
     // 1.5 Encrypt-then-Sign 传输层安全管道：先加密请求体，再对最终密文计算签名
@@ -226,11 +228,12 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
   // ================= 2. 响应拦截器 =================
   instance.interceptors.response.use(
     async (response: AxiosResponse) => {
-      // 2.1 无论成败，从取消协调器中移除已完成的请求
-      const requestKey = (response.config as unknown as Record<string, unknown>)?.__requestKey as
-        string | undefined;
+      // 2.1 无论成败，按 controller 精确注销当前已完成请求（防止并发同指纹下误删其他在途请求）
+      const responseRecord = response.config as unknown as Record<string, unknown> | undefined;
+      const requestKey = responseRecord?.__requestKey as string | undefined;
+      const abortController = responseRecord?.__abortController as AbortController | undefined;
       if (requestKey) {
-        abortCoordinator.remove(requestKey);
+        abortCoordinator.remove(requestKey, abortController);
       }
 
       const customConfig = response.config as HttpRequestConfig;
@@ -240,7 +243,7 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
         customConfig.responseType === 'blob' ||
         (typeof Blob !== 'undefined' && response.data instanceof Blob)
       ) {
-        const contentType = (response.headers?.['content-type'] as string | undefined) ?? null;
+        const contentType = getHeaderIgnoreCase(response.headers, 'content-type') ?? null;
         try {
           await checkBlobForJsonError(response.data, contentType, response.status);
         } catch (error) {
@@ -252,7 +255,7 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
         }
 
         if (typeof Blob !== 'undefined' && response.data instanceof Blob) {
-          const disposition = response.headers?.['content-disposition'] as string | undefined;
+          const disposition = getHeaderIgnoreCase(response.headers, 'content-disposition');
           if (disposition) {
             blobDispositionWeakMap.set(response.data, disposition);
           }
@@ -308,12 +311,13 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
       const config = (errObj?.config ?? responseObj?.config) as
         (HttpRequestConfig & InternalAxiosRequestConfig) | undefined;
 
-      // 3.1 清理取消协调器中的未决状态
+      // 3.1 清理取消协调器中的未决状态（按 controller 精确注销）
       if (config) {
-        const requestKey = (config as unknown as Record<string, unknown>).__requestKey as
-          string | undefined;
+        const configRecord = config as unknown as Record<string, unknown>;
+        const requestKey = configRecord.__requestKey as string | undefined;
+        const abortController = configRecord.__abortController as AbortController | undefined;
         if (requestKey) {
-          abortCoordinator.remove(requestKey);
+          abortCoordinator.remove(requestKey, abortController);
         }
       }
 
@@ -373,8 +377,9 @@ export function setupInterceptors(instance: AxiosInstance, context: InterceptorC
         }
 
         if (!traceId && error.response?.headers) {
-          traceId = (error.response.headers['x-trace-id'] || error.response.headers['trace-id']) as
-            string | undefined;
+          traceId =
+            getHeaderIgnoreCase(error.response.headers, 'x-trace-id') ??
+            getHeaderIgnoreCase(error.response.headers, 'trace-id');
         }
 
         const cause = securityError !== undefined ? { responseError: error, securityError } : error;

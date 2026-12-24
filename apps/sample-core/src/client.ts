@@ -7,6 +7,7 @@
 
 import {
   http,
+  authManager,
   createHttpClient,
   createRequestCipher,
   createRequestSigner,
@@ -22,12 +23,24 @@ import {
 
 type UnauthorizedCallback = (msg: string) => void;
 let unauthorizedCallback: UnauthorizedCallback | null = null;
+let unsubscribeAuthListener: (() => void) | null = null;
 
 /**
- * 注册 401 凭据失效全局通知回调。
+ * 注册 401 凭据失效全局通知回调（同时监听全局 authManager 广播与客户端级钩子）。
  */
-export function registerUnauthorizedCallback(cb: UnauthorizedCallback): void {
+export function registerUnauthorizedCallback(cb: UnauthorizedCallback): () => void {
   unauthorizedCallback = cb;
+  unsubscribeAuthListener?.();
+  unsubscribeAuthListener = authManager.onUnauthorized(() => {
+    cb('401 凭据失效，authManager 已自动清空凭据并广播 onUnauthorized！');
+  });
+  return () => {
+    if (unauthorizedCallback === cb) {
+      unauthorizedCallback = null;
+    }
+    unsubscribeAuthListener?.();
+    unsubscribeAuthListener = null;
+  };
 }
 
 /**

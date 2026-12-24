@@ -12,6 +12,7 @@
 import { BusinessException } from '../contracts';
 import { authManager as defaultAuthManager, type AuthManager } from '../auth';
 import { tenantManager as defaultTenantManager, type TenantManager } from '../tenant';
+import { getHeaderIgnoreCase } from '../security/crypto-utils';
 import { SseParser } from './parser';
 import type {
   SseEvent,
@@ -217,12 +218,40 @@ export class DefaultStreamClient implements StreamClient {
           if (response.status === 401) {
             this.authManager.handleUnauthorized();
           }
-          throw new BusinessException(
-            response.status,
-            `HTTP ${response.status}: ${response.statusText}`,
-            undefined,
-            response,
-          );
+          let errorCode = response.status;
+          let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
+          let traceId =
+            getHeaderIgnoreCase(response.headers, 'x-trace-id') ??
+            getHeaderIgnoreCase(response.headers, 'trace-id');
+
+          // 尽力从错误响应 JSON 提取业务码、错误文案与全链路 traceId，失败则保底 HTTP 状态文案
+          try {
+            const rawText = await response.text();
+            if (rawText) {
+              const trimmed = rawText.trim();
+              if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+                const parsed = JSON.parse(trimmed) as unknown;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                  const rec = parsed as Record<string, unknown>;
+                  if (typeof rec.code === 'number') {
+                    errorCode = rec.code;
+                  }
+                  if (typeof rec.msg === 'string' && rec.msg) {
+                    errorMsg = rec.msg;
+                  } else if (typeof rec.message === 'string' && rec.message) {
+                    errorMsg = rec.message;
+                  }
+                  if (typeof rec.traceId === 'string' && rec.traceId) {
+                    traceId = rec.traceId;
+                  }
+                }
+              }
+            }
+          } catch {
+            // 非 JSON 或读取异常时保留默认 HTTP 状态描述
+          }
+
+          throw new BusinessException(errorCode, errorMsg, traceId, response);
         }
 
         // 4. 获取流读取器
@@ -243,6 +272,9 @@ export class DefaultStreamClient implements StreamClient {
         try {
           while (true) {
             const { done, value } = await reader.read();
+            if (signal?.aborted) {
+              return;
+            }
             if (done) {
               break;
             }
@@ -251,6 +283,9 @@ export class DefaultStreamClient implements StreamClient {
             if (sse) {
               const events = parser.feed(chunkText);
               for (const event of events) {
+                if (signal?.aborted) {
+                  return;
+                }
                 if (event.id) {
                   lastEventId = event.id;
                 }
@@ -261,10 +296,18 @@ export class DefaultStreamClient implements StreamClient {
             }
           }
 
+          // reader.cancel() 会使挂起的 read() resolve({ done: true })，此处必须再次拦截中止信号避免误触发 onDone
+          if (signal?.aborted) {
+            return;
+          }
+
           // 读取完毕，刷新缓冲区剩余事件
           if (sse) {
             const flushedEvents = parser.flush();
             for (const event of flushedEvents) {
+              if (signal?.aborted) {
+                return;
+              }
               if (event.id) {
                 lastEventId = event.id;
               }
@@ -272,6 +315,9 @@ export class DefaultStreamClient implements StreamClient {
             }
           }
 
+          if (signal?.aborted) {
+            return;
+          }
           onDone?.();
           return;
         } finally {
