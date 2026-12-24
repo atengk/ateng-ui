@@ -28,6 +28,9 @@ export class WatermarkEngine {
 
     const width = sourceCanvas.width;
     const height = sourceCanvas.height;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      return sourceCanvas;
+    }
 
     // 创建离屏 Canvas 副本，杜绝破坏原画布
     const targetCanvas = document.createElement('canvas');
@@ -42,26 +45,43 @@ export class WatermarkEngine {
     // 1. 绘制底层原图
     ctx.drawImage(sourceCanvas, 0, 0);
 
-    // 2. 配置水印绘制参数
+    // 2. 配置水印绘制参数并钳制非有限数值，杜绝死循环与异常渲染
     const text = options.text.trim();
-    const fontSize = options.fontSize ?? Math.max(14, Math.round(width / 25));
+    const rawFontSize = options.fontSize;
+    const fontSize =
+      typeof rawFontSize === 'number' && Number.isFinite(rawFontSize)
+        ? Math.min(240, Math.max(8, rawFontSize))
+        : Math.max(14, Math.round(width / 25));
+    const fontFamily =
+      options.fontFamily?.trim() ||
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
     const color = options.color ?? 'rgba(180, 180, 180, 0.4)';
-    const rotateDegree = options.rotate ?? -22;
+    const rawRotate = options.rotate;
+    const rotateDegree =
+      typeof rawRotate === 'number' && Number.isFinite(rawRotate) ? rawRotate : -22;
     const rad = (rotateDegree * Math.PI) / 180;
     const repeat = options.repeat ?? true;
 
     ctx.save();
-    ctx.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+    ctx.font = `${fontSize}px ${fontFamily}`;
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     if (repeat) {
-      // 全图倾斜网格平铺
+      // 全图倾斜网格平铺（强制正步长下限，防止 gap 配置异常导致无限循环）
       const metrics = ctx.measureText(text);
       const textWidth = Math.max(metrics.width, fontSize * text.length * 0.8);
-      const stepX = Math.max(textWidth + 80, 180);
-      const stepY = Math.max(fontSize * 4, 110);
+      const gapX =
+        typeof options.gapX === 'number' && Number.isFinite(options.gapX) && options.gapX >= 0
+          ? options.gapX
+          : 80;
+      const gapY =
+        typeof options.gapY === 'number' && Number.isFinite(options.gapY) && options.gapY >= 0
+          ? options.gapY
+          : fontSize * 3;
+      const stepX = Math.max(textWidth + gapX, 60);
+      const stepY = Math.max(fontSize + gapY, 40);
 
       // 扩大网格绘制边界，确保旋转后整个可见区域被充分覆盖
       const startX = -width * 0.5;

@@ -9,7 +9,16 @@
  * @since 2026-11-10
  */
 
-import { ref, watch, onMounted, onUnmounted, computed } from 'vue';
+import {
+  ref,
+  watch,
+  onMounted,
+  onActivated,
+  onDeactivated,
+  onUnmounted,
+  computed,
+  nextTick,
+} from 'vue';
 import type { AtengCropperProps, CropperCropData, CropperBoxData } from '../types';
 import { useCropper } from '../composables/use-cropper';
 import '../styles/index.css';
@@ -37,13 +46,16 @@ const emit = defineEmits<{
 const containerRef = ref<HTMLDivElement | null>(null);
 const imageRef = ref<HTMLImageElement | null>(null);
 let resizeObserver: ResizeObserver | null = null;
+let resizeRafId: number | null = null;
+let lastWidth = 0;
+let lastHeight = 0;
 
 // 计算有效图片输入源（双轨兼容 src 与 source）
 const effectiveSource = computed(() => props.src ?? props.source);
 const hasSource = computed(() => Boolean(effectiveSource.value));
 
-// 初始化无头状态机
-const cropper = useCropper(imageRef, {
+// 初始化无头状态机（使用 getter 保障 shape / aspectRatio 等配置始终实时生效）
+const cropper = useCropper(imageRef, () => ({
   aspectRatio: props.aspectRatio,
   viewMode: props.viewMode,
   dragMode: props.dragMode,
@@ -57,12 +69,29 @@ const cropper = useCropper(imageRef, {
     emit('crop', cropper.data.value);
     emit('cropBoxChange', cropper.cropBoxData.value);
   },
-});
+}));
+
+const scheduleResize = (): void => {
+  if (typeof window === 'undefined' || !cropper.ready.value) {
+    return;
+  }
+  const container = containerRef.value;
+  if (!container || container.offsetWidth <= 0 || container.offsetHeight <= 0) {
+    return;
+  }
+  if (resizeRafId !== null) {
+    window.cancelAnimationFrame(resizeRafId);
+  }
+  resizeRafId = window.requestAnimationFrame(() => {
+    resizeRafId = null;
+    cropper.resize();
+  });
+};
 
 // 监听源变动自动重载
 watch(effectiveSource, newSource => {
   if (newSource) {
-    cropper.replace(newSource);
+    void cropper.replace(newSource);
   } else {
     cropper.destroy();
   }
@@ -86,23 +115,51 @@ watch(
 
 onMounted(() => {
   if (effectiveSource.value) {
-    cropper.replace(effectiveSource.value);
+    void cropper.replace(effectiveSource.value);
   }
 
-  // 几何自愈监听
+  // 几何自愈监听：仅当容器实际宽高变化时通过 rAF 节流触发 resize
   if (props.responsive && typeof ResizeObserver !== 'undefined' && containerRef.value) {
-    resizeObserver = new ResizeObserver(() => {
-      if (cropper.ready.value) {
-        window.requestAnimationFrame(() => {
-          // 容器重绘时自愈
-        });
+    lastWidth = containerRef.value.clientWidth;
+    lastHeight = containerRef.value.clientHeight;
+    resizeObserver = new ResizeObserver(entries => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextW = Math.round(entry.contentRect.width);
+      const nextH = Math.round(entry.contentRect.height);
+      if (
+        nextW > 0 &&
+        nextH > 0 &&
+        (Math.abs(nextW - lastWidth) > 2 || Math.abs(nextH - lastHeight) > 2)
+      ) {
+        lastWidth = nextW;
+        lastHeight = nextH;
+        scheduleResize();
       }
     });
     resizeObserver.observe(containerRef.value);
   }
 });
 
+onActivated(async () => {
+  await nextTick();
+  if (cropper.ready.value) {
+    scheduleResize();
+  }
+});
+
+onDeactivated(() => {
+  if (resizeRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(resizeRafId);
+    resizeRafId = null;
+  }
+});
+
 onUnmounted(() => {
+  if (resizeRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(resizeRafId);
+    resizeRafId = null;
+  }
   if (resizeObserver) {
     resizeObserver.disconnect();
     resizeObserver = null;
@@ -129,6 +186,7 @@ defineExpose({
   replace: cropper.replace,
   reset: cropper.reset,
   clear: cropper.clear,
+  resize: cropper.resize,
   exportBlob: cropper.exportBlob,
   exportFile: cropper.exportFile,
   exportDataUrl: cropper.exportDataUrl,

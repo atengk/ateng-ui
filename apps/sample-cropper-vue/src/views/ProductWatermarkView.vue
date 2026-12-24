@@ -8,7 +8,7 @@
  * @since 2026-11-10
  */
 
-import { ref, reactive, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   AtengCropper,
@@ -23,8 +23,8 @@ import { createProductSampleImage, createOfficeLandscapeImage } from '../utils/m
 const cropperRef = ref<AtengCropperExpose>();
 const currentSrc = ref<string>('');
 let localBlobUrl: string | null = null;
+let processedBlobUrl: string | null = null;
 
-// 预设比例
 const activeRatio = ref<number>(1);
 const ratioOptions = [
   { label: '商品主图 (1:1)', value: 1 },
@@ -32,7 +32,6 @@ const ratioOptions = [
   { label: '店铺横幅 (16:9)', value: 16 / 9 },
 ];
 
-// 水印配置
 const enableWatermark = ref(true);
 const watermarkForm = reactive<CropperWatermarkOptions>({
   text: '仅供平台实名认证使用，复印无效',
@@ -43,16 +42,14 @@ const watermarkForm = reactive<CropperWatermarkOptions>({
   gapY: 80,
 });
 
-// 压缩配置
 const enableCompression = ref(true);
 const compressConfig = reactive<CropperExportOptions>({
-  maxByteSize: 300 * 1024, // 300KB
+  maxByteSize: 300 * 1024,
   quality: 0.9,
   maxWidth: 2048,
   maxHeight: 2048,
 });
 
-// 处理统计与结果
 const isProcessing = ref(false);
 const processedDataUrl = ref<string>('');
 const stats = reactive({
@@ -63,6 +60,30 @@ const stats = reactive({
   compressTimeMs: 0,
 });
 
+const sizeChangeLabel = computed(() => {
+  if (!Number.isFinite(stats.originalSize) || stats.originalSize <= 0) {
+    return '0.0%';
+  }
+  const delta = ((stats.originalSize - stats.finalSize) / stats.originalSize) * 100;
+  if (delta >= 0) {
+    return `缩减 ${delta.toFixed(1)}%`;
+  }
+  const withinLimit =
+    enableCompression.value &&
+    typeof compressConfig.maxByteSize === 'number' &&
+    stats.finalSize <= compressConfig.maxByteSize;
+  return withinLimit
+    ? `增大 ${Math.abs(delta).toFixed(1)}%（未超目标上限）`
+    : `增大 ${Math.abs(delta).toFixed(1)}%`;
+});
+
+function revokeProcessedUrl() {
+  if (processedBlobUrl) {
+    URL.revokeObjectURL(processedBlobUrl);
+    processedBlobUrl = null;
+  }
+}
+
 onMounted(() => {
   currentSrc.value = createProductSampleImage(900, 900);
 });
@@ -72,6 +93,7 @@ onUnmounted(() => {
     URL.revokeObjectURL(localBlobUrl);
     localBlobUrl = null;
   }
+  revokeProcessedUrl();
 });
 
 function handlePresetImage(type: 'product' | 'office') {
@@ -98,27 +120,26 @@ function handleFileUpload(event: Event) {
   ElMessage.success(`商品图片「${file.name}」已载入画布`);
 }
 
-function handleRatioSelect(ratio: number) {
-  activeRatio.value = ratio;
-  cropperRef.value?.setAspectRatio(ratio);
+function handleRatioSelect(ratio: string | number | boolean | undefined) {
+  const numeric = typeof ratio === 'number' ? ratio : Number(ratio);
+  if (!Number.isFinite(numeric)) return;
+  activeRatio.value = numeric;
+  cropperRef.value?.setAspectRatio(numeric);
 }
 
-// 执行复合导出流程：Canvas -> 水印合成 -> 智能压缩
 async function handleProcessAndExport() {
   if (!cropperRef.value) return;
   isProcessing.value = true;
   try {
-    // 1. 获取裁剪 Canvas
     const canvas = cropperRef.value.getCroppedCanvas();
     if (!canvas) {
       throw new Error('获取裁剪画布失败');
     }
 
-    // 记录原始未压缩体积估算（按 0.92 JPEG 导出测试）
     const origDataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    stats.originalSize = Math.round(origDataUrl.length * 0.75);
+    const base64Payload = origDataUrl.split(',')[1] ?? '';
+    stats.originalSize = Math.round((base64Payload.length * 3) / 4);
 
-    // 2. 水印合成
     const t0 = performance.now();
     let targetCanvas = canvas;
     if (enableWatermark.value) {
@@ -126,7 +147,6 @@ async function handleProcessAndExport() {
     }
     stats.watermarkTimeMs = Math.round(performance.now() - t0);
 
-    // 3. 智能压缩与降采样
     const t1 = performance.now();
     let finalBlob: Blob;
     if (enableCompression.value) {
@@ -147,7 +167,11 @@ async function handleProcessAndExport() {
 
     stats.finalSize = finalBlob.size;
     stats.dimensions = `${targetCanvas.width} × ${targetCanvas.height} px`;
-    processedDataUrl.value = URL.createObjectURL(finalBlob);
+
+    // 释放上一轮产物临时 URL 后再挂载新 URL，杜绝多次导出泄漏
+    revokeProcessedUrl();
+    processedBlobUrl = URL.createObjectURL(finalBlob);
+    processedDataUrl.value = processedBlobUrl;
 
     ElMessage.success('商品图防伪水印与智能体积压缩完成！');
   } catch (err: unknown) {
@@ -165,7 +189,6 @@ async function handleProcessAndExport() {
         <AtengCropper ref="cropperRef" :src="currentSrc" :aspect-ratio="activeRatio" />
       </div>
 
-      <!-- 处理结果对比卡片 -->
       <div v-if="processedDataUrl" class="result-card">
         <div class="result-header">
           <span class="badge">处理产物</span>
@@ -182,17 +205,13 @@ async function handleProcessAndExport() {
             </div>
             <div class="stat-row">
               <span class="s-label">最终产物体积:</span>
-              <span class="text-success font-bold"
-                >{{ (stats.finalSize / 1024).toFixed(1) }} KB</span
-              >
+              <span class="text-success font-bold">
+                {{ (stats.finalSize / 1024).toFixed(1) }} KB
+              </span>
             </div>
             <div class="stat-row">
-              <span class="s-label">压缩率:</span>
-              <span class="text-primary font-bold">
-                {{
-                  (((stats.originalSize - stats.finalSize) / stats.originalSize) * 100).toFixed(1)
-                }}%
-              </span>
+              <span class="s-label">体积变化:</span>
+              <span class="text-primary font-bold">{{ sizeChangeLabel }}</span>
             </div>
             <div class="stat-row">
               <span class="s-label">水印合成耗时:</span>
@@ -207,9 +226,7 @@ async function handleProcessAndExport() {
       </div>
     </div>
 
-    <!-- 右侧配置控制台 -->
     <div class="right-config-col">
-      <!-- 商品图片输入源 -->
       <el-card shadow="never" class="config-card">
         <template #header>
           <span class="title">商品图片输入源</span>
@@ -224,19 +241,22 @@ async function handleProcessAndExport() {
         </div>
       </el-card>
 
-      <!-- 预设电商比例 -->
       <el-card shadow="never" class="config-card">
         <template #header>
           <span class="title">电商标准场景预设</span>
         </template>
-        <el-radio-group v-model="activeRatio" size="small" @change="handleRatioSelect">
+        <el-radio-group
+          v-model="activeRatio"
+          size="small"
+          class="wrap-radio-group"
+          @change="handleRatioSelect"
+        >
           <el-radio-button v-for="opt in ratioOptions" :key="opt.label" :value="opt.value">
             {{ opt.label }}
           </el-radio-button>
         </el-radio-group>
       </el-card>
 
-      <!-- 防伪文字水印配置 -->
       <el-card shadow="never" class="config-card">
         <template #header>
           <div class="card-head-row">
@@ -247,11 +267,17 @@ async function handleProcessAndExport() {
         <div v-if="enableWatermark" class="form-grid">
           <div class="form-item full-width">
             <span class="label">水印文案:</span>
-            <el-input v-model="watermarkForm.text" size="small" />
+            <el-input v-model="watermarkForm.text" size="small" class="field-control" />
           </div>
           <div class="form-item">
             <span class="label">倾斜角度:</span>
-            <el-slider v-model="watermarkForm.rotate" :min="-90" :max="90" size="small" />
+            <el-slider
+              v-model="watermarkForm.rotate"
+              :min="-90"
+              :max="90"
+              size="small"
+              class="field-control"
+            />
           </div>
           <div class="form-item">
             <span class="label">字号 (px):</span>
@@ -269,7 +295,6 @@ async function handleProcessAndExport() {
         <div v-else class="disabled-tip">已停用水印合成</div>
       </el-card>
 
-      <!-- 智能二分降采样压缩配置 -->
       <el-card shadow="never" class="config-card">
         <template #header>
           <div class="card-head-row">
@@ -278,9 +303,13 @@ async function handleProcessAndExport() {
           </div>
         </template>
         <div v-if="enableCompression" class="form-grid">
-          <div class="form-item full-width">
+          <div class="form-item full-width wrap-item">
             <span class="label">目标体积限制:</span>
-            <el-radio-group v-model="compressConfig.maxByteSize" size="small">
+            <el-radio-group
+              v-model="compressConfig.maxByteSize"
+              size="small"
+              class="wrap-radio-group"
+            >
               <el-radio-button :value="150 * 1024">150 KB</el-radio-button>
               <el-radio-button :value="300 * 1024">300 KB</el-radio-button>
               <el-radio-button :value="500 * 1024">500 KB</el-radio-button>
@@ -304,14 +333,13 @@ async function handleProcessAndExport() {
               :max="1"
               :step="0.05"
               size="small"
-              style="width: 130px"
+              class="field-control"
             />
           </div>
         </div>
         <div v-else class="disabled-tip">已停用体积压缩</div>
       </el-card>
 
-      <!-- 触发执行动作 -->
       <el-button
         type="primary"
         size="default"
@@ -329,7 +357,8 @@ async function handleProcessAndExport() {
 .product-watermark-view {
   display: flex;
   gap: 16px;
-  height: calc(100vh - 120px);
+  min-height: calc(100vh - 112px);
+  min-width: 0;
 }
 
 .left-canvas-col {
@@ -341,9 +370,10 @@ async function handleProcessAndExport() {
 }
 
 .cropper-container {
-  flex: 1;
-  min-height: 380px;
-  background: var(--el-fill-color-darker);
+  flex: 0 0 auto;
+  min-height: 340px;
+  height: clamp(340px, 56vh, 520px);
+  background: var(--at-cropper-bg);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -358,6 +388,7 @@ async function handleProcessAndExport() {
 .result-header {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
@@ -381,7 +412,13 @@ async function handleProcessAndExport() {
 .result-img-wrapper {
   width: 140px;
   height: 140px;
-  background: repeating-conic-gradient(#e2e8f0 0% 25%, #ffffff 0% 50%) 50% / 12px 12px;
+  flex-shrink: 0;
+  background: repeating-conic-gradient(
+      var(--at-cropper-checkerboard-dark) 0% 25%,
+      var(--at-cropper-checkerboard-light) 0% 50%
+    )
+    50% / 12px 12px;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   overflow: hidden;
   display: flex;
@@ -397,6 +434,7 @@ async function handleProcessAndExport() {
 
 .stats-table {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -406,6 +444,7 @@ async function handleProcessAndExport() {
 .stat-row {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .s-label {
@@ -426,10 +465,11 @@ async function handleProcessAndExport() {
 
 .right-config-col {
   width: 400px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow-y: auto;
+  min-width: 0;
 }
 
 .config-card {
@@ -445,6 +485,7 @@ async function handleProcessAndExport() {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .form-grid {
@@ -457,12 +498,28 @@ async function handleProcessAndExport() {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.wrap-item {
+  flex-wrap: wrap;
 }
 
 .form-item .label {
-  width: 85px;
+  width: 96px;
+  flex-shrink: 0;
   font-size: 13px;
   color: var(--el-text-color-regular);
+}
+
+.field-control {
+  flex: 1;
+  min-width: 110px;
+}
+
+.wrap-radio-group {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .full-width {
@@ -494,5 +551,30 @@ async function handleProcessAndExport() {
 
 .hide-input {
   display: none;
+}
+
+@media (max-width: 960px) {
+  .product-watermark-view {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .cropper-container {
+    min-height: 300px;
+    height: 320px;
+  }
+
+  .right-config-col {
+    width: 100%;
+  }
+
+  .result-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .result-img-wrapper {
+    margin: 0 auto;
+  }
 }
 </style>

@@ -17,12 +17,19 @@ import {
   BlobUrlGuard,
   type AtengCropperExpose,
 } from '@atengk/cropper-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { createGiantStressImage, createOfficeLandscapeImage } from '../utils/mock-images';
+
+const TINY_PNG_BYTES = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  ),
+  ch => ch.charCodeAt(0),
+);
 
 const cropperRef = ref<AtengCropperExpose>();
 const currentSrc = ref<string>('');
 
-// 尺寸护栏状态
 const isGiantLoading = ref(false);
 const giantMetrics = reactive({
   originalWidth: 0,
@@ -31,24 +38,32 @@ const giantMetrics = reactive({
   clampedHeight: 0,
 });
 
-// 跨域拦截测试状态
 const taintAlert = ref<string>('');
 
-// BlobUrl 监控统计
 const blobGuard = new BlobUrlGuard();
+let activeManagedUrl: string | null = null;
 const blobStats = reactive({
   createdCount: 0,
   revokedCount: 0,
   activeCount: 0,
 });
 
-// 监听剪贴板粘贴
+function replaceManagedSource(source: Blob | File) {
+  const prev = activeManagedUrl;
+  const url = blobGuard.create(source);
+  activeManagedUrl = url;
+  currentSrc.value = url;
+  if (prev && prev !== url) {
+    blobGuard.revoke(prev);
+  }
+  updateBlobStats();
+  return url;
+}
+
 function onWindowPaste(e: ClipboardEvent) {
   const file = ClipboardReceiver.extractImage(e);
   if (file) {
-    const url = blobGuard.create(file);
-    currentSrc.value = url;
-    updateBlobStats();
+    replaceManagedSource(file);
     ElMessage.success(`成功从剪贴板拾取图像！体积: ${(file.size / 1024).toFixed(1)} KB`);
   }
 }
@@ -60,6 +75,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('paste', onWindowPaste);
+  activeManagedUrl = null;
   blobGuard.revokeAll();
   updateBlobStats();
 });
@@ -70,15 +86,12 @@ function updateBlobStats() {
   blobStats.revokedCount = blobGuard.totalRevokedCount;
 }
 
-// 本地文件选取与高压防御实测
 function handleFileUpload(event: Event) {
   const input = event.target as HTMLInputElement;
   if (!input.files || input.files.length === 0) return;
   const file = input.files[0];
 
-  const url = blobGuard.create(file);
-  currentSrc.value = url;
-  updateBlobStats();
+  const url = replaceManagedSource(file);
 
   const img = new Image();
   img.onload = () => {
@@ -101,16 +114,19 @@ function handleFileUpload(event: Event) {
   ElMessage.success(`本地图片「${file.name}」已载入！体积: ${(file.size / 1024).toFixed(1)} KB`);
 }
 
-// 模拟加载超大尺寸位图 (5000 x 4000)
 function handleLoadGiantImage() {
   isGiantLoading.value = true;
   try {
     const giant = createGiantStressImage(5000, 4000);
     currentSrc.value = giant;
+    if (activeManagedUrl) {
+      blobGuard.revoke(activeManagedUrl);
+      activeManagedUrl = null;
+      updateBlobStats();
+    }
     giantMetrics.originalWidth = 5000;
     giantMetrics.originalHeight = 4000;
 
-    // 护栏计算
     const maxDim = 4096;
     let w = 5000;
     let h = 4000;
@@ -128,48 +144,40 @@ function handleLoadGiantImage() {
   }
 }
 
-// 连续快速换图 20 次压测
 function handleContinuousStressTest() {
   for (let i = 0; i < 20; i++) {
-    const blob = new Blob([`mock-img-stress-${i}-${Date.now()}`], { type: 'image/png' });
-    const url = blobGuard.create(blob);
-    currentSrc.value = url;
+    const blob = new Blob([TINY_PNG_BYTES], { type: 'image/png' });
+    replaceManagedSource(blob);
   }
-  updateBlobStats();
-  ElMessage.success('已触发连续 20 次快速换图，正在核验内存句柄回收...');
+  ElMessage.success('已触发连续 20 次换图压测，旧临时 URL 已即时回收');
 }
 
-// 手动清空并释放所有临时句柄
 function handleCleanAllHandles() {
+  activeManagedUrl = null;
   blobGuard.revokeAll();
   updateBlobStats();
   ElMessage.info('已主动释放全部受管临时 Object URL');
 }
 
-// 跨域污染防御测试
 function handleSimulateCORSDefense() {
   taintAlert.value = '';
   try {
-    // 1. 干净合法的 Canvas 实例：CanvasTaintGuard 探测正常透明放行
     const dummyCanvas = document.createElement('canvas');
     dummyCanvas.width = 100;
     dummyCanvas.height = 100;
     CanvasTaintGuard.guard(dummyCanvas);
 
-    // 2. 模拟跨域污染导致的浏览器 SecurityError 异常
     const mockTaintedCanvas = {
       toDataURL() {
-        const err = new DOMException(
+        throw new DOMException(
           'Failed to execute toDataURL on HTMLCanvasElement: Tainted canvases may not be exported.',
           'SecurityError',
         );
-        throw err;
       },
       width: 100,
       height: 100,
     } as unknown as HTMLCanvasElement;
 
-    // 守卫拦截并转译为标准因果异常 BusinessException (code=40301)
     CanvasTaintGuard.guard(mockTaintedCanvas);
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'code' in err) {
@@ -190,9 +198,8 @@ function handleSimulateCORSDefense() {
         <AtengCropper ref="cropperRef" :src="currentSrc" />
       </div>
 
-      <!-- 快捷操作说明 -->
       <div class="clipboard-tip">
-        <span class="icon">📋</span>
+        <SampleIcon name="clipboard" :size="16" class="tip-icon" />
         <span>
           <strong>剪贴板位图嗅探已启用：</strong>在当前页面直接按下 <kbd>Ctrl+V</kbd> 或
           <kbd>Cmd+V</kbd>，可自动识别并秒级将剪贴板首张位图载入画布。
@@ -201,7 +208,6 @@ function handleSimulateCORSDefense() {
     </div>
 
     <div class="right-dashboard">
-      <!-- 4096 尺寸护栏卡片 -->
       <el-card shadow="never" class="dash-card">
         <template #header>
           <span class="card-title">4096 像素尺寸护栏防爆验证</span>
@@ -233,7 +239,6 @@ function handleSimulateCORSDefense() {
         </div>
       </el-card>
 
-      <!-- BlobUrl 内存零泄漏卡片 -->
       <el-card shadow="never" class="dash-card">
         <template #header>
           <span class="card-title">BlobUrlGuard 内存零泄漏生命周期监控</span>
@@ -259,13 +264,12 @@ function handleSimulateCORSDefense() {
         </div>
         <div class="actions-row">
           <el-button size="small" @click="handleContinuousStressTest">连续换图 20 次压测</el-button>
-          <el-button size="small" type="warning" plain @click="handleCleanAllHandles"
-            >强制释放全部</el-button
-          >
+          <el-button size="small" type="warning" plain @click="handleCleanAllHandles">
+            强制释放全部
+          </el-button>
         </div>
       </el-card>
 
-      <!-- CORS 跨域污染拦截卡片 -->
       <el-card shadow="never" class="dash-card">
         <template #header>
           <span class="card-title">CanvasTaintGuard 跨域污损安全转译</span>
@@ -277,7 +281,7 @@ function handleSimulateCORSDefense() {
         <el-button size="small" type="warning" @click="handleSimulateCORSDefense">
           模拟触发 CORS 污损守卫
         </el-button>
-        <div v-if="taintAlert" class="taint-box">
+        <div v-if="taintAlert" class="taint-box" role="alert">
           {{ taintAlert }}
         </div>
       </el-card>
@@ -289,7 +293,8 @@ function handleSimulateCORSDefense() {
 .advanced-stress-view {
   display: flex;
   gap: 16px;
-  height: calc(100vh - 120px);
+  min-height: calc(100vh - 112px);
+  min-width: 0;
 }
 
 .left-stage {
@@ -301,39 +306,49 @@ function handleSimulateCORSDefense() {
 }
 
 .cropper-wrap {
-  flex: 1;
-  min-height: 420px;
-  background: var(--el-fill-color-darker);
+  flex: 0 0 auto;
+  min-height: 360px;
+  height: clamp(360px, 66vh, 640px);
+  background: var(--at-cropper-bg);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .clipboard-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 10px 14px;
   background: var(--el-color-primary-light-9);
   border: 1px solid var(--el-color-primary-light-7);
   border-radius: 6px;
   font-size: 13px;
-  color: var(--el-color-primary-dark-2);
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+
+.tip-icon {
+  color: var(--el-color-primary);
+  margin-top: 2px;
 }
 
 .clipboard-tip kbd {
-  background: #ffffff;
-  padding: 2px 6px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  padding: 1px 6px;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  font-family: monospace;
+  border: 1px solid var(--el-border-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
 }
 
 .right-dashboard {
   width: 420px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow-y: auto;
+  min-width: 0;
 }
 
 .dash-card {
@@ -354,7 +369,7 @@ function handleSimulateCORSDefense() {
 
 .giant-info {
   margin-top: 10px;
-  padding: 8px;
+  padding: 8px 10px;
   background: var(--el-fill-color-light);
   border-radius: 4px;
   font-size: 12px;
@@ -365,7 +380,7 @@ function handleSimulateCORSDefense() {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -373,7 +388,7 @@ function handleSimulateCORSDefense() {
 .stat-box {
   background: var(--el-fill-color-light);
   border-radius: 6px;
-  padding: 8px;
+  padding: 8px 4px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -392,6 +407,7 @@ function handleSimulateCORSDefense() {
 
 .actions-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -403,6 +419,7 @@ function handleSimulateCORSDefense() {
   color: var(--el-color-warning-dark-2);
   font-size: 12px;
   word-break: break-all;
+  border-radius: 0 4px 4px 0;
 }
 
 .font-bold {
@@ -428,5 +445,21 @@ function handleSimulateCORSDefense() {
 
 .hide-input {
   display: none;
+}
+
+@media (max-width: 960px) {
+  .advanced-stress-view {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .cropper-wrap {
+    min-height: 300px;
+    height: 320px;
+  }
+
+  .right-dashboard {
+    width: 100%;
+  }
 }
 </style>

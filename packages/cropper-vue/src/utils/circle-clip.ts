@@ -22,8 +22,13 @@ export function clipCircleCanvas(rawCanvas: HTMLCanvasElement): HTMLCanvasElemen
   const width = rawCanvas.width;
   const height = rawCanvas.height;
 
+  // 空画布或非法尺寸直接原样返回，避免创建 0×0 画布
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return rawCanvas;
+  }
+
   // 取内切圆直径
-  const size = Math.min(width, height);
+  const size = Math.max(1, Math.floor(Math.min(width, height)));
   const radius = size / 2;
 
   const circleCanvas = document.createElement('canvas');

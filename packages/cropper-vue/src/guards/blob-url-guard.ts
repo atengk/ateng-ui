@@ -11,6 +11,10 @@
 export class BlobUrlGuard {
   /** 当前实例内部接管跟踪的 Object URL 集合 */
   private readonly trackedUrls = new Set<string>();
+  /** 累计创建的临时 Object URL 数量 */
+  private createdCount = 0;
+  /** 累计成功释放的临时 Object URL 数量 */
+  private revokedCount = 0;
 
   /**
    * 为 Blob 或 File 实例创建并接管跟踪临时的 Object URL。
@@ -21,6 +25,7 @@ export class BlobUrlGuard {
   public create(source: Blob | File): string {
     const url = URL.createObjectURL(source);
     this.trackedUrls.add(url);
+    this.createdCount += 1;
     return url;
   }
 
@@ -41,6 +46,7 @@ export class BlobUrlGuard {
         // 静默保护，防止环境兼容性异常抛出
       } finally {
         this.trackedUrls.delete(url);
+        this.revokedCount += 1;
       }
     }
   }
@@ -57,6 +63,8 @@ export class BlobUrlGuard {
         URL.revokeObjectURL(url);
       } catch {
         // 静默保护
+      } finally {
+        this.revokedCount += 1;
       }
     }
     this.trackedUrls.clear();
@@ -79,5 +87,26 @@ export class BlobUrlGuard {
    */
   public get managedCount(): number {
     return this.trackedUrls.size;
+  }
+
+  /**
+   * 当前活跃引用数量（与 managedCount 等价，语义化监控别名）。
+   */
+  public get activeCount(): number {
+    return this.trackedUrls.size;
+  }
+
+  /**
+   * 生命周期内累计创建的临时 Object URL 数量。
+   */
+  public get totalCreatedCount(): number {
+    return this.createdCount;
+  }
+
+  /**
+   * 生命周期内累计释放的临时 Object URL 数量。
+   */
+  public get totalRevokedCount(): number {
+    return this.revokedCount;
   }
 }

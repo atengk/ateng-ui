@@ -17,27 +17,24 @@ import {
   type CropperCropData,
   type CropperBoxData,
 } from '@atengk/cropper-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { createOfficeLandscapeImage, createProductSampleImage } from '../utils/mock-images';
 
 const cropperRef = ref<AtengCropperExpose>();
 
-// 状态管理
 const currentSrc = ref<string>('');
 const aspectRatio = ref<number | undefined>(16 / 9);
 const viewMode = ref<0 | 1 | 2 | 3>(1);
 const levelAngle = ref<number>(0);
 
-// 实时几何参数
 const liveCropData = ref<CropperCropData | null>(null);
 const liveBoxData = ref<CropperBoxData | null>(null);
 
-// 导出状态
 const isExporting = ref(false);
 const exportResult = ref<CropperResult | null>(null);
 const exportFormat = ref<'image/png' | 'image/jpeg' | 'image/webp'>('image/png');
 const exportQuality = ref<number>(0.92);
 
-// 比例预设列表与当前选中 key
 const selectedRatioKey = ref<string>('16:9');
 const ratioPresets = [
   { label: '自由', key: 'free', value: NaN },
@@ -60,7 +57,6 @@ onUnmounted(() => {
   }
 });
 
-// 切换图片源
 function handlePresetChange(type: 'office' | 'product') {
   if (localBlobUrl) {
     URL.revokeObjectURL(localBlobUrl);
@@ -70,7 +66,6 @@ function handlePresetChange(type: 'office' | 'product') {
     type === 'office' ? createOfficeLandscapeImage(1200, 800) : createProductSampleImage(900, 900);
 }
 
-// 本地文件上传
 function handleFileUpload(event: Event) {
   const input = event.target as HTMLInputElement;
   if (!input.files || input.files.length === 0) return;
@@ -86,7 +81,6 @@ function handleFileUpload(event: Event) {
   ElMessage.success(`本地图片「${file.name}」已成功载入画布`);
 }
 
-// 比例切换
 function handleRatioChange(key: string | number | boolean | undefined) {
   const strKey = String(key ?? '16:9');
   selectedRatioKey.value = strKey;
@@ -96,7 +90,6 @@ function handleRatioChange(key: string | number | boolean | undefined) {
   cropperRef.value?.setAspectRatio(val);
 }
 
-// 几何变换操作
 function handleRotate(degree: number) {
   cropperRef.value?.rotate(degree);
   syncLiveMetrics();
@@ -122,14 +115,12 @@ function handleReset() {
   syncLiveMetrics();
 }
 
-// 调平滑块微调
 function handleLevelChange(val: number | number[]) {
   const numVal = typeof val === 'number' ? val : (val[0] ?? 0);
   cropperRef.value?.rotateTo(numVal);
   syncLiveMetrics();
 }
 
-// 同步几何度量数据
 function syncLiveMetrics() {
   if (!cropperRef.value) return;
   liveCropData.value = cropperRef.value.getData();
@@ -143,7 +134,6 @@ function onCropChange(data: CropperCropData) {
   }
 }
 
-// 多轨导出执行
 async function handleExport() {
   if (!cropperRef.value) return;
   isExporting.value = true;
@@ -163,7 +153,6 @@ async function handleExport() {
   }
 }
 
-// 下载导出结果
 function handleDownload() {
   if (!exportResult.value) return;
   const a = document.createElement('a');
@@ -176,7 +165,6 @@ function handleDownload() {
 
 <template>
   <div class="basic-cropper-view">
-    <!-- 左侧主编辑与交互区 -->
     <div class="canvas-panel">
       <div class="cropper-box">
         <AtengCropper
@@ -189,20 +177,40 @@ function handleDownload() {
         />
       </div>
 
-      <!-- 快捷几何工具栏 -->
       <div class="toolbar">
-        <el-button-group>
-          <el-button size="small" @click="handleRotate(-90)">↺ 左转 90°</el-button>
-          <el-button size="small" @click="handleRotate(90)">↻ 右转 90°</el-button>
-          <el-button size="small" @click="handleFlip('horizontal')">⇄ 水平翻转</el-button>
-          <el-button size="small" @click="handleFlip('vertical')">⇅ 垂直翻转</el-button>
-        </el-button-group>
+        <div class="toolbar-group">
+          <el-button size="small" @click="handleRotate(-90)">
+            <SampleIcon name="rotate-ccw" :size="14" />
+            <span>左转 90°</span>
+          </el-button>
+          <el-button size="small" @click="handleRotate(90)">
+            <SampleIcon name="rotate-cw" :size="14" />
+            <span>右转 90°</span>
+          </el-button>
+          <el-button size="small" @click="handleFlip('horizontal')">
+            <SampleIcon name="flip-h" :size="14" />
+            <span>水平翻转</span>
+          </el-button>
+          <el-button size="small" @click="handleFlip('vertical')">
+            <SampleIcon name="flip-v" :size="14" />
+            <span>垂直翻转</span>
+          </el-button>
+        </div>
 
-        <el-button-group>
-          <el-button size="small" @click="handleZoom(0.1)">＋ 放大</el-button>
-          <el-button size="small" @click="handleZoom(-0.1)">－ 缩小</el-button>
-          <el-button size="small" type="warning" plain @click="handleReset">↺ 复位</el-button>
-        </el-button-group>
+        <div class="toolbar-group">
+          <el-button size="small" @click="handleZoom(0.1)">
+            <SampleIcon name="zoom-in" :size="14" />
+            <span>放大</span>
+          </el-button>
+          <el-button size="small" @click="handleZoom(-0.1)">
+            <SampleIcon name="zoom-out" :size="14" />
+            <span>缩小</span>
+          </el-button>
+          <el-button size="small" type="warning" plain @click="handleReset">
+            <SampleIcon name="reset" :size="14" />
+            <span>复位</span>
+          </el-button>
+        </div>
 
         <div class="level-slider">
           <span class="label">调平 ({{ levelAngle }}°):</span>
@@ -212,16 +220,14 @@ function handleDownload() {
             :max="45"
             :step="1"
             size="small"
-            style="width: 140px"
+            class="slider-input"
             @input="handleLevelChange"
           />
         </div>
       </div>
     </div>
 
-    <!-- 右侧控制与数据监视面板 -->
     <div class="control-panel">
-      <!-- 图片源选择 -->
       <el-card shadow="never" class="control-card">
         <template #header>
           <span class="card-title">图片输入源</span>
@@ -236,13 +242,17 @@ function handleDownload() {
         </div>
       </el-card>
 
-      <!-- 裁剪比例选择 -->
       <el-card shadow="never" class="control-card">
         <template #header>
           <span class="card-title">裁剪比例模式</span>
         </template>
         <div class="ratio-group">
-          <el-radio-group v-model="selectedRatioKey" size="small" @change="handleRatioChange">
+          <el-radio-group
+            v-model="selectedRatioKey"
+            size="small"
+            class="wrap-radio-group"
+            @change="handleRatioChange"
+          >
             <el-radio-button v-for="item in ratioPresets" :key="item.key" :value="item.key">
               {{ item.label }}
             </el-radio-button>
@@ -250,7 +260,6 @@ function handleDownload() {
         </div>
       </el-card>
 
-      <!-- 实时几何度量 -->
       <el-card shadow="never" class="control-card">
         <template #header>
           <span class="card-title">实时几何度量数据</span>
@@ -278,7 +287,6 @@ function handleDownload() {
         <div v-else class="empty-tip">等待画布就绪...</div>
       </el-card>
 
-      <!-- 多轨导出控制 -->
       <el-card shadow="never" class="control-card">
         <template #header>
           <span class="card-title">多轨导出与参数</span>
@@ -300,7 +308,7 @@ function handleDownload() {
               :max="1"
               :step="0.05"
               size="small"
-              style="width: 120px"
+              class="opt-slider"
             />
           </div>
           <el-button
@@ -314,7 +322,6 @@ function handleDownload() {
           </el-button>
         </div>
 
-        <!-- 导出预览 -->
         <div v-if="exportResult" class="export-preview">
           <div class="preview-img-box">
             <img :src="exportResult.dataUrl" alt="导出预览" class="preview-img" />
@@ -325,9 +332,9 @@ function handleDownload() {
               {{ Math.round(exportResult.data.height) }} px</span
             >
             <span>大小: {{ (exportResult.blob.size / 1024).toFixed(1) }} KB</span>
-            <el-button type="success" size="small" plain @click="handleDownload"
-              >下载文件</el-button
-            >
+            <el-button type="success" size="small" plain @click="handleDownload">
+              下载文件
+            </el-button>
           </div>
         </div>
       </el-card>
@@ -339,7 +346,8 @@ function handleDownload() {
 .basic-cropper-view {
   display: flex;
   gap: 16px;
-  height: calc(100vh - 120px);
+  min-height: calc(100vh - 112px);
+  min-width: 0;
 }
 
 .canvas-panel {
@@ -351,9 +359,10 @@ function handleDownload() {
 }
 
 .cropper-box {
-  flex: 1;
-  min-height: 400px;
-  background: var(--el-fill-color-darker);
+  flex: 0 0 auto;
+  min-height: 360px;
+  height: clamp(360px, 64vh, 620px);
+  background: var(--at-cropper-bg);
   border-radius: 8px;
   overflow: hidden;
   box-shadow: var(--el-box-shadow-light);
@@ -362,12 +371,24 @@ function handleDownload() {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: 10px 12px;
+  padding: 10px 12px;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
   flex-wrap: wrap;
+}
+
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toolbar-group :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .level-slider {
@@ -376,14 +397,23 @@ function handleDownload() {
   gap: 8px;
   font-size: 13px;
   color: var(--el-text-color-regular);
+  flex: 1;
+  min-width: 180px;
+}
+
+.slider-input {
+  flex: 1;
+  min-width: 100px;
+  max-width: 180px;
 }
 
 .control-panel {
-  width: 380px;
+  width: 360px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow-y: auto;
+  min-width: 0;
 }
 
 .control-card {
@@ -397,8 +427,14 @@ function handleDownload() {
 
 .control-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.wrap-radio-group {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .custom-upload-btn {
@@ -412,7 +448,7 @@ function handleDownload() {
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   font-size: 13px;
   color: var(--el-text-color-regular);
@@ -421,6 +457,7 @@ function handleDownload() {
 .m-label {
   color: var(--el-text-color-secondary);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .empty-tip {
@@ -437,8 +474,13 @@ function handleDownload() {
 .opt-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 13px;
+}
+
+.opt-slider {
+  flex: 1;
+  min-width: 100px;
 }
 
 .export-btn {
@@ -460,7 +502,12 @@ function handleDownload() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: repeating-conic-gradient(#e2e8f0 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
+  background: repeating-conic-gradient(
+      var(--at-cropper-checkerboard-dark) 0% 25%,
+      var(--at-cropper-checkerboard-light) 0% 50%
+    )
+    50% / 16px 16px;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -473,9 +520,27 @@ function handleDownload() {
 
 .preview-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+@media (max-width: 960px) {
+  .basic-cropper-view {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .cropper-box {
+    min-height: 300px;
+    height: 320px;
+  }
+
+  .control-panel {
+    width: 100%;
+  }
 }
 </style>

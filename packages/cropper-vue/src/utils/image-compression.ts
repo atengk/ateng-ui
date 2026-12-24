@@ -86,15 +86,35 @@ export class ImageCompressionPipeline {
     options?: CropperExportOptions,
   ): Promise<CompressionResult> {
     const format = options?.format ?? 'image/png';
-    const initialQuality = options?.quality ?? 0.92;
-    const maxWidth = options?.maxWidth ?? ImageCompressionPipeline.DEFAULT_MAX_DIMENSION;
-    const maxHeight = options?.maxHeight ?? ImageCompressionPipeline.DEFAULT_MAX_DIMENSION;
-    const maxByteSize = options?.maxByteSize;
+    const rawQuality = options?.quality;
+    const initialQuality =
+      typeof rawQuality === 'number' && Number.isFinite(rawQuality)
+        ? Math.min(1, Math.max(0.1, rawQuality))
+        : 0.92;
+    const rawMaxWidth = options?.maxWidth;
+    const maxWidth =
+      typeof rawMaxWidth === 'number' && Number.isFinite(rawMaxWidth) && rawMaxWidth > 0
+        ? Math.round(rawMaxWidth)
+        : ImageCompressionPipeline.DEFAULT_MAX_DIMENSION;
+    const rawMaxHeight = options?.maxHeight;
+    const maxHeight =
+      typeof rawMaxHeight === 'number' && Number.isFinite(rawMaxHeight) && rawMaxHeight > 0
+        ? Math.round(rawMaxHeight)
+        : ImageCompressionPipeline.DEFAULT_MAX_DIMENSION;
+    const rawMaxByteSize = options?.maxByteSize;
+    const maxByteSize =
+      typeof rawMaxByteSize === 'number' && Number.isFinite(rawMaxByteSize) && rawMaxByteSize > 0
+        ? rawMaxByteSize
+        : undefined;
 
     let currentCanvas = sourceCanvas;
 
     // 1. 尺寸安全护栏校验与初次缩放
-    if (currentCanvas.width > maxWidth || currentCanvas.height > maxHeight) {
+    if (
+      currentCanvas.width > 0 &&
+      currentCanvas.height > 0 &&
+      (currentCanvas.width > maxWidth || currentCanvas.height > maxHeight)
+    ) {
       const scale = Math.min(maxWidth / currentCanvas.width, maxHeight / currentCanvas.height);
       currentCanvas = ImageCompressionPipeline.scaleCanvas(
         currentCanvas,

@@ -78,8 +78,14 @@ export interface CropperWatermarkOptions {
   color?: string;
   /** 水印字号大小（像素），默认按画布尺寸自适应计算 */
   fontSize?: number;
+  /** 水印字体族，默认系统无衬线字体栈 */
+  fontFamily?: string;
   /** 水印倾斜旋转角度（度），默认 -22 度 */
   rotate?: number;
+  /** 平铺水印水平额外间距（像素），默认 80 */
+  gapX?: number;
+  /** 平铺水印垂直额外间距（像素），默认按字号自适应 */
+  gapY?: number;
   /** 是否全图网格平铺重复，默认 true */
   repeat?: boolean;
 }
@@ -176,6 +182,12 @@ export interface AtengCropperModalProps extends AtengCropperProps {
   confirmText?: string;
   /** 取消按钮文本，默认 "取消" */
   cancelText?: string;
+  /** 点击遮罩层是否允许关闭，默认 true */
+  closeOnClickModal?: boolean;
+  /** 按 Escape 键是否允许关闭，默认 true */
+  closeOnPressEscape?: boolean;
+  /** Teleport 挂载目标，默认 "body" */
+  teleportTo?: string | HTMLElement;
   /** 圆形模式下是否执行物理透明 Alpha 切片，默认 true */
   clipCircle?: boolean;
 }
@@ -230,6 +242,8 @@ export interface UseCropperReturn {
   reset: () => void;
   /** 清除裁剪区域 */
   clear: () => void;
+  /** 容器尺寸变化后触发画布自适应重绘 */
+  resize: () => void;
   /** 多轨导出：二进制 Blob */
   exportBlob: (options?: CropperExportOptions) => Promise<Blob>;
   /** 多轨导出：带类型 File */
@@ -285,6 +299,8 @@ export interface AtengCropperExpose {
   reset: () => void;
   /** 清除裁剪区域 */
   clear: () => void;
+  /** 容器尺寸变化后触发画布自适应重绘 */
+  resize: () => void;
   /** 多轨导出：二进制 Blob */
   exportBlob: (options?: CropperExportOptions) => Promise<Blob>;
   /** 多轨导出：带类型 File */

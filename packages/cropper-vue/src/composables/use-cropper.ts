@@ -95,6 +95,40 @@ export function useCropper(
 ): UseCropperReturn {
   const blobGuard = new BlobUrlGuard();
   const cropperInstance = shallowRef<Cropper | null>(null);
+  let activeManagedUrl: string | null = null;
+  let replaceToken = 0;
+  let isDisposed = false;
+
+  /**
+   * 清洗导出文件名，移除路径分隔符与非法控制字符。
+   */
+  const sanitizeFileName = (rawName: string | undefined, ext: string): string => {
+    const withoutControls = Array.from(rawName ?? '')
+      .filter(ch => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) !== 0x7f)
+      .join('');
+    const cleaned = withoutControls
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/^\.+|\.+$/g, '')
+      .trim();
+    if (!cleaned) {
+      return `cropped-${Date.now()}${ext}`;
+    }
+    return cleaned.includes('.') ? cleaned : `${cleaned}${ext}`;
+  };
+
+  /**
+   * 解析最终导出格式：物理圆形透明切片禁止收敛为不支持 Alpha 通道的 JPEG。
+   */
+  const resolveExportFormat = (
+    options?: CropperExportOptions,
+  ): 'image/png' | 'image/jpeg' | 'image/webp' => {
+    const optShape = toValue(rawOptions)?.shape;
+    const isCircleClip = optShape === 'circle' && options?.clipCircle !== false;
+    if (isCircleClip) {
+      return options?.format === 'image/webp' ? 'image/webp' : 'image/png';
+    }
+    return options?.format ?? 'image/png';
+  };
 
   // 只读响应式状态
   const ready = ref(false);
@@ -194,6 +228,9 @@ export function useCropper(
       minCropBoxWidth: opt.minCropBoxWidth,
       minCropBoxHeight: opt.minCropBoxHeight,
       ready(event) {
+        if (isDisposed || !cropperInstance.value) {
+          return;
+        }
         ready.value = true;
         loading.value = false;
         zoomRatio.value = 1;
@@ -201,6 +238,9 @@ export function useCropper(
         opt.onReady?.(event as CustomEvent);
       },
       crop(event) {
+        if (isDisposed || !cropperInstance.value) {
+          return;
+        }
         syncCropData();
         opt.onCrop?.(event as CustomEvent);
       },
@@ -217,6 +257,7 @@ export function useCropper(
    * 确定性销毁实例并释放跟踪的全部临时资源。
    */
   const destroy = (): void => {
+    replaceToken += 1;
     if (cropperInstance.value) {
       try {
         cropperInstance.value.destroy();
@@ -225,6 +266,7 @@ export function useCropper(
       }
       cropperInstance.value = null;
     }
+    activeManagedUrl = null;
     ready.value = false;
     loading.value = false;
     blobGuard.revokeAll();
@@ -234,7 +276,10 @@ export function useCropper(
    * 缩放相对倍率。
    */
   const zoom = (ratio: number): void => {
-    zoomRatio.value = Math.max(0.1, zoomRatio.value + ratio);
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio)) {
+      return;
+    }
+    zoomRatio.value = Math.max(0.1, Math.min(10, zoomRatio.value + ratio));
     if (cropperInstance.value) {
       cropperInstance.value.zoom(ratio);
     }
@@ -244,9 +289,13 @@ export function useCropper(
    * 缩放到绝对倍率。
    */
   const zoomTo = (ratio: number): void => {
-    zoomRatio.value = Math.max(0.1, ratio);
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio)) {
+      return;
+    }
+    const clamped = Math.max(0.1, Math.min(10, ratio));
+    zoomRatio.value = clamped;
     if (cropperInstance.value) {
-      cropperInstance.value.zoomTo(ratio);
+      cropperInstance.value.zoomTo(clamped);
     }
   };
 
@@ -254,6 +303,9 @@ export function useCropper(
    * 相对旋转指定角度（正数为顺时针，负数为逆时针）。
    */
   const rotate = (degree: number): void => {
+    if (typeof degree !== 'number' || !Number.isFinite(degree)) {
+      return;
+    }
     rotateAngle.value = (rotateAngle.value + degree) % 360;
     if (cropperInstance.value) {
       cropperInstance.value.rotate(degree);
@@ -265,6 +317,9 @@ export function useCropper(
    * 旋转到指定绝对角度。
    */
   const rotateTo = (degree: number): void => {
+    if (typeof degree !== 'number' || !Number.isFinite(degree)) {
+      return;
+    }
     rotateAngle.value = degree % 360;
     if (cropperInstance.value) {
       cropperInstance.value.rotateTo(degree);
@@ -318,25 +373,42 @@ export function useCropper(
   };
 
   /**
-   * 动态替换图片源。
+   * 动态替换图片源（自动回收上一轮内部托管的临时 Blob URL）。
    */
   const replace = async (source: CropperSource): Promise<void> => {
     if (!source) {
       destroy();
       return;
     }
+    if (isDisposed) {
+      return;
+    }
 
+    const currentToken = ++replaceToken;
     loading.value = true;
+
+    const previousUrl = activeManagedUrl;
     let url: string;
 
     if (source instanceof Blob) {
       url = blobGuard.create(source);
+      activeManagedUrl = url;
     } else {
       url = source;
+      activeManagedUrl = null;
+    }
+
+    // 换图时立即释放上一张内部创建的临时 Blob URL，避免反复换图导致内存堆积
+    if (previousUrl && previousUrl !== url) {
+      blobGuard.revoke(previousUrl);
     }
 
     const imageEl = imageRef.value;
-    if (!imageEl) {
+    if (!imageEl || currentToken !== replaceToken || isDisposed) {
+      if (activeManagedUrl === url) {
+        blobGuard.revoke(url);
+        activeManagedUrl = null;
+      }
       loading.value = false;
       return;
     }
@@ -376,6 +448,64 @@ export function useCropper(
   };
 
   /**
+   * 在容器尺寸变化或 KeepAlive 唤醒后重绘适配画布几何尺寸（保留正常裁剪态，塌缩时自动 reset 自愈）。
+   */
+  const resize = (): void => {
+    const cropper = cropperInstance.value;
+    if (!cropper || !ready.value || isDisposed) {
+      return;
+    }
+    const parentEl = imageRef.value?.parentElement;
+    if (parentEl && (parentEl.offsetWidth <= 0 || parentEl.offsetHeight <= 0)) {
+      return;
+    }
+    try {
+      const resizable = cropper as unknown as {
+        resize?: () => void;
+        getCanvasData?: () => { width: number; height: number };
+      };
+      const beforeBox = cropper.getCropBoxData();
+      const beforeData = cropper.getData(true);
+      const alreadyCollapsed =
+        !Number.isFinite(beforeBox.width) ||
+        !Number.isFinite(beforeBox.height) ||
+        beforeBox.width < 8 ||
+        beforeBox.height < 8 ||
+        beforeData.width < 4 ||
+        beforeData.height < 4;
+
+      if (alreadyCollapsed) {
+        cropper.reset();
+        syncCropData();
+        return;
+      }
+
+      if (typeof resizable.resize === 'function') {
+        resizable.resize();
+      }
+
+      // 防止 cropperjs 在 KeepAlive 隐藏/剧烈缩放后把画布与裁切框乘 0 塌缩
+      const afterBox = cropper.getCropBoxData();
+      const afterCanvas = resizable.getCanvasData?.();
+      const containerW = parentEl?.offsetWidth ?? 0;
+      const collapsed =
+        !Number.isFinite(afterBox.width) ||
+        !Number.isFinite(afterBox.height) ||
+        afterBox.width < 8 ||
+        afterBox.height < 8 ||
+        (afterCanvas !== undefined && (afterCanvas.width < 8 || afterCanvas.height < 8)) ||
+        (afterCanvas !== undefined && containerW > 0 && afterCanvas.width > containerW * 1.15);
+
+      if (collapsed) {
+        cropper.reset();
+      }
+      syncCropData();
+    } catch {
+      // 忽略底层已拆卸异常
+    }
+  };
+
+  /**
    * 导出为 HTMLCanvasElement。
    */
   const exportCanvas = (options?: CropperExportOptions): HTMLCanvasElement => {
@@ -383,10 +513,21 @@ export function useCropper(
       throw new Error('Cropper 实例尚未就绪，无法执行 Canvas 导出操作。');
     }
 
+    const resolvedFormat = resolveExportFormat(options);
     const opt: Cropper.GetCroppedCanvasOptions = {
-      maxWidth: options?.maxWidth ?? 4096,
-      maxHeight: options?.maxHeight ?? 4096,
-      fillColor: options?.fillColor ?? (options?.format === 'image/jpeg' ? '#ffffff' : undefined),
+      maxWidth:
+        typeof options?.maxWidth === 'number' &&
+        Number.isFinite(options.maxWidth) &&
+        options.maxWidth > 0
+          ? options.maxWidth
+          : 4096,
+      maxHeight:
+        typeof options?.maxHeight === 'number' &&
+        Number.isFinite(options.maxHeight) &&
+        options.maxHeight > 0
+          ? options.maxHeight
+          : 4096,
+      fillColor: options?.fillColor ?? (resolvedFormat === 'image/jpeg' ? '#ffffff' : undefined),
     };
 
     return CanvasTaintGuard.guard(() => {
@@ -417,10 +558,7 @@ export function useCropper(
    */
   const exportBlob = async (options?: CropperExportOptions): Promise<Blob> => {
     const canvas = exportCanvas(options);
-    const optShape = toValue(rawOptions)?.shape;
-    const format =
-      options?.format ??
-      (optShape === 'circle' && options?.clipCircle !== false ? 'image/png' : 'image/png');
+    const format = resolveExportFormat(options);
 
     return CanvasTaintGuard.guardAsync(async () => {
       const compressionResult = await ImageCompressionPipeline.compress(canvas, {
@@ -436,19 +574,11 @@ export function useCropper(
    */
   const exportFile = async (fileName?: string, options?: CropperExportOptions): Promise<File> => {
     const blob = await exportBlob(options);
-    const optShape = toValue(rawOptions)?.shape;
-    const format =
-      options?.format ??
-      (optShape === 'circle' && options?.clipCircle !== false ? 'image/png' : 'image/png');
+    const format = resolveExportFormat(options);
     const ext = format === 'image/jpeg' ? '.jpg' : format === 'image/webp' ? '.webp' : '.png';
-    const finalName =
-      fileName && typeof fileName === 'string'
-        ? fileName.includes('.')
-          ? fileName
-          : `${fileName}${ext}`
-        : `cropped-${Date.now()}${ext}`;
+    const finalName = sanitizeFileName(fileName, ext);
 
-    return new File([blob], finalName, { type: blob.type });
+    return new File([blob], finalName, { type: blob.type || format });
   };
 
   /**
@@ -456,35 +586,51 @@ export function useCropper(
    */
   const exportDataUrl = (options?: CropperExportOptions): string => {
     const canvas = exportCanvas(options);
-    const optShape = toValue(rawOptions)?.shape;
-    const format =
-      options?.format ??
-      (optShape === 'circle' && options?.clipCircle !== false ? 'image/png' : 'image/png');
-    const quality = options?.quality ?? 0.92;
+    const format = resolveExportFormat(options);
+    const rawQuality = options?.quality;
+    const quality =
+      typeof rawQuality === 'number' && Number.isFinite(rawQuality)
+        ? Math.min(1, Math.max(0.1, rawQuality))
+        : 0.92;
 
     return CanvasTaintGuard.guard(() => canvas.toDataURL(format, quality));
   };
 
   /**
-   * 导出完整结构体结果。
+   * 导出完整结构体结果（单次绘制与压缩流水线，避免 3 倍重复渲染与结果不一致）。
    */
   const exportResult = async (
     fileNameOrOptions?: string | CropperExportOptions,
-    rawOptions?: CropperExportOptions,
+    rawExportOptions?: CropperExportOptions,
   ): Promise<CropperResult> => {
     let fileName: string | undefined;
     let options: CropperExportOptions | undefined;
 
     if (typeof fileNameOrOptions === 'string') {
       fileName = fileNameOrOptions;
-      options = rawOptions;
+      options = rawExportOptions;
     } else {
       fileName = undefined;
-      options = fileNameOrOptions ?? rawOptions;
+      options = fileNameOrOptions ?? rawExportOptions;
     }
 
-    const [blob, file] = await Promise.all([exportBlob(options), exportFile(fileName, options)]);
-    const dataUrl = exportDataUrl(options);
+    const format = resolveExportFormat(options);
+    const ext = format === 'image/jpeg' ? '.jpg' : format === 'image/webp' ? '.webp' : '.png';
+    const canvas = exportCanvas(options);
+
+    const compressionResult = await CanvasTaintGuard.guardAsync(() =>
+      ImageCompressionPipeline.compress(canvas, {
+        ...options,
+        format,
+      }),
+    );
+
+    const blob = compressionResult.blob;
+    const finalName = sanitizeFileName(fileName, ext);
+    const file = new File([blob], finalName, { type: blob.type || format });
+    const dataUrl = CanvasTaintGuard.guard(() =>
+      compressionResult.canvas.toDataURL(format, compressionResult.quality),
+    );
 
     return {
       blob,
@@ -498,6 +644,7 @@ export function useCropper(
   // 严格在当前组件生命周期作用域销毁时释放
   if (getCurrentScope()) {
     onScopeDispose(() => {
+      isDisposed = true;
       destroy();
     });
   }
@@ -520,6 +667,7 @@ export function useCropper(
     replace,
     reset,
     clear,
+    resize,
     exportBlob,
     exportFile,
     exportDataUrl,
