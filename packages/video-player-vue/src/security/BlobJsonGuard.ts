@@ -196,8 +196,23 @@ export class BlobJsonGuard {
     }
     if (error && typeof error === 'object') {
       const errObj = error as Record<string, unknown>;
+      const rawErrorDetail =
+        typeof errObj.errorDetail === 'string' &&
+        errObj.errorDetail.trim() !== '' &&
+        errObj.errorDetail !== 'Exception'
+          ? errObj.errorDetail
+          : '';
+      const errorInfoObj =
+        errObj.errorInfo && typeof errObj.errorInfo === 'object'
+          ? (errObj.errorInfo as Record<string, unknown>)
+          : null;
+      const errorInfoMsg =
+        (errorInfoObj && typeof errorInfoObj.msg === 'string' && errorInfoObj.msg) ||
+        (errorInfoObj && typeof errorInfoObj.message === 'string' && errorInfoObj.message) ||
+        '';
       const extractedMsg =
-        (typeof errObj.errorDetail === 'string' && errObj.errorDetail) ||
+        rawErrorDetail ||
+        errorInfoMsg ||
         (typeof errObj.msg === 'string' && errObj.msg) ||
         (typeof errObj.message === 'string' && errObj.message) ||
         (typeof errObj.statusText === 'string' && errObj.statusText) ||

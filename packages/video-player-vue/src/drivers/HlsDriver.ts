@@ -97,20 +97,21 @@ export class HlsDriver {
       );
 
       hls.on(Events.ERROR, (_event: string, data: ErrorData) => {
-        if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              // 网络层故障，尝试调用 startLoad 恢复
-              hls.startLoad();
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              // 解码层故障，尝试恢复媒体管线
-              hls.recoverMediaError();
-              break;
-            default:
-              this.destroy();
-              break;
-          }
+        if (this.isDestroyed || !data.fatal) {
+          return;
+        }
+        switch (data.type) {
+          case Hls.ErrorTypes.NETWORK_ERROR:
+            // 网络层致命故障，尝试调用 startLoad 恢复
+            hls.startLoad();
+            break;
+          case Hls.ErrorTypes.MEDIA_ERROR:
+            // 解码层致命故障，尝试恢复媒体管线
+            hls.recoverMediaError();
+            break;
+          default:
+            this.destroy();
+            break;
         }
         onError?.(data);
       });

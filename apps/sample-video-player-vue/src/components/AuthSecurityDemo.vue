@@ -254,6 +254,7 @@ const onPlayerError = (err: BusinessException): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .player-wrapper {
@@ -275,6 +276,8 @@ const onPlayerError = (err: BusinessException): void => {
   justify-content: center;
   color: #94a3b8;
   gap: 12px;
+  padding: 16px;
+  text-align: center;
   background-color: #1e293b;
 }
 
@@ -286,35 +289,40 @@ const onPlayerError = (err: BusinessException): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .card {
-  background-color: #fff;
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
   border-radius: 8px;
   padding: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--vp-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .card-title-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .card-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--vp-text);
 }
 
 .card-hint {
   margin: 0;
   font-size: 13px;
-  color: #64748b;
+  color: var(--vp-text-muted);
   line-height: 1.5;
 }
 
@@ -326,13 +334,17 @@ const onPlayerError = (err: BusinessException): void => {
 
 .form-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .text-input {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
   padding: 8px 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--vp-border-strong);
+  background-color: var(--vp-surface-alt);
+  color: var(--vp-text);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
@@ -347,7 +359,7 @@ const onPlayerError = (err: BusinessException): void => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #475569;
+  color: var(--vp-text-secondary);
 }
 
 .status-dot {
@@ -355,6 +367,7 @@ const onPlayerError = (err: BusinessException): void => {
   height: 8px;
   border-radius: 50%;
   background-color: #94a3b8;
+  flex-shrink: 0;
 }
 
 .status-dot--active {
@@ -370,29 +383,29 @@ const onPlayerError = (err: BusinessException): void => {
 .code-header {
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--vp-text-secondary);
 }
 
 .code-block {
   margin: 0;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--vp-surface-alt);
+  border: 1px solid var(--vp-border);
   border-radius: 6px;
   padding: 10px;
   font-family: monospace;
   font-size: 12px;
-  color: #0f172a;
+  color: var(--vp-text);
   overflow-x: auto;
 }
 
 .url-box {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--vp-surface-alt);
+  border: 1px solid var(--vp-border);
   border-radius: 6px;
   padding: 8px 10px;
   font-family: monospace;
   font-size: 12px;
-  color: #2563eb;
+  color: var(--vp-accent-text);
   word-break: break-all;
 }
 
@@ -404,10 +417,10 @@ const onPlayerError = (err: BusinessException): void => {
 
 .btn {
   padding: 8px 14px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--vp-border-strong);
   border-radius: 6px;
-  background-color: #fff;
-  color: #334155;
+  background-color: var(--vp-surface-alt);
+  color: var(--vp-text-body);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -415,7 +428,7 @@ const onPlayerError = (err: BusinessException): void => {
 }
 
 .btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--vp-surface-hover);
 }
 
 .btn--primary {

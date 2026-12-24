@@ -374,10 +374,8 @@ describe('工单 #144 点播深水区特性测试套件', () => {
       highlightDiv.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
       expect(seekSpy).toHaveBeenCalledWith(15);
-      expect(wrapper.emitted('marker-click')).toBeTruthy();
+      expect(wrapper.emitted('marker-click')).toHaveLength(1);
       expect(wrapper.emitted('marker-click')?.[0]).toEqual([markers[0]]);
-      expect(wrapper.emitted('markerClick')).toBeTruthy();
-      expect(wrapper.emitted('markerClick')?.[0]).toEqual([markers[0]]);
     });
 
     it('useVideoPlaybackHistory 在 effectScope 销毁时应闭环清理定时器', () => {

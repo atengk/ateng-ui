@@ -323,6 +323,7 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
 
 .ptz-demo__main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: #0f172a;
@@ -336,6 +337,8 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid #1e293b;
@@ -359,6 +362,7 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .badge {
@@ -543,6 +547,8 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
   color: #64748b;
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .clear-btn:hover {
@@ -563,7 +569,8 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
 
 .protocol-item {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   align-items: center;
   line-height: 1.6;
   border-bottom: 1px solid #0f172a;
@@ -656,5 +663,32 @@ const formatProtocolDesc = (cmd: PtzCommand): string => {
   font-size: 11px;
   color: #94a3b8;
   cursor: pointer;
+}
+
+@media (max-width: 1024px) {
+  .ptz-demo {
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .ptz-demo__sidebar {
+    width: 100%;
+  }
+
+  .ptz-demo__video-wrapper {
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ptz-demo__main {
+    padding: 12px;
+  }
+
+  .mode-buttons {
+    flex-direction: column;
+  }
 }
 </style>

@@ -3,7 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231890ff'/%3E%3Cpolygon points='26,18 48,32 26,46' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
     <title>sample-video-player-vue - @atengk/video-player-vue 流媒体播放自验展厅</title>
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem('color-scheme');
+        } catch (e) {}
+        var isDark =
+          saved === 'dark' ||
+          (saved !== 'light' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('dark', isDark);
+        root.classList.toggle('light', !isDark);
+        root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          meta.setAttribute('content', isDark ? 'dark' : 'light');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

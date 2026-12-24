@@ -131,12 +131,14 @@ const handleGotoPreset = (item: PtzPresetItem): void => {
  * 添加并保存预置位。
  */
 const handleAddPreset = (): void => {
-  if (!newPresetName.value.trim()) {
-    newPresetName.value = `预置位 ${newPresetIndex.value}`;
-  }
+  const safeIndex =
+    Number.isInteger(newPresetIndex.value) && newPresetIndex.value > 0
+      ? newPresetIndex.value
+      : Math.max(0, ...props.presets.map(p => p.index)) + 1;
+  const finalName = newPresetName.value.trim() || `预置位 ${safeIndex}`;
   const item: PtzPresetItem = {
-    index: newPresetIndex.value,
-    name: newPresetName.value.trim(),
+    index: safeIndex,
+    name: finalName,
   };
 
   sendCommand('preset-set', {
@@ -146,7 +148,7 @@ const handleAddPreset = (): void => {
   emit('preset-add', item);
 
   // 步进索引并清空别名
-  newPresetIndex.value = Math.max(...props.presets.map(p => p.index), newPresetIndex.value) + 1;
+  newPresetIndex.value = Math.max(0, ...props.presets.map(p => p.index), safeIndex) + 1;
   newPresetName.value = '';
 };
 
@@ -682,6 +684,7 @@ const themeStyle = computed(() => ({
   padding: 4px 6px;
   font-size: 11px;
   outline: none;
+  min-width: 0;
 }
 
 .at-ptz-input:focus {

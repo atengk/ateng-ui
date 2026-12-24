@@ -152,14 +152,18 @@ export function useVideoSubtitles(
     return [];
   };
 
+  let switchSeq = 0;
+
   /**
    * 切换字幕轨道。
    */
   const switchSubtitle = async (idOrLang: string | null): Promise<void> => {
+    const currentSeq = ++switchSeq;
+    currentCue.value = null;
+
     if (idOrLang === null || idOrLang === '') {
       activeSubtitleId.value = null;
       cues.value = [];
-      currentCue.value = null;
       return;
     }
 
@@ -167,12 +171,15 @@ export function useVideoSubtitles(
     if (!matched) {
       activeSubtitleId.value = null;
       cues.value = [];
-      currentCue.value = null;
       return;
     }
 
     activeSubtitleId.value = matched.id;
     const parsedCues = await loadCues(matched);
+    // 竞态防线：快速并发切换轨道时丢弃过期响应，避免慢请求覆盖新轨字幕
+    if (currentSeq !== switchSeq) {
+      return;
+    }
     cues.value = parsedCues;
   };
 

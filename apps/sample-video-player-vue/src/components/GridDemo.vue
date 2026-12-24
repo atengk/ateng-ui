@@ -38,13 +38,13 @@ const createCameraPoster = (id: string, name: string, bg: string, tag: string) =
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
-// 实测国内极速秒开高可用 CDN 视频矩阵 (Video.js 海洋、W3C 科幻 Sintel、MDN 花卉、W3Schools 熊抓鱼、W3Schools 兔子、Artplayer 官方源，100% 免翻墙秒开)
+// 实测允许跨域播放（CORS 零报错）的公开高清测试视频源
 const verifiedVideoSources = [
   'https://vjs.zencdn.net/v/oceans.mp4',
-  'https://media.w3.org/2010/05/sintel/trailer.mp4',
   'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-  'https://www.w3schools.com/html/movie.mp4',
-  'https://www.w3schools.com/html/mov_bbb.mp4',
+  'https://artplayer.org/assets/sample/video.mp4',
+  'https://vjs.zencdn.net/v/oceans.mp4',
+  'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
   'https://artplayer.org/assets/sample/video.mp4',
 ];
 
@@ -348,9 +348,9 @@ const handleToggleMaximizeCurrent = () => {
           :gap="gridGap"
           :theme-color="themeColor"
           :autoplay="true"
-          @select="handleSelect"
-          @channel-dblclick="handleDoubleClick"
-          @restore="handleRestore"
+          @channel-select="handleSelect"
+          @channel-maximize="handleDoubleClick"
+          @channel-restore="handleRestore"
         >
           <!-- 自定义通道顶部标头插槽 -->
           <template #channel-header="{ channel, isActive, isMaximized }">
@@ -510,6 +510,7 @@ const handleToggleMaximizeCurrent = () => {
 
 .grid-demo__main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: #0f172a;
@@ -523,6 +524,8 @@ const handleToggleMaximizeCurrent = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid #1e293b;
@@ -617,6 +620,7 @@ const handleToggleMaximizeCurrent = () => {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+  min-width: 0;
 }
 
 .cam-badge {
@@ -625,6 +629,7 @@ const handleToggleMaximizeCurrent = () => {
   border-radius: 3px;
   background: rgba(56, 189, 248, 0.2);
   color: #38bdf8;
+  flex-shrink: 0;
 }
 
 .cam-badge--max {
@@ -728,6 +733,7 @@ const handleToggleMaximizeCurrent = () => {
 
 .control-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -862,5 +868,30 @@ const handleToggleMaximizeCurrent = () => {
   color: #475569;
   text-align: center;
   padding-top: 40px;
+}
+
+@media (max-width: 1024px) {
+  .grid-demo {
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .grid-demo__sidebar {
+    width: 100%;
+  }
+
+  .grid-demo__viewport {
+    height: 420px;
+  }
+}
+
+@media (max-width: 640px) {
+  .grid-demo__main {
+    padding: 12px;
+  }
+
+  .grid-demo__viewport {
+    height: 360px;
+  }
 }
 </style>

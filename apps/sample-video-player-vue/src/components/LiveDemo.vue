@@ -76,7 +76,9 @@ const onReady = (_engine: IVideoPlayerEngine): void => {
 };
 
 const onError = (err: unknown): void => {
-  const msg = err instanceof Error ? err.message : String(err);
+  const bizMsg =
+    err && typeof err === 'object' && 'msg' in err && typeof err.msg === 'string' ? err.msg : '';
+  const msg = bizMsg || (err instanceof Error ? err.message : String(err));
   addLog('error', `流传输捕获异常: ${msg}`);
 };
 </script>
@@ -231,6 +233,7 @@ const onError = (err: unknown): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .player-wrapper {
@@ -278,29 +281,34 @@ const onError = (err: unknown): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .card {
-  background-color: #fff;
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
   border-radius: 8px;
   padding: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--vp-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .card-title-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .card-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--vp-text);
 }
 
 .btn-group {
@@ -311,10 +319,10 @@ const onError = (err: unknown): void => {
 
 .btn {
   padding: 8px 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--vp-border-strong);
   border-radius: 6px;
-  background-color: #fff;
-  color: #334155;
+  background-color: var(--vp-surface-alt);
+  color: var(--vp-text-body);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -322,7 +330,7 @@ const onError = (err: unknown): void => {
 }
 
 .btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--vp-surface-hover);
 }
 
 .btn--primary {
@@ -361,7 +369,7 @@ const onError = (err: unknown): void => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #334155;
+  color: var(--vp-text-body);
   cursor: pointer;
 }
 
@@ -373,7 +381,7 @@ const onError = (err: unknown): void => {
 
 .form-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--vp-text-muted);
 }
 
 .range-slider {

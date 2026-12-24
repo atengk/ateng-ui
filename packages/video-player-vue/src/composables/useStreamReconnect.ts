@@ -9,11 +9,11 @@
  * @since 2026-10-26
  */
 
-import { onScopeDispose, ref, shallowRef, toValue } from 'vue';
+import { onScopeDispose, ref, shallowRef, toValue, type MaybeRefOrGetter } from 'vue';
 import type { StreamReconnectOptions, StreamReconnectReturn } from '../types';
 
 export function useStreamReconnect(
-  options: StreamReconnectOptions = {},
+  options: MaybeRefOrGetter<StreamReconnectOptions> = {},
   reconnectHandler?: () => void | Promise<void>,
 ): StreamReconnectReturn {
   const isReconnecting = ref(false);
@@ -24,6 +24,10 @@ export function useStreamReconnect(
 
   let timerHandle: ReturnType<typeof setTimeout> | null = null;
   let countdownHandle: ReturnType<typeof setInterval> | null = null;
+  let runGeneration = 0;
+  let isDisposed = false;
+
+  const resolveOptions = (): StreamReconnectOptions => toValue(options) ?? {};
 
   /**
    * 清除当前执行中的一切计时器。
@@ -44,6 +48,7 @@ export function useStreamReconnect(
    * 重置状态机至初始待机态。
    */
   const reset = (): void => {
+    runGeneration++;
     clearTimers();
     isReconnecting.value = false;
     retryCount.value = 0;
@@ -55,13 +60,14 @@ export function useStreamReconnect(
    * 计算下一次重试的指数退避等待延迟。
    */
   const calculateDelay = (attempt: number): number => {
-    const base = toValue(options.baseDelay ?? 1000);
-    const max = toValue(options.maxDelay ?? 10000);
+    const opts = resolveOptions();
+    const base = toValue(opts.baseDelay ?? 1000);
+    const max = toValue(opts.maxDelay ?? 10000);
     const exponential = base * Math.pow(2, attempt);
     let delay = Math.min(exponential, max);
 
     // 默认开启 ±20% 抖动 (Jitter)，避免多终端网络恢复时并发冲击直播源
-    if (options.jitter !== false) {
+    if (opts.jitter !== false) {
       const jitterFactor = 0.8 + Math.random() * 0.4;
       delay = Math.round(delay * jitterFactor);
     }
@@ -73,7 +79,12 @@ export function useStreamReconnect(
    * 触发一次自动重连尝试。
    */
   const triggerReconnect = (err?: unknown): void => {
-    const maxRetries = toValue(options.maxRetries ?? 5);
+    if (isDisposed) {
+      return;
+    }
+
+    const opts = resolveOptions();
+    const maxRetries = toValue(opts.maxRetries ?? 5);
 
     lastError.value = err ?? null;
 
@@ -82,7 +93,7 @@ export function useStreamReconnect(
       clearTimers();
       isReconnecting.value = false;
       hasFailed.value = true;
-      options.onFail?.(err);
+      opts.onFail?.(err);
       return;
     }
 
@@ -94,6 +105,7 @@ export function useStreamReconnect(
     clearTimers();
     isReconnecting.value = true;
 
+    const currentGen = runGeneration;
     const delay = calculateDelay(retryCount.value);
     const currentAttempt = retryCount.value + 1;
     remainingTime.value = delay;
@@ -101,6 +113,9 @@ export function useStreamReconnect(
     // 3. 启动倒计时指示器（每 100ms 更新一次）
     const startTime = Date.now();
     countdownHandle = setInterval(() => {
+      if (isDisposed || currentGen !== runGeneration) {
+        return;
+      }
       const elapsed = Date.now() - startTime;
       const left = Math.max(0, delay - elapsed);
       remainingTime.value = left;
@@ -113,16 +128,25 @@ export function useStreamReconnect(
         countdownHandle = null;
       }
       timerHandle = null;
+      if (isDisposed || currentGen !== runGeneration) {
+        return;
+      }
       remainingTime.value = 0;
       retryCount.value = currentAttempt;
-      options.onRetry?.(currentAttempt, delay, err);
+      resolveOptions().onRetry?.(currentAttempt, delay, err);
 
       try {
         if (reconnectHandler) {
           await reconnectHandler();
         }
+        if (isDisposed || currentGen !== runGeneration) {
+          return;
+        }
         isReconnecting.value = false;
       } catch (retryErr: unknown) {
+        if (isDisposed || currentGen !== runGeneration) {
+          return;
+        }
         // 本次重连尝试再度失败，继续下一轮指数退避
         isReconnecting.value = false;
         triggerReconnect(retryErr);
@@ -138,8 +162,10 @@ export function useStreamReconnect(
     triggerReconnect();
   };
 
-  // 确定性生命周期清理防线：在当前响应式作用域注销时 100% 释放计时器
+  // 确定性生命周期清理防线：在当前响应式作用域注销时 100% 释放计时器并阻断在途异步回调
   onScopeDispose(() => {
+    isDisposed = true;
+    runGeneration++;
     clearTimers();
   });
 

@@ -11,7 +11,7 @@
  * @since 2026-10-26
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   findCurrentCue,
   parseSrt,
@@ -22,6 +22,10 @@ import { useVideoSubtitles } from '../src/subtitles/useVideoSubtitles';
 import type { VideoSubtitleItem } from '../src/types';
 
 describe('工单 #148 多轨外挂字幕测试套件', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   const sampleVtt = `WEBVTT - 示例测试字幕
 
 1
@@ -200,6 +204,44 @@ Third subtitle block.
       expect(state.activeSubtitleId.value).toBeNull();
       expect(state.cues.value).toEqual([]);
       expect(state.currentText.value).toBe('');
+    });
+
+    it('4.4 并发切换异步字幕轨时应清空旧片元并丢弃过期响应', async () => {
+      const resolvers: Record<string, (text: string) => void> = {};
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          return new Promise<Response>(resolve => {
+            resolvers[url] = (text: string) =>
+              resolve({
+                ok: true,
+                text: async () => text,
+              } as Response);
+          });
+        }),
+      );
+
+      const asyncTracks: VideoSubtitleItem[] = [
+        { id: 'slow', label: '慢速轨', lang: 'zh-CN', url: 'https://mock.local/slow.vtt' },
+        { id: 'fast', label: '快速轨', lang: 'en-US', url: 'https://mock.local/fast.srt' },
+      ];
+
+      const state = useVideoSubtitles(() => asyncTracks);
+      const slowSwitch = state.switchSubtitle('slow');
+      const fastSwitch = state.switchSubtitle('fast');
+
+      // 快速轨先返回并立即生效
+      resolvers['https://mock.local/fast.srt']?.(sampleSrt);
+      await fastSwitch;
+      state.updateCurrentTime(2.0);
+      expect(state.activeSubtitleId.value).toBe('fast');
+      expect(state.currentText.value).toBe('Welcome to Ateng UI Video Player!');
+
+      // 慢速轨后返回，应被竞态序号丢弃，不得覆盖新轨 cues
+      resolvers['https://mock.local/slow.vtt']?.(sampleVtt);
+      await slowSwitch;
+      expect(state.activeSubtitleId.value).toBe('fast');
+      expect(state.cues.value[0]?.text).toBe('Welcome to Ateng UI Video Player!');
     });
   });
 });

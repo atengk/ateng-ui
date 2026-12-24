@@ -59,10 +59,11 @@
 在自验展厅与核心子包交付前，必须在本地依次执行并通过以下四道全真质量门禁：
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/video-player-vue --filter sample-video-player-vue typecheck && \
 pnpm --filter @atengk/video-player-vue --filter sample-video-player-vue lint && \
-pnpm --filter @atengk/video-player-vue test && \
-pnpm --filter sample-video-player-vue build
+pnpm --filter @atengk/video-player-vue --filter sample-video-player-vue test && \
+pnpm --filter @atengk/video-player-vue --filter sample-video-player-vue build
 ```
 
 > 详细原理机制、Props/Options 强类型契约清单与生产防御边界，请参阅核心子包权威真理源文档：[@atengk/video-player-vue README](../../packages/video-player-vue/README.md)。

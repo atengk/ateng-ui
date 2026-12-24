@@ -139,7 +139,6 @@ watch(
   () => subtitleState.activeSubtitle.value,
   newSub => {
     emit('subtitle-change', newSub);
-    emit('subtitleChange', newSub);
   },
 );
 
@@ -189,7 +188,7 @@ const reconnectConfig = computed<StreamReconnectOptions>(() => {
   return {};
 });
 
-const reconnectState = useStreamReconnect(reconnectConfig.value, async () => {
+const reconnectState = useStreamReconnect(reconnectConfig, async () => {
   await initPlayer();
 });
 
@@ -201,7 +200,19 @@ const formattedError = computed(() => {
 });
 
 let initCounter = 0;
+let switchCounter = 0;
 let isUnmounted = false;
+let probeAbortController: AbortController | null = null;
+
+/**
+ * 中止在途流媒体双态探测请求，避免切源或卸载后触发竞态回写。
+ */
+const abortPendingProbe = (): void => {
+  if (probeAbortController) {
+    probeAbortController.abort();
+    probeAbortController = null;
+  }
+};
 
 /**
  * 初始化底层播放引擎。
@@ -212,17 +223,23 @@ const initPlayer = async (): Promise<void> => {
   }
 
   const currentInitId = ++initCounter;
+  abortPendingProbe();
 
   // 1. 若存量已存在引擎实例，先彻底销毁清理（六步防线）
   destroyPlayer();
+
+  let currentProbeController: AbortController | null = null;
 
   try {
     errorState.value = null;
 
     // 2. 若开启前置流媒体双态探测，主动检测 401/403/500 JSON 异常
     if (props.probeStream && props.url) {
+      currentProbeController = new AbortController();
+      probeAbortController = currentProbeController;
       await BlobJsonGuard.probeMediaStream(props.url, {
         auth: props.auth,
+        signal: currentProbeController.signal,
       });
     }
 
@@ -270,6 +287,9 @@ const initPlayer = async (): Promise<void> => {
       },
       {
         onReady: async eng => {
+          if (currentInitId !== initCounter || isUnmounted) {
+            return;
+          }
           isReady.value = true;
           // 连接成功重置重连状态
           reconnectState.reset();
@@ -319,6 +339,9 @@ const initPlayer = async (): Promise<void> => {
           emit('ended');
         },
         onError: err => {
+          if (currentInitId !== initCounter || isUnmounted) {
+            return;
+          }
           const businessErr = BlobJsonGuard.toBusinessException(err);
           errorState.value = businessErr;
           emit('error', businessErr);
@@ -332,19 +355,29 @@ const initPlayer = async (): Promise<void> => {
         onFullscreenWeb: state => emit('fullscreenWeb', state),
         onMarkerClick: marker => {
           emit('marker-click', marker);
-          emit('markerClick', marker);
         },
       },
     );
 
     engineRef.value = engine;
   } catch (err: unknown) {
+    if (
+      currentInitId !== initCounter ||
+      isUnmounted ||
+      (err instanceof DOMException && err.name === 'AbortError')
+    ) {
+      return;
+    }
     const businessErr = BlobJsonGuard.toBusinessException(err);
     errorState.value = businessErr;
     emit('error', businessErr);
 
     if (props.reconnect !== false && !reconnectState.hasFailed.value) {
       reconnectState.triggerReconnect(businessErr);
+    }
+  } finally {
+    if (currentProbeController && probeAbortController === currentProbeController) {
+      probeAbortController = null;
     }
   }
 };
@@ -435,6 +468,10 @@ const handleFullscreenChange = (): void => {
 watch(
   () => props.url,
   async newUrl => {
+    const currentSwitchId = ++switchCounter;
+    abortPendingProbe();
+    errorState.value = null;
+
     if (!newUrl) {
       destroyPlayer();
       return;
@@ -443,19 +480,36 @@ watch(
       void initPlayer();
       return;
     }
-    // 若开启了流媒体双态安全探测，切源前执行前置嗅探
+    // 若开启了流媒体双态安全探测，切源前执行前置嗅探（携带 AbortSignal 防快速切源竞态）
     if (props.probeStream) {
+      const controller = new AbortController();
+      probeAbortController = controller;
       try {
         await BlobJsonGuard.probeMediaStream(newUrl, {
           auth: props.auth,
+          signal: controller.signal,
         });
       } catch (err: unknown) {
+        if (
+          currentSwitchId !== switchCounter ||
+          isUnmounted ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
         const businessErr = BlobJsonGuard.toBusinessException(err);
         errorState.value = businessErr;
         emit('error', businessErr);
         if (props.reconnect !== false && !reconnectState.hasFailed.value) {
           reconnectState.triggerReconnect(businessErr);
         }
+        return;
+      } finally {
+        if (probeAbortController === controller) {
+          probeAbortController = null;
+        }
+      }
+      if (currentSwitchId !== switchCounter || isUnmounted || !engineRef.value) {
         return;
       }
     }
@@ -473,6 +527,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   isUnmounted = true;
   initCounter++;
+  switchCounter++;
+  abortPendingProbe();
+  reconnectState.reset();
   destroyPlayer();
   document.removeEventListener('fullscreenchange', handleFullscreenChange);
   document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
@@ -746,8 +803,8 @@ defineExpose({
 .at-video-player:fullscreen,
 .at-video-player:-webkit-full-screen,
 .at-video-player--fullscreen {
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100dvw !important;
+  height: 100dvh !important;
   border-radius: 0 !important;
 }
 
@@ -957,6 +1014,7 @@ defineExpose({
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100% - 20px);
   z-index: 35;
   pointer-events: auto;
 }
@@ -964,8 +1022,8 @@ defineExpose({
 .at-video-player__resume-inner {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
+  gap: 8px;
+  padding: 6px 12px;
   background-color: rgba(15, 23, 42, 0.88);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -973,15 +1031,22 @@ defineExpose({
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   color: #f8fafc;
   font-size: 13px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .at-video-player__resume-icon {
   font-size: 14px;
+  flex-shrink: 0;
 }
 
 .at-video-player__resume-text {
   font-weight: 500;
   letter-spacing: 0.2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .at-video-player__resume-btn {
@@ -994,6 +1059,8 @@ defineExpose({
   padding: 2px 6px;
   border-radius: 4px;
   transition: all 0.2s;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .at-video-player__resume-btn:hover {

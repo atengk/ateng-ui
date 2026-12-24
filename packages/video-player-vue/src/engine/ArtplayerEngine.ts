@@ -49,6 +49,7 @@ export class ArtplayerEngine implements IVideoPlayerEngine {
   private isDestroyed = false;
   private abortController = new AbortController();
   private teardownHooks: Array<() => void> = [];
+  private driverTeardownHooks: Array<() => void> = [];
   private timers = new Set<ReturnType<typeof setTimeout> | ReturnType<typeof setInterval>>();
 
   constructor(
@@ -126,18 +127,20 @@ export class ArtplayerEngine implements IVideoPlayerEngine {
 
     // 默认内置 HLS 与 FLV 解封装驱动器，支持用户自定义 customType 扩展或覆盖
     const createHlsDriver = (video: HTMLVideoElement, url: string): void => {
+      this.destroyActiveDrivers();
       const driver = new HlsDriver(video, url, {
         autoplay: options.autoplay,
         auth: options.auth !== false,
         onError: err => this.handlers.onError?.(err),
       });
-      this.registerTeardownHook(() => driver.destroy());
+      this.driverTeardownHooks.push(() => driver.destroy());
     };
 
     const defaultCustomType: Record<string, (video: HTMLVideoElement, url: string) => void> = {
       m3u8: createHlsDriver,
       hls: createHlsDriver,
       flv: (video: HTMLVideoElement, url: string) => {
+        this.destroyActiveDrivers();
         const driver = new MpegtsDriver(video, url, {
           isLive: options.isLive ?? true,
           autoplay: options.autoplay,
@@ -146,7 +149,7 @@ export class ArtplayerEngine implements IVideoPlayerEngine {
           chaseThreshold: options.chaseThreshold ?? 3,
           onError: err => this.handlers.onError?.(err),
         });
-        this.registerTeardownHook(() => driver.destroy());
+        this.driverTeardownHooks.push(() => driver.destroy());
       },
     };
 
@@ -461,8 +464,25 @@ export class ArtplayerEngine implements IVideoPlayerEngine {
     }
   }
 
+  /**
+   * 销毁当前挂载的流媒体解封装驱动（HLS/FLV），避免切源后旧 MediaSource 继续霸占视频元素。
+   */
+  private destroyActiveDrivers(): void {
+    for (const hook of this.driverTeardownHooks) {
+      try {
+        hook();
+      } catch {
+        // 隔离单个驱动销毁异常
+      }
+    }
+    this.driverTeardownHooks = [];
+  }
+
   async switchUrl(url: string, type?: VideoPlayerType): Promise<void> {
     if (this.artInstance) {
+      // 切源前必须先释放存量流媒体驱动，防止旧 Hls/Mpegts 管道残留 blob: 或持续触发错误
+      this.destroyActiveDrivers();
+      this.artInstance.option.type = type && type !== 'auto' ? type : '';
       if (type && type !== 'auto') {
         this.artInstance.type = type;
       }
@@ -537,7 +557,8 @@ export class ArtplayerEngine implements IVideoPlayerEngine {
     // 1. 中断飞行中请求
     this.abortController.abort();
 
-    // 2. 触发解封装器卸载钩子
+    // 2. 触发流媒体驱动与解封装器卸载钩子
+    this.destroyActiveDrivers();
     for (const hook of this.teardownHooks) {
       try {
         hook();

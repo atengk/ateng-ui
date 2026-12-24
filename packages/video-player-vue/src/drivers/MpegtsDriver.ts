@@ -130,6 +130,9 @@ export class MpegtsDriver {
 
     // 4. 监听底层解封装与网络异常
     player.on(mpegts.Events.ERROR, (errorType: string, errorDetail: string, errorInfo: unknown) => {
+      if (this.isDestroyed) {
+        return;
+      }
       onError?.({ errorType, errorDetail, errorInfo });
     });
 

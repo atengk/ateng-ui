@@ -160,9 +160,8 @@ describe('工单 #146 多路分屏协同矩阵测试套件', () => {
       await cells[1].trigger('click');
 
       expect(cells[1].classes()).toContain('at-video-grid__cell--active');
-      expect(wrapper.emitted('channel-select')).toBeTruthy();
+      expect(wrapper.emitted('channel-select')).toHaveLength(1);
       expect(wrapper.emitted('channel-select')?.[0]?.[0]).toMatchObject({ id: 'cam-2' });
-      expect(wrapper.emitted('channelSelect')).toBeTruthy();
     });
   });
 

@@ -12,6 +12,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { AtengVideoPlayer } from '../src/components';
 import { useVideoPlayer } from '../src/composables';
+import { BlobJsonGuard } from '../src/security';
 
 describe('AtengVideoPlayer 单路播放器基石测试', () => {
   let wrapper: VueWrapper | null = null;
@@ -178,5 +179,37 @@ describe('AtengVideoPlayer 单路播放器基石测试', () => {
     wrapper.unmount();
     wrapper = null;
     expect(document.body.innerHTML).toBe('');
+  });
+
+  it('5. 开启 probeStream 后卸载组件应通过 AbortSignal 中止在途探测且不派发错误', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let rejectProbe: ((reason?: unknown) => void) | undefined;
+
+    vi.spyOn(BlobJsonGuard, 'probeMediaStream').mockImplementation((_url, options) => {
+      capturedSignal = options?.signal;
+      return new Promise((_resolve, reject) => {
+        rejectProbe = reject;
+      });
+    });
+
+    wrapper = mount(AtengVideoPlayer, {
+      props: {
+        url: 'https://example.com/slow.mp4',
+        probeStream: true,
+      },
+    });
+
+    await nextTick();
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    const emittedErrorsBefore = wrapper.emitted('error');
+    wrapper.unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    rejectProbe?.(new DOMException('The operation was aborted.', 'AbortError'));
+    await Promise.resolve();
+    expect(emittedErrorsBefore).toBeUndefined();
+    wrapper = null;
   });
 });

@@ -564,18 +564,19 @@ const handleSeekTo = (sec: number) => {
 }
 
 .danmaku-demo__header {
-  background: #ffffff;
+  background: var(--vp-surface);
+  border: 1px solid var(--vp-border);
   padding: 20px 24px;
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--vp-shadow);
 }
 
 .danmaku-demo__badge {
   display: inline-block;
   font-size: 12px;
   font-weight: 600;
-  color: #3b82f6;
-  background: #eff6ff;
+  color: var(--vp-accent-text);
+  background: var(--vp-accent-soft);
   padding: 4px 10px;
   border-radius: 12px;
   margin-bottom: 8px;
@@ -584,22 +585,23 @@ const handleSeekTo = (sec: number) => {
 .danmaku-demo__header h2 {
   margin: 0 0 8px 0;
   font-size: 20px;
-  color: #0f172a;
+  color: var(--vp-text);
 }
 
 .danmaku-demo__desc {
   margin: 0;
   font-size: 14px;
-  color: #475569;
+  color: var(--vp-text-secondary);
   line-height: 1.6;
 }
 
 .danmaku-demo__desc code {
-  background-color: #f1f5f9;
-  color: #0284c7;
+  background-color: var(--vp-surface-alt);
+  color: var(--vp-accent-text);
   padding: 2px 6px;
   border-radius: 4px;
   font-family: monospace;
+  word-break: break-all;
 }
 
 .danmaku-demo__grid {
@@ -622,6 +624,7 @@ const handleSeekTo = (sec: number) => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 /* 保证播放器视口维持 16:9 饱满高宽比 */
@@ -735,8 +738,8 @@ const handleSeekTo = (sec: number) => {
 }
 
 .sender-input {
-  flex: 1;
-  min-width: 180px;
+  flex: 1 1 180px;
+  min-width: 0;
   background: #0f172a;
   border: 1px solid #334155;
   color: #f1f5f9;
@@ -770,11 +773,12 @@ const handleSeekTo = (sec: number) => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .panel-tab-bar {
   display: flex;
-  background-color: #e2e8f0;
+  background-color: var(--vp-surface-muted);
   padding: 3px;
   border-radius: 6px;
 }
@@ -786,23 +790,24 @@ const handleSeekTo = (sec: number) => {
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--vp-text-muted);
   cursor: pointer;
   border-radius: 4px;
   transition: all 0.2s;
 }
 
 .panel-tab-btn--active {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  background: var(--vp-surface);
+  color: var(--vp-text);
+  box-shadow: var(--vp-shadow);
 }
 
 .control-card {
-  background: #ffffff;
+  background: var(--vp-surface);
+  border: 1px solid var(--vp-border);
   border-radius: 8px;
   padding: 18px 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--vp-shadow);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -812,17 +817,19 @@ const handleSeekTo = (sec: number) => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-weight: 600;
   font-size: 15px;
-  color: #0f172a;
-  border-bottom: 1px solid #f1f5f9;
+  color: var(--vp-text);
+  border-bottom: 1px solid var(--vp-border);
   padding-bottom: 10px;
 }
 
 .toggle-btn {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #059669;
+  background: var(--vp-toggle-bg);
+  border: 1px solid var(--vp-toggle-border);
+  color: var(--vp-toggle-color);
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
@@ -831,9 +838,9 @@ const handleSeekTo = (sec: number) => {
 }
 
 .toggle-btn--off {
-  background: #fef2f2;
-  border-color: #fecaca;
-  color: #dc2626;
+  background: var(--vp-toggle-off-bg);
+  border-color: var(--vp-toggle-off-border);
+  color: var(--vp-toggle-off-color);
 }
 
 .slider-row {
@@ -845,7 +852,7 @@ const handleSeekTo = (sec: number) => {
 .slider-row .label,
 .sub-label {
   font-size: 13px;
-  color: #475569;
+  color: var(--vp-text-secondary);
   font-weight: 500;
 }
 
@@ -860,9 +867,9 @@ const handleSeekTo = (sec: number) => {
 }
 
 .mini-btn {
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #475569;
+  background: var(--vp-surface-alt);
+  border: 1px solid var(--vp-border);
+  color: var(--vp-text-secondary);
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
@@ -871,7 +878,7 @@ const handleSeekTo = (sec: number) => {
 }
 
 .mini-btn:hover {
-  background: #e2e8f0;
+  background: var(--vp-surface-hover);
 }
 
 .mini-btn--active {
@@ -885,7 +892,8 @@ const handleSeekTo = (sec: number) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #f8fafc;
+  background: var(--vp-surface-alt);
+  border: 1px solid var(--vp-border);
   padding: 10px 12px;
   border-radius: 6px;
 }
@@ -898,7 +906,7 @@ const handleSeekTo = (sec: number) => {
 
 .check-item {
   font-size: 13px;
-  color: #334155;
+  color: var(--vp-text-body);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -908,12 +916,12 @@ const handleSeekTo = (sec: number) => {
 .filter-tip {
   margin: 4px 0 0 0;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--vp-text-muted);
 }
 
 .filter-tip code {
-  color: #ef4444;
-  background: #fee2e2;
+  color: var(--vp-danger-chip-color);
+  background: var(--vp-danger-chip-bg);
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -924,9 +932,9 @@ const handleSeekTo = (sec: number) => {
 }
 
 .btn--outline {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #475569;
+  background: var(--vp-surface-alt);
+  border: 1px solid var(--vp-border-strong);
+  color: var(--vp-text-secondary);
   padding: 6px 14px;
   border-radius: 4px;
   font-size: 13px;
@@ -934,8 +942,8 @@ const handleSeekTo = (sec: number) => {
 }
 
 .btn--outline:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: var(--vp-surface-hover);
+  border-color: var(--vp-text-muted);
 }
 
 .subtitle-selector,
@@ -961,11 +969,11 @@ const handleSeekTo = (sec: number) => {
 }
 
 .info-card {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: var(--vp-accent-soft);
+  border: 1px solid var(--vp-info-border);
   padding: 12px 16px;
   border-radius: 8px;
-  color: #1e3a8a;
+  color: var(--vp-info-text);
 }
 
 .info-card h4 {
@@ -978,5 +986,23 @@ const handleSeekTo = (sec: number) => {
   padding-left: 18px;
   font-size: 12px;
   line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .danmaku-demo__header {
+    padding: 14px 16px;
+  }
+
+  .danmaku-demo__header h2 {
+    font-size: 17px;
+  }
+
+  .sender-input {
+    flex-basis: 100%;
+  }
+
+  .control-card {
+    padding: 14px;
+  }
 }
 </style>

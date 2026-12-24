@@ -202,7 +202,11 @@ const startFloating = (): void => {
       const dy = Math.round((Math.random() - 0.5) * 2 * range);
       currentTranslate.value = { x: dx, y: dy };
       if (watermarkElRef.value) {
+        isSelfHealing = true;
         watermarkElRef.value.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        void nextTick(() => {
+          isSelfHealing = false;
+        });
       }
     },
     Math.max(props.floatInterval, 1000),
@@ -225,7 +229,6 @@ const triggerTamperAlert = (type: 'style' | 'removal'): void => {
     timestamp: Date.now(),
   };
   emit('watermark-tampered', detail);
-  emit('watermarkTampered', detail);
 };
 
 /**

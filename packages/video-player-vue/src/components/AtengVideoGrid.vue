@@ -110,7 +110,6 @@ const getCellLayoutClass = (index: number): string => {
 const handleCellClick = (channel: VideoGridDisplayItem): void => {
   gridState.selectChannel(channel.id);
   emit('channel-select', channel);
-  emit('channelSelect', channel);
 };
 
 // 双击独占放大 / 还原事件
@@ -120,10 +119,8 @@ const handleCellDblClick = (channel: VideoGridDisplayItem): void => {
 
   if (willMaximize) {
     emit('channel-maximize', channel);
-    emit('channelMaximize', channel);
   } else {
     emit('channel-restore');
-    emit('channelRestore');
   }
 };
 
@@ -132,7 +129,6 @@ const handleKeyDown = (event: KeyboardEvent): void => {
   if (event.key === 'Escape' && gridState.maximizedChannelId.value !== null) {
     gridState.restoreGrid();
     emit('channel-restore');
-    emit('channelRestore');
   }
 };
 
@@ -141,7 +137,6 @@ watch(
   () => gridState.layout.value,
   newLayout => {
     emit('layout-change', newLayout);
-    emit('layoutChange', newLayout);
   },
 );
 

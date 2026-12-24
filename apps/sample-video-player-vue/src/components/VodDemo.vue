@@ -236,29 +236,30 @@ const handleToggleWebFullscreen = () => {
 }
 
 .vod-demo__console {
-  background-color: #fff;
-  border: 1px solid #e8e8e8;
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
   border-radius: 8px;
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .vod-demo__console h3 {
   margin: 0;
   font-size: 16px;
-  color: #1f2937;
+  color: var(--vp-text);
 }
 
 .vod-demo__status-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  background-color: #f8fafc;
+  background-color: var(--vp-surface-alt);
   padding: 12px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--vp-border);
 }
 
 .status-pill {
@@ -268,12 +269,12 @@ const handleToggleWebFullscreen = () => {
 }
 
 .status-pill .label {
-  color: #64748b;
+  color: var(--vp-text-muted);
 }
 
 .status-pill .val {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--vp-text);
 }
 
 .status-pill .val--active {
@@ -295,16 +296,16 @@ const handleToggleWebFullscreen = () => {
 
 .group-title {
   font-size: 13px;
-  color: #475569;
+  color: var(--vp-text-secondary);
   min-width: 80px;
 }
 
 .btn {
   padding: 6px 12px;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  background-color: #fff;
-  color: #334155;
+  border: 1px solid var(--vp-border-strong);
+  background-color: var(--vp-surface-alt);
+  color: var(--vp-text-body);
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;
@@ -339,28 +340,28 @@ const handleToggleWebFullscreen = () => {
 
 .vod-demo__screenshot-box {
   margin-top: 12px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed var(--vp-border);
   padding-top: 12px;
 }
 
 .vod-demo__screenshot-box h4 {
   margin: 0 0 8px 0;
   font-size: 13px;
-  color: #475569;
+  color: var(--vp-text-secondary);
 }
 
 .screenshot-img {
   max-width: 100%;
   max-height: 180px;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--vp-border-strong);
 }
 
 .vod-demo__screenshot-tip {
   margin-top: 12px;
-  background-color: #fffbeb;
-  border: 1px solid #fef3c7;
-  color: #b45309;
+  background-color: var(--vp-warn-bg);
+  border: 1px solid var(--vp-warn-border);
+  color: var(--vp-warn-text);
   padding: 10px 14px;
   border-radius: 6px;
   font-size: 13px;
@@ -369,5 +370,15 @@ const handleToggleWebFullscreen = () => {
 
 .vod-demo__screenshot-tip p {
   margin: 0;
+}
+
+@media (max-width: 768px) {
+  .vod-demo__console {
+    padding: 14px;
+  }
+
+  .group-title {
+    min-width: 100%;
+  }
 }
 </style>
