@@ -49,8 +49,14 @@ export class TransportQueue {
   };
 
   constructor(options?: TransportQueueOptions) {
-    this._batchSize = options?.batchSize ?? 10;
-    this._flushInterval = options?.flushInterval ?? 3000;
+    this._batchSize =
+      typeof options?.batchSize === 'number' && Number.isFinite(options.batchSize)
+        ? Math.max(1, Math.floor(options.batchSize))
+        : 10;
+    this._flushInterval =
+      typeof options?.flushInterval === 'number' && Number.isFinite(options.flushInterval)
+        ? Math.max(0, options.flushInterval)
+        : 3000;
     this._reportUrl = options?.reportUrl;
 
     if (typeof options?.reporter === 'function') {
@@ -183,8 +189,10 @@ export class TransportQueue {
       }
     }
 
-    // 2. 兜底异步执行（尽可能触发请求）
-    void this._reporter(batch);
+    // 2. 兜底异步执行（隔离异常，避免产生未捕获 Promise 拒付引发二次告警风暴）
+    void this._reporter(batch).catch(err => {
+      console.error('[@atengk/monitor] Emergency transport reporter failed:', err);
+    });
   }
 
   /**

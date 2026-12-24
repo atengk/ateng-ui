@@ -10,6 +10,12 @@ import type { MonitorKernelInstance, MonitorPlugin } from '../types/plugin';
 import { sanitizeUrl } from '../sanitizer/pii';
 import { isMonitorReportRequest } from '../transport/transport';
 
+export {
+  createCoreAxiosMonitorInterceptor,
+  type AxiosLikeInstance,
+  type CoreAxiosMonitorInterceptor,
+} from './network-axios';
+
 /**
  * 网络通信嗅探插件配置选项。
  */
@@ -28,68 +34,6 @@ export interface NetworkPluginOptions {
 
   /** 是否在 HTTP 响应状态码 >= 400 时自动派发 HTTP_ERROR 监控事件，默认 true */
   recordHttpError?: boolean;
-}
-
-/**
- * 契约兼容的 Axios 实例鸭子类型，保持 L0 纯粹无 Axios 运行时依赖。
- */
-export interface AxiosLikeInstance {
-  interceptors: {
-    request?: {
-      use: (
-        onFulfilled?: (config: unknown) => unknown,
-        onRejected?: (error: unknown) => unknown,
-      ) => number;
-      eject?: (id: number) => void;
-    };
-    response: {
-      use: (
-        onFulfilled?: (response: unknown) => unknown,
-        onRejected?: (error: unknown) => unknown,
-      ) => number;
-      eject?: (id: number) => void;
-    };
-  };
-}
-
-/**
- * Axios 监控协同拦截器门面。
- */
-export interface CoreAxiosMonitorInterceptor {
-  /** 响应成功拦截处理器 */
-  responseInterceptor: <T = unknown>(response: T) => T;
-
-  /** 响应异常拦截处理器 */
-  responseErrorInterceptor: (error: unknown) => Promise<never>;
-
-  /** 一键安装至指定的 Axios 实例中，返回确定性注销句柄 */
-  install: (axiosInstance: AxiosLikeInstance) => () => void;
-}
-
-/**
- * 从对象或响应头中提取 TraceId。
- *
- * @param data 响应数据体
- * @param headers 响应头实体
- * @returns 提取到的分布式链路追踪 ID
- */
-function extractTraceId(data: unknown, headers: unknown): string | undefined {
-  if (headers && typeof headers === 'object') {
-    const h = headers as Record<string, unknown>;
-    const headerTrace = h['x-trace-id'] || h['trace-id'] || h['x-request-id'] || h['X-Trace-Id'];
-    if (typeof headerTrace === 'string' && headerTrace) {
-      return headerTrace;
-    }
-  }
-
-  if (data && typeof data === 'object') {
-    const d = data as Record<string, unknown>;
-    if (typeof d.traceId === 'string' && d.traceId) {
-      return d.traceId;
-    }
-  }
-
-  return undefined;
 }
 
 /**
@@ -114,60 +58,6 @@ function isIgnoredUrl(url: string, ignoreUrls?: Array<string | RegExp>): boolean
   }
 
   return false;
-}
-
-/**
- * 创建面向 @atengk/core Axios 实例的 TraceId 全链路串联拦截器。
- *
- * @param kernel 监控微内核实例
- * @returns CoreAxiosMonitorInterceptor 拦截器适配器
- */
-export function createCoreAxiosMonitorInterceptor(
-  kernel: MonitorKernelInstance,
-): CoreAxiosMonitorInterceptor {
-  const syncTraceId = (traceId?: string): void => {
-    if (traceId && kernel) {
-      kernel.contextStore.setTag('traceId', traceId);
-    }
-  };
-
-  const responseInterceptor = <T = unknown>(response: T): T => {
-    if (response && typeof response === 'object') {
-      const respRecord = response as { data?: unknown; headers?: unknown };
-      const traceId = extractTraceId(respRecord.data, respRecord.headers);
-      syncTraceId(traceId);
-    }
-    return response;
-  };
-
-  const responseErrorInterceptor = async (error: unknown): Promise<never> => {
-    if (error && typeof error === 'object') {
-      const errRecord = error as {
-        response?: { data?: unknown; headers?: unknown };
-        traceId?: string;
-      };
-      const traceId =
-        extractTraceId(errRecord.response?.data, errRecord.response?.headers) || errRecord.traceId;
-      syncTraceId(traceId);
-    }
-    return Promise.reject(error);
-  };
-
-  const install = (axiosInstance: AxiosLikeInstance): (() => void) => {
-    const id = axiosInstance.interceptors.response.use(
-      responseInterceptor,
-      responseErrorInterceptor,
-    );
-    return () => {
-      axiosInstance.interceptors.response.eject?.(id);
-    };
-  };
-
-  return {
-    responseInterceptor,
-    responseErrorInterceptor,
-    install,
-  };
 }
 
 /**
@@ -223,9 +113,9 @@ export function createNetworkPlugin(options?: NetworkPluginOptions): MonitorPlug
         });
       };
 
-      // 1. 代理原生 window.fetch
+      // 1. 代理原生 window.fetch（保留未绑定原引用，确保 teardown 无损还原）
       if (enableFetch && typeof window.fetch === 'function') {
-        originalFetch = window.fetch.bind(window);
+        originalFetch = window.fetch;
 
         window.fetch = async function (
           input: RequestInfo | URL,
@@ -276,7 +166,7 @@ export function createNetworkPlugin(options?: NetworkPluginOptions): MonitorPlug
             isMonitorReportRequest(url, headersMap, effectiveReportUrl) ||
             isIgnoredUrl(url, ignoreUrls)
           ) {
-            return originalFetch(input, init);
+            return originalFetch.call(window, input, init);
           }
 
           const startTime =
@@ -285,7 +175,7 @@ export function createNetworkPlugin(options?: NetworkPluginOptions): MonitorPlug
               : Date.now();
 
           try {
-            const response = await originalFetch(input, init);
+            const response = await originalFetch.call(window, input, init);
             const duration = Math.round(
               (typeof performance !== 'undefined' && typeof performance.now === 'function'
                 ? performance.now()
@@ -476,7 +366,7 @@ export function createNetworkPlugin(options?: NetworkPluginOptions): MonitorPlug
 
             kernel.emit<NetworkPayload>({
               type: 'network',
-              level: status >= 400 || status === 0 ? 'warn' : 'info',
+              level: status === 0 ? 'error' : status >= 400 ? 'warn' : 'info',
               payload: {
                 url: sanitizeUrl(meta.url),
                 method: meta.method,

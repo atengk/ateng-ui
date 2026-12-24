@@ -51,6 +51,14 @@ describe('PII Sanitizer', () => {
       expect(sanitizeUrl('')).toBe('');
       expect(sanitizeUrl(null as unknown as string)).toBe('');
     });
+
+    it('遇到非法百分号编码 Query 键时不得抛出 URIError', () => {
+      const malformed = 'https://example.com/path?%E0%A4%A=1&token=secret999&bad%=ok';
+      expect(() => sanitizeUrl(malformed)).not.toThrow();
+      expect(sanitizeUrl(malformed)).toBe(
+        'https://example.com/path?%E0%A4%A=1&token=******&bad%=ok',
+      );
+    });
   });
 
   describe('sanitizeHeaders', () => {

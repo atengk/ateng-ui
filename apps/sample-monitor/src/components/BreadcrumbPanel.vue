@@ -6,7 +6,7 @@
  * @since 2026-10-31
  */
 
-import { ref } from 'vue';
+import { ref, onUnmounted } from 'vue';
 import {
   ElButton,
   ElInput,
@@ -20,9 +20,11 @@ import { setupSampleMonitor } from '../monitor';
 import type { BreadcrumbItem } from '@atengk/monitor';
 
 const monitor = setupSampleMonitor();
+const initialUrl = typeof window !== 'undefined' ? window.location.href : '/';
 const testInput = ref('普通用户输入内容');
 const passwordInput = ref('MyPassword123456');
 const breadcrumbs = ref<BreadcrumbItem[]>([]);
+let isUnmounted = false;
 
 const refreshBreadcrumbs = () => {
   const plugin = monitor.getPlugin('breadcrumb') as
@@ -66,6 +68,9 @@ const replayTimeline = async () => {
 
   const total = Math.min(breadcrumbs.value.length, 8);
   for (let i = total - 1; i >= 0; i--) {
+    if (isUnmounted) {
+      return;
+    }
     activeReplayIndex.value = i;
     await new Promise(resolve => setTimeout(resolve, 600));
   }
@@ -74,6 +79,13 @@ const replayTimeline = async () => {
   isReplaying.value = false;
   ElMessage.success('用户行为轨迹回放演示完毕！');
 };
+
+onUnmounted(() => {
+  isUnmounted = true;
+  if (typeof window !== 'undefined' && window.location.href !== initialUrl) {
+    window.history.replaceState(null, '', initialUrl);
+  }
+});
 </script>
 
 <template>

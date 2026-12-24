@@ -8,6 +8,7 @@
 import type { ErrorPayload } from '../types/event';
 import type { MonitorKernelInstance, MonitorPlugin } from '../types/plugin';
 import { safeStringify } from '../utils/format';
+import { sanitizeUrl } from '../sanitizer/pii';
 
 /**
  * 异常收集插件配置选项。
@@ -206,7 +207,7 @@ export function createErrorPlugin(options?: ErrorPluginOptions): MonitorPlugin {
             category: 'js',
             name: errName,
             message: msg,
-            filename: typeof source === 'string' ? source : undefined,
+            filename: typeof source === 'string' ? sanitizeUrl(source) : undefined,
             lineno,
             colno,
             stack,
@@ -240,7 +241,7 @@ export function createErrorPlugin(options?: ErrorPluginOptions): MonitorPlugin {
           if (isResourceError) {
             if (!opts.enableResourceError) return;
 
-            const resourceUrl = target.src || target.href || '';
+            const resourceUrl = sanitizeUrl(target.src || target.href || '');
             const selector = getElementSelector(target);
             const tagName = target.tagName ? target.tagName.toLowerCase() : 'element';
 
@@ -275,7 +276,7 @@ export function createErrorPlugin(options?: ErrorPluginOptions): MonitorPlugin {
             category: 'js',
             name: errorObj?.name || 'Error',
             message: event.message || errorObj?.message || 'Script error',
-            filename: event.filename,
+            filename: event.filename ? sanitizeUrl(event.filename) : undefined,
             lineno: event.lineno,
             colno: event.colno,
             stack: errorObj?.stack,

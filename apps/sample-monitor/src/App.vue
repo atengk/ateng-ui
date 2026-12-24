@@ -63,23 +63,27 @@ const activeTab = ref('fault');
   background-color: var(--el-bg-color-page);
 }
 .app-header {
-  height: 60px;
+  min-height: 60px;
+  height: auto;
   background-color: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   align-items: center;
-  padding: 0 24px;
+  padding: 10px 24px;
 }
 .header-content {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 .logo-area {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 .logo-title {
   font-size: 18px;
@@ -95,6 +99,17 @@ const activeTab = ref('fault');
   margin: 0 auto;
   width: 100%;
   padding: 20px;
+}
+@media (max-width: 680px) {
+  .app-header {
+    padding: 10px 12px;
+  }
+  .logo-title {
+    font-size: 15px;
+  }
+  .app-main {
+    padding: 12px;
+  }
 }
 .demo-tabs {
   margin-bottom: 24px;

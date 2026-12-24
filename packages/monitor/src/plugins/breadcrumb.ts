@@ -207,27 +207,30 @@ export function createBreadcrumbPlugin(
               : Date.now();
 
           const completeRoute = (duration: number): void => {
+            const safeFrom = sanitizeUrl(from);
+            const safeTo = sanitizeUrl(to);
+
             // 自动派发 PAGE_VIEW 虚拟页面切换事件
             kernel.emit({
               type: 'custom',
               level: 'info',
               payload: {
                 name: 'PAGE_VIEW',
-                from: sanitizeUrl(from),
-                to: sanitizeUrl(to),
+                from: safeFrom,
+                to: safeTo,
                 trigger,
                 duration,
               },
             });
 
-            // 记录一条 route 行为面包屑
+            // 记录一条 route 行为面包屑（严格脱敏敏感 Query 参数）
             addBreadcrumb({
               type: 'route',
               category: 'navigation',
-              message: `Route to ${to} (from ${from}) [${duration}ms]`,
+              message: `Route to ${safeTo} (from ${safeFrom}) [${duration}ms]`,
               data: {
-                from: sanitizeUrl(from),
-                to: sanitizeUrl(to),
+                from: safeFrom,
+                to: safeTo,
                 trigger,
                 duration,
               },

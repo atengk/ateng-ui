@@ -148,11 +148,20 @@ const restoreNormal = () => {
   margin-bottom: 16px;
 }
 .sandbox-view {
+  position: relative;
+  overflow: hidden;
   min-height: 120px;
   border: 1px dashed var(--el-border-color);
   border-radius: 6px;
   padding: 16px;
   background: var(--el-fill-color-light);
+}
+.loading-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-primary);
+  font-size: 13px;
 }
 .content-box h4 {
   margin: 0 0 8px 0;
@@ -164,7 +173,12 @@ const restoreNormal = () => {
 }
 .skeleton-line {
   height: 20px;
-  background: linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%);
+  background: linear-gradient(
+    90deg,
+    var(--el-fill-color) 25%,
+    var(--el-fill-color-darker) 50%,
+    var(--el-fill-color) 75%
+  );
   background-size: 200% 100%;
   animation: loading 1.5s infinite;
   border-radius: 4px;

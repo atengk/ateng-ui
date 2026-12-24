@@ -20,7 +20,11 @@ import {
 } from 'element-plus';
 import { sampleState, clearMonitorEvents } from '../state';
 import { setupSampleMonitor } from '../monitor';
-import { createCoreAxiosMonitorInterceptor, type NetworkPayload } from '@atengk/monitor';
+import {
+  createCoreAxiosMonitorInterceptor,
+  safeStringify,
+  type NetworkPayload,
+} from '@atengk/monitor';
 
 const monitor = setupSampleMonitor();
 const selectedCategory = ref<string>('all');
@@ -50,10 +54,26 @@ const getTagType = (type: string): '' | 'success' | 'warning' | 'info' | 'danger
   return TAG_TYPE_MAP[type] || 'info';
 };
 
+// 格式化 JSON 载荷（优先美化缩进，循环引用时回退 safeStringify）
+const formatEventJson = (event: unknown): string => {
+  try {
+    return JSON.stringify(event, null, 2);
+  } catch {
+    return safeStringify(event, '{}');
+  }
+};
+
+// 同步读取 ContextStore 中的真实 TraceId
+const syncActiveTraceFromContext = (): void => {
+  const tagTrace = monitor.contextStore.getContext().tags?.traceId;
+  if (typeof tagTrace === 'string' && tagTrace) {
+    simulatedTraceId.value = tagTrace;
+  }
+};
+
 // 模拟 Axios 协同拦截器注入并提取后端 MDC TraceId
 const simulateAxiosTrace = () => {
   const newTrace = `trace-mdc-${Math.floor(Math.random() * 90000 + 10000)}`;
-  simulatedTraceId.value = newTrace;
 
   const interceptor = createCoreAxiosMonitorInterceptor(monitor);
 
@@ -68,15 +88,16 @@ const simulateAxiosTrace = () => {
   };
   const uninstall = interceptor.install(mockAxiosInstance);
 
-  // 2. 模拟真实服务端响应：自动从 Result<T>.traceId 与 x-trace-id 请求头提取注入
+  // 2. 模拟真实服务端响应：自动从 Result<T>.traceId 与 X-Trace-Id 请求头提取注入
   interceptor.responseInterceptor({
     status: 200,
-    headers: { 'x-trace-id': newTrace },
+    headers: { 'X-Trace-Id': newTrace },
     data: { code: 200, data: { status: 'healthy' }, msg: 'success', traceId: newTrace },
   });
 
-  // 3. 执行注销解绑，验证对称语义
+  // 3. 执行注销解绑，验证对称语义并回读 ContextStore
   uninstall();
+  syncActiveTraceFromContext();
 
   // 手动派发一条携带 traceId 的网络事件
   monitor.emit<NetworkPayload>({
@@ -112,6 +133,7 @@ const simulateAxiosTrace = () => {
             <el-option label="网络通信" value="network" />
             <el-option label="性能体验" value="performance" />
             <el-option label="白屏感知" value="white_screen" />
+            <el-option label="熔断/生命周期" value="lifecycle" />
             <el-option label="自定义/其他" value="custom" />
           </el-select>
           <el-button type="primary" size="small" plain @click="simulateAxiosTrace">
@@ -164,7 +186,7 @@ const simulateAxiosTrace = () => {
             </div>
           </template>
 
-          <pre class="json-payload">{{ JSON.stringify(event, null, 2) }}</pre>
+          <pre class="json-payload">{{ formatEventJson(event) }}</pre>
         </el-collapse-item>
       </el-collapse>
     </div>
@@ -178,8 +200,10 @@ const simulateAxiosTrace = () => {
 }
 .terminal-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 .header-left {
   display: flex;
@@ -192,6 +216,7 @@ const simulateAxiosTrace = () => {
 }
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -236,12 +261,13 @@ const simulateAxiosTrace = () => {
   margin-right: 12px;
 }
 .json-payload {
-  background: var(--el-fill-color-darker);
-  color: #a9b7c6;
+  background: #0f172a;
+  color: #e2e8f0;
   padding: 12px;
   border-radius: 4px;
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
+  line-height: 1.5;
   max-height: 250px;
   overflow: auto;
   margin: 0;

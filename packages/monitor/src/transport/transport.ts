@@ -18,6 +18,22 @@ export const MONITOR_SKIP_HEADER = 'X-Ateng-Monitor-Skip';
  * @param reportUrl 监控上报网关地址
  * @returns 是否应当在网络采集插件中跳过忽略
  */
+/**
+ * 安全序列化事件批次 JSON（容错循环引用对象，避免整批上报因单字段环引用静默丢失）。
+ */
+function serializeEvents(events: MonitorEvent[]): string {
+  const seen = new WeakSet<object>();
+  return JSON.stringify(events, (_key, value: unknown) => {
+    if (value && typeof value === 'object') {
+      if (seen.has(value)) {
+        return '[Circular]';
+      }
+      seen.add(value);
+    }
+    return value;
+  });
+}
+
 export function isMonitorReportRequest(
   url?: string,
   headers?: Record<string, string>,
@@ -25,7 +41,11 @@ export function isMonitorReportRequest(
 ): boolean {
   if (headers) {
     for (const [key, val] of Object.entries(headers)) {
-      if (key.toLowerCase() === MONITOR_SKIP_HEADER.toLowerCase() && val === 'true') {
+      if (
+        key.toLowerCase() === MONITOR_SKIP_HEADER.toLowerCase() &&
+        typeof val === 'string' &&
+        val.trim().toLowerCase() === 'true'
+      ) {
         return true;
       }
     }
@@ -55,7 +75,7 @@ export function sendBeaconTransport(url: string, events: MonitorEvent[]): boolea
 
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
     try {
-      const data = JSON.stringify(events);
+      const data = serializeEvents(events);
       // 使用标准 application/json Blob 包装，防止部分后端解析非标准表单
       const blob = new Blob([data], { type: 'application/json' });
       return navigator.sendBeacon(url, blob);
@@ -84,7 +104,7 @@ export async function fetchTransport(url: string, events: MonitorEvent[]): Promi
     try {
       const response = await fetch(url, {
         method: 'POST',
-        body: JSON.stringify(events),
+        body: serializeEvents(events),
         keepalive: true,
         headers: {
           'Content-Type': 'application/json',
@@ -135,7 +155,7 @@ export function xhrTransport(url: string, events: MonitorEvent[]): Promise<boole
         resolve(false);
       };
 
-      xhr.send(JSON.stringify(events));
+      xhr.send(serializeEvents(events));
     } catch {
       resolve(false);
     }

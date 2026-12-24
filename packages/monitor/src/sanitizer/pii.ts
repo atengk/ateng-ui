@@ -87,7 +87,13 @@ export function sanitizeUrl(
     }
 
     const key = pair.slice(0, eqIdx);
-    const lowerKey = decodeURIComponent(key).toLowerCase();
+    let decodedKey = key;
+    try {
+      decodedKey = decodeURIComponent(key);
+    } catch {
+      // 非法百分号编码（如 %E0%A4%A）时回退原键名，杜绝 URIError 击穿监控上报链
+    }
+    const lowerKey = decodedKey.toLowerCase();
 
     if (keySet.has(lowerKey)) {
       sanitizedPairs.push(`${key}=******`);

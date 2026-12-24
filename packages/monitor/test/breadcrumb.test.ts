@@ -290,5 +290,16 @@ describe('BreadcrumbPlugin', () => {
 
       expect(breadcrumbPlugin.getBreadcrumbs().length).toBe(0);
     });
+
+    it('路由面包屑 message 中的敏感 Query 参数应当强制脱敏', async () => {
+      window.history.pushState(null, '', '/auth/callback?token=super_secret&tab=home');
+      await new Promise(resolve => setTimeout(resolve, 30));
+
+      const routeItems = breadcrumbPlugin.getBreadcrumbs().filter(b => b.type === 'route');
+      expect(routeItems.length).toBeGreaterThanOrEqual(1);
+      const lastRoute = routeItems[routeItems.length - 1];
+      expect(lastRoute?.message).not.toContain('super_secret');
+      expect(lastRoute?.message).toContain('token=******');
+    });
   });
 });

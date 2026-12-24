@@ -7,6 +7,19 @@
 
 import type { PerformancePayload } from '../types/event';
 import type { MonitorKernelInstance, MonitorPlugin } from '../types/plugin';
+import {
+  calculateRating,
+  extractNavigationMetrics,
+  type LongTaskAttribution,
+  type NavigationMetrics,
+} from './performance-metrics';
+
+export {
+  calculateRating,
+  extractNavigationMetrics,
+  type LongTaskAttribution,
+  type NavigationMetrics,
+};
 
 /** 扩展宿主 Window 接口以安全访问 PerformanceObserver */
 interface WindowWithPerformance extends Window {
@@ -51,42 +64,6 @@ interface RawLargestContentfulPaintEntry extends PerformanceEntry {
 }
 
 /**
- * 导航链路关键阶段耗时指标实体 (Navigation Timing)。
- */
-export interface NavigationMetrics {
-  /** DNS 解析耗时 (毫秒) */
-  dns: number;
-  /** TCP 握手耗时 (毫秒) */
-  tcp: number;
-  /** SSL/TLS 加密握手耗时 (毫秒) */
-  ssl: number;
-  /** 首字节网络到达耗时 (毫秒) */
-  ttfb: number;
-  /** 响应报文内容传输下载耗时 (毫秒) */
-  download: number;
-  /** DOM 树构建解析耗时 (毫秒) */
-  domParse: number;
-  /** DOM 就绪时间 (毫秒) */
-  domReady: number;
-  /** 页面整体完全加载耗时 (毫秒) */
-  load: number;
-}
-
-/**
- * 主线程长任务归因信息。
- */
-export interface LongTaskAttribution {
-  name: string;
-  entryType: string;
-  startTime: number;
-  duration: number;
-  containerType?: string;
-  containerSrc?: string;
-  containerId?: string;
-  containerName?: string;
-}
-
-/**
  * 性能插件配置选项。
  */
 export interface PerformancePluginOptions {
@@ -104,85 +81,6 @@ export interface PerformancePluginOptions {
 
   /** 性能事件采样率 (0.0 ~ 1.0)，默认 1.0 (全量采集) */
   sampleRate?: number;
-}
-
-/**
- * 根据 Google 官方标准计算各项性能指标的体验评级。
- *
- * @param name 性能指标名称
- * @param value 指标数值
- * @returns 评级 ('good' | 'needs-improvement' | 'poor')
- */
-export function calculateRating(
-  name: string,
-  value: number,
-): 'good' | 'needs-improvement' | 'poor' {
-  switch (name.toUpperCase()) {
-    case 'FCP':
-      return value <= 1800 ? 'good' : value <= 3000 ? 'needs-improvement' : 'poor';
-    case 'LCP':
-      return value <= 2500 ? 'good' : value <= 4000 ? 'needs-improvement' : 'poor';
-    case 'CLS':
-      return value <= 0.1 ? 'good' : value <= 0.25 ? 'needs-improvement' : 'poor';
-    case 'FID':
-      return value <= 100 ? 'good' : value <= 300 ? 'needs-improvement' : 'poor';
-    case 'INP':
-      return value <= 200 ? 'good' : value <= 500 ? 'needs-improvement' : 'poor';
-    case 'TTFB':
-      return value <= 800 ? 'good' : value <= 1800 ? 'needs-improvement' : 'poor';
-    case 'NAVIGATION':
-      return value <= 2500 ? 'good' : value <= 4000 ? 'needs-improvement' : 'poor';
-    case 'LONGTASK':
-      return value < 200 ? 'needs-improvement' : 'poor';
-    case 'JANK':
-    case 'JANK_WARNING':
-      return 'poor';
-    default:
-      return 'good';
-  }
-}
-
-/**
- * 从 PerformanceNavigationTiming 实体中解析各阶段通信与渲染耗时。
- *
- * @param entry 导航条目
- * @returns 阶段耗时集合
- */
-export function extractNavigationMetrics(entry: PerformanceNavigationTiming): NavigationMetrics {
-  const domainLookupStart = entry.domainLookupStart || 0;
-  const domainLookupEnd = entry.domainLookupEnd || 0;
-  const connectStart = entry.connectStart || 0;
-  const secureConnectionStart =
-    typeof entry.secureConnectionStart === 'number' ? entry.secureConnectionStart : 0;
-  const connectEnd = entry.connectEnd || 0;
-  const requestStart = entry.requestStart || 0;
-  const responseStart = entry.responseStart || 0;
-  const responseEnd = entry.responseEnd || 0;
-  const domInteractive = entry.domInteractive || 0;
-  const domContentLoadedEventEnd = entry.domContentLoadedEventEnd || 0;
-  const loadEventEnd = entry.loadEventEnd || 0;
-  const startTime = entry.startTime || 0;
-
-  const dns = Math.max(0, Math.round(domainLookupEnd - domainLookupStart));
-  const tcp = Math.max(0, Math.round(connectEnd - connectStart));
-  const ssl =
-    secureConnectionStart > 0 ? Math.max(0, Math.round(connectEnd - secureConnectionStart)) : 0;
-  const ttfb = Math.max(0, Math.round(responseStart - requestStart));
-  const download = Math.max(0, Math.round(responseEnd - responseStart));
-  const domParse = Math.max(0, Math.round(domContentLoadedEventEnd - domInteractive));
-  const domReady = Math.max(0, Math.round(domContentLoadedEventEnd - startTime));
-  const load = Math.max(0, Math.round(loadEventEnd - startTime));
-
-  return {
-    dns,
-    tcp,
-    ssl,
-    ttfb,
-    download,
-    domParse,
-    domReady,
-    load,
-  };
 }
 
 /**

@@ -64,6 +64,12 @@ describe('Transport & Anti-Loop Protocol', () => {
           'X-Custom-Header': '123',
         }),
       ).toBe(false);
+
+      expect(
+        isMonitorReportRequest('https://api.example.com/data', {
+          [MONITOR_SKIP_HEADER]: ' TRUE ',
+        }),
+      ).toBe(true);
     });
 
     it('应当准确识别命中 reportUrl 端点的请求', () => {
@@ -311,6 +317,22 @@ describe('Transport & Anti-Loop Protocol', () => {
       expect(miss).toBe(false);
 
       void queue.destroy();
+    });
+
+    it('事件载荷含循环引用对象时 sendBeaconTransport 与 fetchTransport 不得抛错丢包', async () => {
+      const sendBeaconSpy = vi.fn().mockReturnValue(true);
+      vi.stubGlobal('navigator', { sendBeacon: sendBeaconSpy });
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const cyclic: Record<string, unknown> = { label: 'node' };
+      cyclic.self = cyclic;
+      const evt = createDummyEvent('cyclic-1');
+      evt.context.extra = { cyclic };
+
+      expect(sendBeaconTransport('https://apm.example.com', [evt])).toBe(true);
+      expect(await fetchTransport('https://apm.example.com', [evt])).toBe(true);
+      expect(fetchSpy.mock.calls[0]?.[1]?.body).toContain('[Circular]');
     });
   });
 });

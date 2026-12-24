@@ -56,6 +56,15 @@ export class ErrorDeduplicator {
       };
     }
 
+    // 长会话下惰性淘汰过期指纹记录，防止 Map 无限增长泄漏内存
+    if (this._records.size >= 200) {
+      for (const [key, item] of this._records) {
+        if (now - item.lastTime >= this._windowMs) {
+          this._records.delete(key);
+        }
+      }
+    }
+
     // 首次出现或已超过时间窗口，开启新一轮计数
     this._records.set(fingerprint, {
       count: 1,

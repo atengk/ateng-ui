@@ -12,14 +12,29 @@ import { setupSampleMonitor } from '../monitor';
 import { captureVueError } from '@atengk/monitor';
 
 const monitor = setupSampleMonitor();
-const errorCount = ref(0);
+const errorCount = ref(monitor.circuitBreaker.errorCount);
+const isTripped = ref(monitor.circuitBreaker.isTripped);
 const injectedElements: Element[] = [];
+
+const syncBreakerState = () => {
+  errorCount.value = monitor.circuitBreaker.errorCount;
+  isTripped.value = monitor.circuitBreaker.isTripped;
+};
+
+// 重置会话级熔断断路器与去重窗口，便于继续演练
+const resetBreaker = () => {
+  monitor.circuitBreaker.reset();
+  monitor.deduplicator.clear();
+  syncBreakerState();
+  ElMessage.success('已重置会话熔断断路器与去重窗口');
+};
 
 // 1. 同步运行时异常
 const triggerSyncError = () => {
   setTimeout(() => {
     throw new ReferenceError('测试同步运行时异常: userProfile is not defined');
   }, 0);
+  setTimeout(syncBreakerState, 30);
   ElMessage.warning('已触发同步异常抛出');
 };
 
@@ -61,17 +76,18 @@ const triggerVueError = () => {
     { $options: { name: 'UserProfileView' } },
     'render function',
   );
+  syncBreakerState();
   ElMessage.warning('已模拟 Vue 组件运行时异常');
 };
 
 // 5. 高频连续异常触发熔断断路器
 const triggerBatchErrors = () => {
-  errorCount.value += 15;
   for (let i = 1; i <= 15; i++) {
     monitor.captureException(new Error(`高频风暴异常 #${i}`), {
       category: 'custom',
     });
   }
+  syncBreakerState();
   ElMessage.error('已批量触发 15 次异常，断路器应进入熔断保护态');
 };
 </script>
@@ -81,7 +97,12 @@ const triggerBatchErrors = () => {
     <template #header>
       <div class="card-header">
         <span class="title">1. 故障注入与异常熔断控制台</span>
-        <el-tag type="danger" effect="plain">Fault Injection & Circuit Breaker</el-tag>
+        <div class="header-tags">
+          <el-tag :type="isTripped ? 'danger' : 'success'" effect="light">
+            {{ isTripped ? '已熔断休眠' : '运行正常' }}
+          </el-tag>
+          <el-tag type="danger" effect="plain">Fault Injection & Circuit Breaker</el-tag>
+        </div>
       </div>
     </template>
 
@@ -97,6 +118,9 @@ const triggerBatchErrors = () => {
       <el-button type="danger" @click="triggerBatchErrors">
         连续抛错 15 次 (触发熔断断路器)
       </el-button>
+      <el-button type="success" plain @click="resetBreaker">
+        重置熔断器 ({{ errorCount }}/{{ monitor.circuitBreaker.maxErrors }})
+      </el-button>
     </div>
   </el-card>
 </template>
@@ -107,8 +131,16 @@ const triggerBatchErrors = () => {
 }
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+.header-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .title {
   font-weight: 600;
