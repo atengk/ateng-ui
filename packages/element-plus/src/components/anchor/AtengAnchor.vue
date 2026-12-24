@@ -118,6 +118,14 @@ const getTargetElement = (href: string): HTMLElement | null => {
 // 5. 点击定位与滚动监听（rAF 节流）
 let isScrollingByClick = false;
 let rafId: number | null = null;
+let clickScrollTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearClickScrollTimer = () => {
+  if (clickScrollTimer !== null) {
+    clearTimeout(clickScrollTimer);
+    clickScrollTimer = null;
+  }
+};
 
 const computeActiveAnchor = (emitEvent = true) => {
   if (!scrollContainer) return;
@@ -200,8 +208,10 @@ const scrollTo = (href: string) => {
     }
   }
 
-  setTimeout(() => {
+  clearClickScrollTimer();
+  clickScrollTimer = setTimeout(() => {
     isScrollingByClick = false;
+    clickScrollTimer = null;
     updateInkBar();
   }, 600);
 };
@@ -261,6 +271,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearClickScrollTimer();
+  isScrollingByClick = false;
   if (rafId !== null) {
     cancelAnimationFrame(rafId);
     rafId = null;

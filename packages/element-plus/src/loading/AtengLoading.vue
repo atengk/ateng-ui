@@ -14,6 +14,10 @@
 import { computed } from 'vue';
 import { useAntiFlicker } from '@atengk/vue';
 
+defineOptions({
+  name: 'AtengLoading',
+});
+
 export interface AtengLoadingProps {
   /**
    * 是否处于加载状态。
@@ -72,7 +76,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="at-loading-container">
+  <div class="at-loading-container" :aria-busy="isPending ? 'true' : undefined">
     <!-- 业务核心内容 (shimmer 模式下微弱半透虚化) -->
     <div
       class="at-loading__content"
@@ -87,8 +91,13 @@ defineExpose({
     </div>
 
     <!-- 2. 三点微波浪 (Wave Dots) -->
-    <div v-else-if="isPending && mode === 'dots'" class="at-loading-overlay" aria-hidden="true">
-      <div class="at-loader-wave-dots"><span /><span /><span /></div>
+    <div
+      v-else-if="isPending && mode === 'dots'"
+      class="at-loading-overlay"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="at-loader-wave-dots" aria-hidden="true"><span /><span /><span /></div>
       <span v-if="text" class="at-loading-text">{{ text }}</span>
     </div>
 

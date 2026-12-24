@@ -72,16 +72,25 @@ const COLLAPSE_FOLD_PATH =
   <AtengHeader class="at-pro-layout__header" :height="headerHeight">
     <template v-if="layout === 'side'">
       <div class="at-pro-layout__header-left">
-        <span
+        <button
           v-if="showCollapseTrigger"
+          type="button"
           class="at-pro-layout__collapse-btn"
-          title="折叠/展开菜单"
+          :title="collapsed ? '展开菜单' : '折叠菜单'"
+          :aria-label="collapsed ? '展开菜单' : '折叠菜单'"
+          :aria-expanded="!collapsed"
           @click="emit('toggleCollapse')"
         >
-          <svg viewBox="0 0 1024 1024" width="18" height="18" fill="currentColor">
+          <svg
+            viewBox="0 0 1024 1024"
+            width="18"
+            height="18"
+            fill="currentColor"
+            aria-hidden="true"
+          >
             <path :d="collapsed ? COLLAPSE_EXPAND_PATH : COLLAPSE_FOLD_PATH" />
           </svg>
-        </span>
+        </button>
         <slot name="headerLeft" />
         <div v-if="showBreadcrumb" class="at-pro-layout__breadcrumb">
           <slot name="breadcrumb">
@@ -105,16 +114,19 @@ const COLLAPSE_FOLD_PATH =
           <span class="at-pro-layout__title">{{ title }}</span>
         </slot>
       </div>
-      <span
+      <button
         v-if="showCollapseTrigger"
+        type="button"
         class="at-pro-layout__collapse-btn"
-        title="折叠/展开菜单"
+        :title="collapsed ? '展开菜单' : '折叠菜单'"
+        :aria-label="collapsed ? '展开菜单' : '折叠菜单'"
+        :aria-expanded="!collapsed"
         @click="emit('toggleCollapse')"
       >
-        <svg viewBox="0 0 1024 1024" width="18" height="18" fill="currentColor">
+        <svg viewBox="0 0 1024 1024" width="18" height="18" fill="currentColor" aria-hidden="true">
           <path :d="collapsed ? COLLAPSE_EXPAND_PATH : COLLAPSE_FOLD_PATH" />
         </svg>
-      </span>
+      </button>
       <div class="at-pro-layout__top-menu">
         <slot name="menu" :menu-data="topMenuData" mode="horizontal" :collapsed="false">
           <ProMenu

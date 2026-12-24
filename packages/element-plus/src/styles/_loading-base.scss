@@ -143,12 +143,18 @@
   }
 }
 
-:root.dark .at-loading-container .at-loading-overlay {
-  background-color: var(--el-mask-color, rgba(0, 0, 0, 0.8));
-}
-
+:root.dark .at-loading-container .at-loading-overlay,
 .dark .at-loading-container .at-loading-overlay {
   background-color: var(--at-loading-overlay-dark-bg, rgba(15, 23, 42, 0.8));
+}
+
+:root.dark .at-loading-container .at-loading-skeleton,
+.dark .at-loading-container .at-loading-skeleton {
+  background: var(--el-bg-color, #0c1017);
+
+  .at-loading-skeleton__item {
+    background: var(--el-fill-color-dark, #1e293b);
+  }
 }
 
 // 三维弹性跳跃波浪动效
@@ -210,5 +216,13 @@
 
   50% {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-loading-container .at-loading-shimmer-track .at-loading-shimmer-flow,
+  .at-loading-container .at-loading-skeleton__item,
+  .at-loader-wave-dots span {
+    animation: none;
   }
 }

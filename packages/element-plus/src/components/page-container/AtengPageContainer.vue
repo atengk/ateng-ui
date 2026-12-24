@@ -495,20 +495,28 @@ defineExpose({
             <div class="at-page-container__main-row">
               <div class="at-page-container__title-area">
                 <!-- 返回按钮 -->
-                <div
+                <button
                   v-if="showBack || $slots.back"
+                  type="button"
                   class="at-page-container__back-btn"
                   title="返回上一页"
+                  aria-label="返回上一页"
                   @click="handleBack"
                 >
                   <slot name="back">
-                    <svg viewBox="0 0 1024 1024" width="18" height="18" fill="currentColor">
+                    <svg
+                      viewBox="0 0 1024 1024"
+                      width="18"
+                      height="18"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
                       <path
                         d="M603.7 836.3a32 32 0 0 1-22.6-9.4l-288-288a32 32 0 0 1 0-45.3l288-288a32 32 0 1 1 45.3 45.3L360.6 512l265.8 261.4a32 32 0 0 1-22.7 62.9z"
                       />
                     </svg>
                   </slot>
-                </div>
+                </button>
 
                 <!-- 主标题 -->
                 <div class="at-page-container__title">
@@ -595,6 +603,8 @@ defineExpose({
                   type="button"
                   class="at-page-container__action-btn at-page-container__fullscreen-btn"
                   :title="isFullscreen ? '退出全屏 (ESC)' : '视口脱壳全屏'"
+                  :aria-label="isFullscreen ? '退出全屏' : '视口脱壳全屏'"
+                  :aria-pressed="isFullscreen"
                   @click="toggleFullscreen()"
                 >
                   <!-- 全屏图标 -->
@@ -604,13 +614,21 @@ defineExpose({
                     width="14"
                     height="14"
                     fill="currentColor"
+                    aria-hidden="true"
                   >
                     <path
                       d="M160 352V160h192v64H224v128h-64zm0 320v192h192v-64H224V672h-64zm704-320V160H672v64h128v128h64zm0 320v192H672v-64h128V672h64z"
                     />
                   </svg>
                   <!-- 还原图标 -->
-                  <svg v-else viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor">
+                  <svg
+                    v-else
+                    viewBox="0 0 1024 1024"
+                    width="14"
+                    height="14"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
                     <path
                       d="M384 192v192H192v-64h128V192h64zm0 640V640H192v64h128v128h64zm256-640v128h128v64H640V192h-64zm0 640v-128h128v-64H640v192h-64z"
                     />
@@ -737,16 +755,12 @@ defineExpose({
 }
 
 .at-page-container__header.has-blur {
-  background-color: var(--el-bg-color-overlay, rgba(255, 255, 255, 0.98));
-  border-bottom: 1px solid var(--el-border-color-light);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-:global(:root.dark .at-page-container__header.has-blur),
-:global(.dark .at-page-container__header.has-blur) {
-  background-color: var(--el-bg-color-overlay, rgba(20, 20, 20, 0.98));
-  border-bottom: 1px solid var(--el-border-color-darker);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  background-color: var(
+    --at-page-header-blur-bg,
+    var(--el-bg-color-overlay, rgba(255, 255, 255, 0.98))
+  );
+  border-bottom: 1px solid var(--at-page-header-blur-border, var(--el-border-color-light));
+  box-shadow: var(--at-page-header-blur-shadow, 0 2px 8px rgba(0, 0, 0, 0.04));
 }
 
 .at-page-container__header.is-elevated {
@@ -792,6 +806,8 @@ defineExpose({
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  border: none;
+  background: transparent;
   color: var(--el-text-color-regular);
   padding: 4px;
   border-radius: var(--el-border-radius-base);

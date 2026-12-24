@@ -1634,7 +1634,10 @@ defineExpose<AtengTableExpose<T>>({
     border-radius: var(--el-border-radius-base);
     cursor: pointer;
     outline: none;
-    transition: all 0.2s cubic-bezier(0.645, 0.045, 0.355, 1);
+    transition:
+      color 0.2s cubic-bezier(0.645, 0.045, 0.355, 1),
+      border-color 0.2s cubic-bezier(0.645, 0.045, 0.355, 1),
+      background-color 0.2s cubic-bezier(0.645, 0.045, 0.355, 1);
 
     &:hover {
       color: var(--el-color-primary);
@@ -1926,7 +1929,9 @@ defineExpose<AtengTableExpose<T>>({
 // 批量操作栏滑出淡入过渡动画
 .at-fade-slide-enter-active,
 .at-fade-slide-leave-active {
-  transition: all 0.25s cubic-bezier(0.25, 0.8, 0.5, 1);
+  transition:
+    opacity 0.25s cubic-bezier(0.25, 0.8, 0.5, 1),
+    transform 0.25s cubic-bezier(0.25, 0.8, 0.5, 1);
 }
 
 .at-fade-slide-enter-from,

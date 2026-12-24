@@ -38,27 +38,13 @@
 }
 
 // ========================================================
-// 2. 日期/时间范围输入框外壳微光 (Range Editor Input Wrapper)
+// 2. 日期/时间范围输入框外壳微光 (对齐 _inputs.scss 内嵌描边盒模型)
 // ========================================================
 .el-range-editor.el-input__wrapper {
-  background-color: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-border-radius-base, 6px);
-  box-shadow: none;
-  transition:
-    border-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-
-  &:hover {
-    border-color: var(--el-border-color-dark);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  }
-
-  &.is-active,
-  &:focus-within {
-    border-color: var(--el-color-primary);
-    box-shadow: var(--at-shadow-focus-ring);
+  &.is-active {
+    box-shadow:
+      0 0 0 1px var(--el-color-primary) inset,
+      var(--at-shadow-focus-ring);
   }
 
   .el-range-input {

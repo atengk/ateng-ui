@@ -122,8 +122,11 @@ defineExpose({
           :content="item.label ? `${item.name} (${item.label})` : item.name"
           placement="top"
         >
-          <div
+          <button
+            type="button"
             :class="['at-icon-select__item', modelValue === item.name && 'is-active']"
+            :aria-label="item.label ? `${item.name} (${item.label})` : item.name"
+            :aria-pressed="modelValue === item.name"
             @click="handleSelect(item)"
           >
             <slot name="icon" :item="item" :selected="modelValue === item.name">
@@ -143,7 +146,7 @@ defineExpose({
               <span v-else class="icon-fallback">{{ item.name.slice(0, 2) }}</span>
             </slot>
             <span v-if="isDialog" class="item-name">{{ item.name }}</span>
-          </div>
+          </button>
         </ElTooltip>
       </div>
       <ElEmpty v-else description="未找到匹配图标" :image-size="isDialog ? 60 : 40" />
@@ -205,12 +208,18 @@ defineExpose({
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    width: 100%;
     height: 38px;
+    padding: 0;
     border-radius: 4px;
     cursor: pointer;
     border: 1px solid transparent;
+    background: transparent;
     color: var(--el-text-color-primary);
-    transition: all 0.15s ease;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
 
     &:hover {
       background-color: var(--el-fill-color-light);
@@ -262,7 +271,9 @@ defineExpose({
       cursor: pointer;
       background: var(--el-bg-color);
       color: var(--el-text-color-regular);
-      transition: all 0.15s ease;
+      transition:
+        color 0.15s ease,
+        border-color 0.15s ease;
 
       &:hover {
         color: var(--el-color-primary);

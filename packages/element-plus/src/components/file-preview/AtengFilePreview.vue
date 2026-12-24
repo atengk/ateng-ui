@@ -68,6 +68,51 @@ const detectedType = computed<PreviewFileType>(() => {
 const objectUrl = ref<string>('');
 const isLocalBlob = ref<boolean>(false);
 
+/**
+ * 校验外部资源 URL 安全性，拦截 javascript: / vbscript: / data:text/html 等危险协议。
+ */
+function isSafeResourceUrl(raw: string, allowDataImage: boolean): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+
+  // 允许常见相对路径，拒绝协议相对路径 //
+  if (trimmed.startsWith('//')) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) {
+    return true;
+  }
+
+  // 仅图片预览允许安全图片 Data URI
+  if (allowDataImage) {
+    const lower = trimmed.toLowerCase();
+    if (
+      /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif|svg\+xml)(?:;charset=[^;,]+)?(?:;base64|;utf8)?,/i.test(
+        lower,
+      )
+    ) {
+      return true;
+    }
+  }
+
+  // 显式协议白名单
+  if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return (
+        parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'blob:'
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // 无协议头的普通相对文件名路径（如 assets/demo.png）
+  return true;
+}
+
 // 生成或解析资源访问 URL
 function resolveResourceUrl(): void {
   // 释放前序 ObjectURL 防内存泄漏
@@ -81,7 +126,8 @@ function resolveResourceUrl(): void {
     objectUrl.value = URL.createObjectURL(props.file);
     isLocalBlob.value = true;
   } else if (props.url) {
-    objectUrl.value = props.url;
+    const allowDataImage = detectedType.value === 'image';
+    objectUrl.value = isSafeResourceUrl(props.url, allowDataImage) ? props.url.trim() : '';
     isLocalBlob.value = false;
   } else if (
     props.content &&
@@ -90,7 +136,8 @@ function resolveResourceUrl(): void {
     typeof Blob !== 'undefined'
   ) {
     const isSvg =
-      computedFileName.value.endsWith('.svg') || props.content.trim().startsWith('<svg');
+      detectedType.value === 'image' &&
+      (computedFileName.value.endsWith('.svg') || props.content.trim().startsWith('<svg'));
     const mime = isSvg ? 'image/svg+xml;charset=utf-8' : 'application/pdf';
     const blob = new Blob([props.content], { type: mime });
     objectUrl.value = URL.createObjectURL(blob);
@@ -144,11 +191,12 @@ function download(): void {
   if (typeof document === 'undefined') return;
   const url = currentUrl.value;
   const filename = computedFileName.value || 'download';
-  if (!url) return;
+  if (!url || !isSafeResourceUrl(url, detectedType.value === 'image')) return;
 
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener noreferrer';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -204,7 +252,15 @@ defineExpose<AtengFilePreviewExpose>({
 
         <!-- 2. 原生 PDF 预览 -->
         <template v-else-if="detectedType === 'pdf'">
-          <iframe :src="currentUrl" class="at-file-preview__pdf-frame" title="PDF Preview" />
+          <iframe
+            v-if="currentUrl"
+            :src="currentUrl"
+            class="at-file-preview__pdf-frame"
+            title="PDF Preview"
+          />
+          <div v-else class="at-file-preview__unsupported">
+            <ElEmpty description="资源地址无效或存在安全风险，已拦截预览" />
+          </div>
         </template>
 
         <!-- 3. 原生视频播放 -->
@@ -490,6 +546,12 @@ defineExpose<AtengFilePreviewExpose>({
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-file-preview__audio-wrapper .audio-disc {
+    animation: none;
   }
 }
 </style>

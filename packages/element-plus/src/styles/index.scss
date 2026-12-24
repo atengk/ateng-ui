@@ -35,22 +35,20 @@
 }
 
 // ========================================================
-// 细粒度微骨架指令 (v-skeleton) 原地遮罩模型 (Zero-CLS)
+// 细粒度微骨架指令 (v-skeleton) 原地遮罩模型 (Zero-CLS，零 !important)
 // ========================================================
-.at-skeleton-active {
-  position: relative !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  cursor: default !important;
+.at-skeleton-active.at-skeleton-active {
+  pointer-events: none;
+  user-select: none;
+  cursor: default;
+  // 宿主文字透明化
+  color: transparent;
 
   // 隐藏内部所有真实文本/图标内容，但保持物理尺寸与盒模型（Zero-CLS）
   > * {
-    opacity: 0 !important;
-    visibility: hidden !important;
+    opacity: 0;
+    visibility: hidden;
   }
-
-  // 宿主文字透明化
-  color: transparent !important;
 
   &::after {
     content: '';
@@ -73,6 +71,25 @@
   background-color: var(--el-fill-color, #1e293b);
 }
 
+// 组件作用域暗黑令牌桥接（收敛替代 SFC 内 :global 声明，不污染裸 .dark 根节点）
+:root.dark .at-page-container__header.has-blur,
+.dark .at-page-container__header.has-blur {
+  --at-page-header-blur-bg: var(--el-bg-color-overlay, rgba(20, 20, 20, 0.98));
+  --at-page-header-blur-border: var(--el-border-color-darker);
+  --at-page-header-blur-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+:root.dark .at-pro-layout__drawer-mask,
+.dark .at-pro-layout__drawer-mask {
+  --at-pro-layout-drawer-mask-bg: rgba(7, 9, 14, 0.72);
+}
+
+:root.dark .at-otp-input,
+.dark .at-otp-input {
+  --at-otp-bg: var(--el-bg-color-overlay, #1d1e1f);
+  --at-otp-disabled-bg: var(--el-fill-color-light, #262727);
+}
+
 @keyframes at-skeleton-pulse {
   0%,
   100% {
@@ -80,5 +97,11 @@
   }
   50% {
     opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-skeleton-active.is-animated::after {
+    animation: none;
   }
 }

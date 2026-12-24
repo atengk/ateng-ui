@@ -31,6 +31,12 @@ export interface LoadingBarConfig {
    * @default 18
    */
   maxStep?: number;
+
+  /**
+   * 防止未配对 start() 永久悬停的最长自动兜底时长（毫秒，设为 0 关闭）。
+   * @default 30000
+   */
+  maxDuration?: number;
 }
 
 /**
@@ -38,7 +44,7 @@ export interface LoadingBarConfig {
  */
 export interface MinimalRouter {
   beforeEach: (guard: () => void) => () => void;
-  afterEach: (guard: () => void) => () => void;
+  afterEach: (guard: (to?: unknown, from?: unknown, failure?: unknown) => void) => () => void;
   onError: (handler: (error: unknown) => void) => () => void;
 }
 
@@ -49,18 +55,42 @@ export class LoadingBarManager {
   private autoTimer: ReturnType<typeof setInterval> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
+  private maxDurationTimer: ReturnType<typeof setTimeout> | null = null;
 
   private configOptions: LoadingBarConfig = {
     height: '2px',
     minStep: 10,
     maxStep: 18,
+    maxDuration: 30000,
   };
 
   /**
    * 配置全局流光条参数。
    */
   public config(options: LoadingBarConfig): void {
-    this.configOptions = { ...this.configOptions, ...options };
+    const nextMin =
+      options.minStep !== undefined && Number.isFinite(options.minStep) && options.minStep > 0
+        ? options.minStep
+        : (this.configOptions.minStep ?? 10);
+    const nextMaxRaw =
+      options.maxStep !== undefined && Number.isFinite(options.maxStep) && options.maxStep > 0
+        ? options.maxStep
+        : (this.configOptions.maxStep ?? 18);
+    const nextMax = Math.max(nextMin, nextMaxRaw);
+    const nextMaxDuration =
+      options.maxDuration !== undefined &&
+      Number.isFinite(options.maxDuration) &&
+      options.maxDuration >= 0
+        ? options.maxDuration
+        : (this.configOptions.maxDuration ?? 30000);
+
+    this.configOptions = {
+      ...this.configOptions,
+      ...options,
+      minStep: nextMin,
+      maxStep: nextMax,
+      maxDuration: nextMaxDuration,
+    };
     if (this.barEl && options.height) {
       this.barEl.style.setProperty('--at-loading-bar-height', options.height);
     }
@@ -70,13 +100,14 @@ export class LoadingBarManager {
    * 启动顶栏流光条，自动从 25% 起步并平滑自增。
    */
   public start(): void {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || !document.body) return;
 
     this.ensureDom();
     this.clearTimers();
 
     this.barEl?.classList.remove('is-error');
     this.barEl?.classList.add('is-active');
+    this.barEl?.removeAttribute('aria-hidden');
 
     // 并发防护：若当前已处于激活行进中，严禁进度跳水倒退
     if (this.progress < 25) {
@@ -85,17 +116,23 @@ export class LoadingBarManager {
     }
 
     // 启动自动平滑微递增（上限 92%，等待真实完成）
+    const minStep = this.configOptions.minStep ?? 10;
+    const maxStep = Math.max(minStep, this.configOptions.maxStep ?? 18);
     this.autoTimer = setInterval(() => {
       if (this.progress < 90) {
-        const step =
-          Math.floor(
-            Math.random() *
-              ((this.configOptions.maxStep || 18) - (this.configOptions.minStep || 10)),
-          ) + (this.configOptions.minStep || 10);
+        const step = Math.floor(Math.random() * (maxStep - minStep + 1)) + minStep;
         this.progress = Math.min(this.progress + step, 92);
         this.updateTrackWidth(this.progress);
       }
     }, 220);
+
+    // 防卡死超时兜底：避免未配对或被取消的路由守卫让流光条永久悬停
+    const maxDuration = this.configOptions.maxDuration ?? 30000;
+    if (maxDuration > 0) {
+      this.maxDurationTimer = setTimeout(() => {
+        this.finish();
+      }, maxDuration);
+    }
   }
 
   /**
@@ -104,7 +141,8 @@ export class LoadingBarManager {
    * @param step 递增步长 (1~100)
    */
   public inc(step: number = 15): void {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || !document.body) return;
+    if (!Number.isFinite(step) || step <= 0) return;
 
     if (!this.barEl?.classList.contains('is-active')) {
       this.start();
@@ -120,6 +158,10 @@ export class LoadingBarManager {
    */
   public finish(): void {
     if (typeof document === 'undefined') return;
+    if (!this.barEl || !this.barEl.classList.contains('is-active')) {
+      this.reset();
+      return;
+    }
 
     this.clearTimers();
     this.progress = 100;
@@ -128,6 +170,7 @@ export class LoadingBarManager {
     // 保持 100% 满状态片刻后淡出
     this.hideTimer = setTimeout(() => {
       this.barEl?.classList.remove('is-active');
+      this.barEl?.setAttribute('aria-hidden', 'true');
 
       // 淡出后重置宽度为 0%
       this.resetTimer = setTimeout(() => {
@@ -141,18 +184,20 @@ export class LoadingBarManager {
    * 请求或路由异常报错，流光条变为危险红光并以 100% 结束。
    */
   public error(): void {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || !document.body) return;
 
     this.ensureDom();
     this.clearTimers();
 
     this.barEl?.classList.add('is-active', 'is-error');
+    this.barEl?.removeAttribute('aria-hidden');
     this.progress = 100;
     this.updateTrackWidth(100);
 
     // 错误红光保留片刻供人眼识别，随后淡出
     this.hideTimer = setTimeout(() => {
       this.barEl?.classList.remove('is-active');
+      this.barEl?.setAttribute('aria-hidden', 'true');
 
       this.resetTimer = setTimeout(() => {
         this.progress = 0;
@@ -170,6 +215,7 @@ export class LoadingBarManager {
     this.progress = 0;
     this.updateTrackWidth(0);
     this.barEl?.classList.remove('is-active', 'is-error');
+    this.barEl?.setAttribute('aria-hidden', 'true');
   }
 
   /**
@@ -189,12 +235,20 @@ export class LoadingBarManager {
    * 内部确保 DOM 单例存在。
    */
   private ensureDom(): void {
+    if (!document.body) {
+      return;
+    }
     if (this.barEl && document.body.contains(this.barEl)) {
       return;
     }
 
     const bar = document.createElement('div');
     bar.className = 'at-loading-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-valuenow', '0');
+    bar.setAttribute('aria-hidden', 'true');
     if (this.configOptions.height) {
       bar.style.setProperty('--at-loading-bar-height', this.configOptions.height);
     }
@@ -213,6 +267,9 @@ export class LoadingBarManager {
     if (this.trackEl) {
       this.trackEl.style.width = `${width}%`;
     }
+    if (this.barEl) {
+      this.barEl.setAttribute('aria-valuenow', String(Math.round(width)));
+    }
   }
 
   private clearTimers(): void {
@@ -227,6 +284,10 @@ export class LoadingBarManager {
     if (this.resetTimer !== null) {
       clearTimeout(this.resetTimer);
       this.resetTimer = null;
+    }
+    if (this.maxDurationTimer !== null) {
+      clearTimeout(this.maxDurationTimer);
+      this.maxDurationTimer = null;
     }
   }
 }
@@ -262,15 +323,19 @@ export function installLoadingBar(router: MinimalRouter): () => void {
     AtengLoadingBar.finish();
   });
 
-  const unbindError = router.onError(() => {
-    AtengLoadingBar.error();
-  });
+  const unbindError =
+    typeof router.onError === 'function'
+      ? router.onError(() => {
+          AtengLoadingBar.error();
+        })
+      : undefined;
 
   const uninstall = () => {
     unbindBefore();
     unbindAfter();
-    unbindError();
+    unbindError?.();
     installedRouters.delete(router);
+    AtengLoadingBar.reset();
   };
 
   installedRouters.set(router, uninstall);

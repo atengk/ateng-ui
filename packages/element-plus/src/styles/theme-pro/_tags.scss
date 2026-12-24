@@ -36,7 +36,9 @@
 
   // 关闭图标交互优化
   .el-tag__close {
-    transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    transition:
+      background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     border-radius: 50%;
 
     &:hover {
@@ -121,7 +123,7 @@
     &.el-tag--primary {
       background-color: rgba(var(--el-color-primary-rgb), 0.12);
       border-color: rgba(var(--el-color-primary-rgb), 0.32);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
 
       .el-tag__close:hover {
         background-color: var(--el-color-primary);
@@ -132,7 +134,7 @@
     &.el-tag--success {
       background-color: rgba(var(--el-color-success-rgb), 0.12);
       border-color: rgba(var(--el-color-success-rgb), 0.32);
-      color: var(--el-color-success-light-3);
+      color: var(--at-color-success-accent, var(--el-color-success-light-3));
 
       .el-tag__close:hover {
         background-color: var(--el-color-success);
@@ -143,7 +145,7 @@
     &.el-tag--warning {
       background-color: rgba(var(--el-color-warning-rgb), 0.12);
       border-color: rgba(var(--el-color-warning-rgb), 0.32);
-      color: var(--el-color-warning-light-3);
+      color: var(--at-color-warning-accent, var(--el-color-warning-light-3));
 
       .el-tag__close:hover {
         background-color: var(--el-color-warning);
@@ -154,7 +156,7 @@
     &.el-tag--danger {
       background-color: rgba(var(--el-color-danger-rgb), 0.12);
       border-color: rgba(var(--el-color-danger-rgb), 0.32);
-      color: var(--el-color-danger-light-3);
+      color: var(--at-color-danger-accent, var(--el-color-danger-light-3));
 
       .el-tag__close:hover {
         background-color: var(--el-color-danger);
@@ -274,6 +276,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .el-tag.is-dot::before,
+  .el-tag.el-tag--dot::before {
+    animation: none;
+  }
+}
+
 // ========================================================
 // 6. 可选择标签体系 (ElCheckTag)
 // ========================================================
@@ -334,7 +343,7 @@
 
     &:hover {
       background-color: var(--el-fill-color);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
   }
 }

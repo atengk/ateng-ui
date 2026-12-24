@@ -365,10 +365,26 @@ const uploadFileList = ref<UploadUserFile[]>([
   },
 ]);
 
+const makeSvgAvatar = (initials: string, from: string, to: string) =>
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${from}"/><stop offset="100%" stop-color="${to}"/></linearGradient></defs><rect width="96" height="96" rx="48" fill="url(#g)"/><text x="48" y="57" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="700" fill="#ffffff">${initials}</text></svg>`,
+  );
+
+const makeSvgBanner = (title: string, from: string, to: string) =>
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${from}"/><stop offset="100%" stop-color="${to}"/></linearGradient></defs><rect width="600" height="400" fill="url(#g)"/><circle cx="480" cy="90" r="110" fill="#ffffff" fill-opacity="0.12"/><circle cx="130" cy="330" r="140" fill="#ffffff" fill-opacity="0.08"/><text x="300" y="212" text-anchor="middle" font-family="sans-serif" font-size="34" font-weight="700" fill="#ffffff">${title}</text></svg>`,
+  );
+
+const previewBannerPrimary = makeSvgBanner('Ateng Theme Pro', '#4f46e5', '#0ea5e9');
+const previewBannerSecondary = makeSvgBanner('Obsidian Surface', '#0f172a', '#6366f1');
+const previewBannerTertiary = makeSvgBanner('Emerald Grid', '#059669', '#0d9488');
+
 const pictureCardList = ref([
   {
     name: 'preview-thumb-1.png',
-    url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&auto=format&fit=crop&q=80',
+    url: previewBannerPrimary,
   },
 ]);
 
@@ -405,26 +421,22 @@ const calendarValue = ref(new Date('2026-10-22'));
 const avatarTeam = [
   {
     name: 'Linear',
-    src: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+    src: makeSvgAvatar('LN', '#4f46e5', '#6366f1'),
   },
   {
     name: 'Vercel',
-    src: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
+    src: makeSvgAvatar('VC', '#0f172a', '#475569'),
   },
   {
     name: 'Docker',
-    src: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
+    src: makeSvgAvatar('DK', '#0284c7', '#0ea5e9'),
   },
   {
     name: 'Ateng',
-    src: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
+    src: makeSvgAvatar('AT', '#059669', '#10b981'),
   },
 ];
-const mediaPreviewList = [
-  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=1200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1200&auto=format&fit=crop&q=80',
-];
+const mediaPreviewList = [previewBannerPrimary, previewBannerSecondary, previewBannerTertiary];
 const showImageViewer = ref(false);
 
 // 8. Tab 5: 表格与弹层
@@ -1528,16 +1540,16 @@ onUnmounted(() => {
                   <!-- 可点击预览的图片 -->
                   <ElImage
                     style="width: 120px; height: 80px; border-radius: 6px"
-                    src="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300&auto=format&fit=crop&q=80"
+                    :src="previewBannerPrimary"
                     :preview-src-list="mediaPreviewList"
                     fit="cover"
                     :preview-teleported="true"
                   />
 
-                  <!-- 错误缺省卡片化图片 -->
+                  <!-- 错误缺省卡片化图片（离线触发 #error，无外网 DNS 依赖） -->
                   <ElImage
                     style="width: 120px; height: 80px; border-radius: 6px"
-                    src="https://invalid-non-existent-domain.internal/error.png"
+                    src="data:image/png;base64,INVALID"
                     fit="cover"
                   >
                     <template #error>

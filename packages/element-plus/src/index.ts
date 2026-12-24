@@ -13,7 +13,7 @@ import installer from './installer';
 declare const __ATENG_ELEMENT_PLUS_VERSION__: string | undefined;
 
 export const VERSION: string =
-  typeof __ATENG_ELEMENT_PLUS_VERSION__ !== 'undefined' ? __ATENG_ELEMENT_PLUS_VERSION__ : '1.1.0';
+  typeof __ATENG_ELEMENT_PLUS_VERSION__ !== 'undefined' ? __ATENG_ELEMENT_PLUS_VERSION__ : '1.2.0';
 
 export * from './installer';
 export * from './directives';

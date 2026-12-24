@@ -53,10 +53,25 @@ import type {
   AtengProLayout,
 } from './components';
 import type { AtengLoading } from './loading';
+import type { DictManager } from './components/dict';
+import type { vPermission, vRole, vIdempotent, vCopy, vWatermark, vSkeleton } from './directives';
 
 export {};
 
 declare module 'vue' {
+  export interface ComponentCustomProperties {
+    $dictManager: typeof DictManager;
+  }
+
+  export interface GlobalDirectives {
+    vPermission: typeof vPermission;
+    vRole: typeof vRole;
+    vIdempotent: typeof vIdempotent;
+    vCopy: typeof vCopy;
+    vWatermark: typeof vWatermark;
+    vSkeleton: typeof vSkeleton;
+  }
+
   export interface GlobalComponents {
     AtengDialog: typeof AtengDialog;
     AtDialog: typeof AtengDialog;

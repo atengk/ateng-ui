@@ -258,7 +258,8 @@
   }
 }
 
-html.dark .el-input-number {
+:root.dark .el-input-number,
+.dark .el-input-number {
   .el-input-number__decrease,
   .el-input-number__increase {
     background-color: rgba(255, 255, 255, 0.05);
@@ -485,18 +486,18 @@ html.dark .el-input-number {
     &:hover,
     &.highlighted {
       background-color: rgba(var(--el-color-primary-rgb), 0.18);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
   }
 
   .el-mention-dropdown__item {
     &.is-hovering {
       background-color: rgba(var(--el-color-primary-rgb), 0.18);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
 
     &.is-selected {
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
   }
 }

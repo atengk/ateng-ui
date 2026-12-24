@@ -440,11 +440,9 @@ defineExpose<AtengOtpInputExpose>({
   --at-otp-cell-height: 40px;
   --at-otp-font-size: 18px;
   --at-otp-gap: 8px;
-  --at-otp-bg: var(--el-bg-color);
   --at-otp-border: var(--el-border-color);
   --at-otp-border-hover: var(--el-border-color-hover, var(--el-color-primary-light-5));
   --at-otp-border-filled: var(--el-border-color-darker, var(--el-border-color));
-  --at-otp-disabled-bg: var(--el-disabled-bg-color, var(--el-fill-color-light));
   --at-otp-disabled-border: var(--el-disabled-border-color, var(--el-border-color-light));
 
   display: inline-flex;
@@ -496,7 +494,7 @@ defineExpose<AtengOtpInputExpose>({
     font-variant-numeric: tabular-nums;
     line-height: 1;
     color: var(--el-text-color-primary);
-    background-color: var(--at-otp-bg);
+    background-color: var(--at-otp-bg, var(--el-bg-color));
     border: 1px solid var(--at-otp-border);
     border-radius: var(--el-border-radius-base, 6px);
     outline: none;
@@ -524,7 +522,10 @@ defineExpose<AtengOtpInputExpose>({
     &:disabled {
       cursor: not-allowed;
       color: var(--el-disabled-text-color, var(--el-text-color-placeholder));
-      background-color: var(--at-otp-disabled-bg);
+      background-color: var(
+        --at-otp-disabled-bg,
+        var(--el-disabled-bg-color, var(--el-fill-color-light))
+      );
       border-color: var(--at-otp-disabled-border);
     }
   }
@@ -559,9 +560,19 @@ defineExpose<AtengOtpInputExpose>({
   }
 }
 
-:global(:root.dark .at-otp-input),
-:global(.dark .at-otp-input) {
-  --at-otp-bg: var(--el-bg-color-overlay);
-  --at-otp-disabled-bg: var(--el-fill-color-light);
+@media (max-width: 480px) {
+  .at-otp-input {
+    --at-otp-cell-width: 34px;
+    --at-otp-cell-height: 36px;
+    --at-otp-font-size: 16px;
+    --at-otp-gap: 6px;
+
+    &--small {
+      --at-otp-cell-width: 28px;
+      --at-otp-cell-height: 30px;
+      --at-otp-font-size: 14px;
+      --at-otp-gap: 4px;
+    }
+  }
 }
 </style>

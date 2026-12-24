@@ -263,6 +263,8 @@ defineExpose<AtengDialogExpose>({
               :class="{ 'is-disabled': isLoading }"
               :disabled="isLoading"
               :title="isFullscreen ? locale.dialog.exitFullscreen : locale.dialog.fullscreen"
+              :aria-label="isFullscreen ? locale.dialog.exitFullscreen : locale.dialog.fullscreen"
+              :aria-pressed="isFullscreen"
               @click="toggleFullscreen"
             >
               <svg
@@ -271,13 +273,21 @@ defineExpose<AtengDialogExpose>({
                 width="14"
                 height="14"
                 fill="currentColor"
+                aria-hidden="true"
               >
                 <!-- 全屏图标 -->
                 <path
                   d="M160 96h192a32 32 0 0 1 0 64H224v128a32 32 0 0 1-64 0V96zm672 0a32 32 0 0 1 32 32v192a32 32 0 0 1-64 0V160h-128a32 32 0 0 1 0-64h192zM192 864h128a32 32 0 0 1 0 64H160a32 32 0 0 1-32-32v-192a32 32 0 0 1 64 0v128zm640-160a32 32 0 0 1 32 32v192a32 32 0 0 1-32 32h-192a32 32 0 0 1 0-64h128v-128a32 32 0 0 1 32-32z"
                 />
               </svg>
-              <svg v-else viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor">
+              <svg
+                v-else
+                viewBox="0 0 1024 1024"
+                width="14"
+                height="14"
+                fill="currentColor"
+                aria-hidden="true"
+              >
                 <!-- 还原图标 -->
                 <path
                   d="M384 128h64a32 32 0 0 1 32 32v224a32 32 0 0 1-32 32H224a32 32 0 0 1 0-64h128V160a32 32 0 0 1 32-32zm256 0a32 32 0 0 1 32 32v192h128a32 32 0 0 1 0 64H576a32 32 0 0 1-32-32V160a32 32 0 0 1 32-32zm-224 480a32 32 0 0 1 32 32v224a32 32 0 0 1-64 0V736H224a32 32 0 0 1 0-64h192a32 32 0 0 1 32 32zm224 0a32 32 0 0 1 32-32h192a32 32 0 0 1 0 64H736v128a32 32 0 0 1-64 0V640a32 32 0 0 1 32-32z"
@@ -291,9 +301,16 @@ defineExpose<AtengDialogExpose>({
               :class="{ 'is-disabled': isLoading }"
               :disabled="isLoading"
               :title="locale.dialog.close"
+              :aria-label="locale.dialog.close"
               @click="close"
             >
-              <svg viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor">
+              <svg
+                viewBox="0 0 1024 1024"
+                width="14"
+                height="14"
+                fill="currentColor"
+                aria-hidden="true"
+              >
                 <path
                   d="M764.288 214.592 512 466.88 259.712 214.592a31.936 31.936 0 0 0-45.12 45.12L466.752 512 214.528 764.224a31.936 31.936 0 1 0 45.12 45.184L512 557.184l252.288 252.288a31.936 31.936 0 0 0 45.12-45.12L557.12 512.064l252.288-252.352a31.936 31.936 0 1 0-45.12-45.12z"
                 />
@@ -380,7 +397,9 @@ defineExpose<AtengDialogExpose>({
     background: transparent;
     color: var(--el-text-color-secondary);
     cursor: pointer;
-    transition: all 0.2s;
+    transition:
+      background-color 0.2s,
+      color 0.2s;
 
     &:hover:not(:disabled) {
       background-color: var(--el-fill-color-light);

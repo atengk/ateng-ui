@@ -39,7 +39,7 @@ import DirectHttpUploadDemo from './components/DirectHttpUploadDemo.vue';
 const multiFormatFileList = ref<UploadUserFile[]>([
   {
     name: 'logo-avatar.png',
-    url: 'https://fuss10.elemecdn.com/e/5d/4a731a90594a4af544c0c25941171jpeg.jpeg',
+    url: "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='240' height='160' rx='12' fill='url(%23g)'/%3E%3Ctext x='120' y='88' text-anchor='middle' font-family='sans-serif' font-size='22' font-weight='700' fill='%23ffffff'%3EAteng UI%3C/text%3E%3C/svg%3E",
   },
   {
     name: 'enterprise-agreement.pdf',

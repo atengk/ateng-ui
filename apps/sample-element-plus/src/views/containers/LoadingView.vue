@@ -108,7 +108,7 @@ const runFlickerSimulation = () => {
       </p>
       <div class="btn-cluster">
         <ElButton type="primary" @click="triggerSimulation">
-          ▶️ 模拟全流程路由切换 (点击观察屏幕最顶沿)
+          ▶️ 模拟全流程路由切换（观察视口顶沿）
         </ElButton>
         <ElButton @click="AtengLoadingBar.start()">Start (启动 25%)</ElButton>
         <ElButton @click="AtengLoadingBar.inc(15)">+15% 递增</ElButton>
@@ -262,6 +262,11 @@ const runFlickerSimulation = () => {
   gap: 10px;
 }
 
+.btn-cluster :deep(.el-button) {
+  max-width: 100%;
+  margin-left: 0;
+}
+
 .grid-three-col {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -347,7 +352,9 @@ const runFlickerSimulation = () => {
   min-height: 60px;
   display: flex;
   align-items: center;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .flicker-status-box.is-active {

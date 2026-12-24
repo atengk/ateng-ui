@@ -440,10 +440,15 @@ defineExpose<AtengProLayoutExpose>({
   justify-content: center;
   width: 32px;
   height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
   border-radius: 4px;
   cursor: pointer;
   color: var(--el-text-color-regular);
-  transition: all 0.2s;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
 }
 :deep(.at-pro-layout__collapse-btn:hover) {
   background-color: var(--el-fill-color-light);
@@ -477,13 +482,9 @@ defineExpose<AtengProLayoutExpose>({
 .at-pro-layout__drawer-mask {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.5);
+  background-color: var(--at-pro-layout-drawer-mask-bg, rgba(15, 23, 42, 0.5));
   z-index: 1999;
   transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1);
-}
-:global(:root.dark .at-pro-layout__drawer-mask),
-:global(.dark .at-pro-layout__drawer-mask) {
-  background-color: rgba(7, 9, 14, 0.72);
 }
 :deep(.at-pro-layout__aside.is-mobile-drawer) {
   position: fixed;

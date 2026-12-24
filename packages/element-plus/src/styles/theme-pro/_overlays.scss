@@ -81,7 +81,7 @@
     padding: 12px 24px;
     margin: 0;
     border-top: 1px solid var(--el-border-color);
-    background-color: #f1f5f9;
+    background-color: var(--el-fill-color);
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -204,8 +204,12 @@
   box-shadow:
     0 12px 32px -4px rgba(15, 23, 42, 0.12),
     0 4px 12px -2px rgba(15, 23, 42, 0.04);
-  background-color: var(--el-bg-color-overlay);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  background-color: var(--at-bg-overlay-translucent, var(--el-bg-color-overlay));
+  transition:
+    opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    top 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    bottom 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 
   .el-message__content {
     color: var(--el-text-color-primary);
@@ -216,25 +220,21 @@
   // 成功态微光边框
   &--success {
     border-color: rgba(var(--el-color-success-rgb), 0.3);
-    background-color: rgba(255, 255, 255, 0.94);
   }
 
   // 警告态微光边框
   &--warning {
     border-color: rgba(var(--el-color-warning-rgb), 0.3);
-    background-color: rgba(255, 255, 255, 0.94);
   }
 
   // 错误态微光边框
   &--error {
     border-color: rgba(var(--el-color-danger-rgb), 0.3);
-    background-color: rgba(255, 255, 255, 0.94);
   }
 
   // 信息态
   &--info {
-    border-color: rgba(100, 116, 139, 0.25);
-    background-color: rgba(255, 255, 255, 0.94);
+    border-color: rgba(var(--el-color-info-rgb), 0.28);
   }
 }
 

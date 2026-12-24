@@ -110,10 +110,26 @@ const isDisabled = computed(() => Boolean(itemRecord.value[disabledKey.value]));
 const isHidden = computed(() => Boolean(itemRecord.value[hiddenKey.value]));
 const hasChildren = computed(() => Boolean(itemChildren.value && itemChildren.value.length > 0));
 
+const isSafeExternalUrl = (raw: string): boolean => {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('//')) {
+    return false;
+  }
+  if (trimmed.startsWith('/')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const handleItemClick = () => {
   if (itemTarget.value === '_blank' && itemPath.value) {
-    if (typeof window !== 'undefined') {
-      window.open(itemPath.value, '_blank', 'noopener,noreferrer');
+    if (typeof window !== 'undefined' && isSafeExternalUrl(itemPath.value)) {
+      window.open(itemPath.value.trim(), '_blank', 'noopener,noreferrer');
     }
   }
 };

@@ -44,6 +44,18 @@ export interface ThemeManager {
 }
 
 /**
+ * 目标 DOM 容器维度的过渡冻结定时器映射，防止同容器多实例竞态误清理。
+ */
+const targetSwitchTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+/**
+ * 校验主题模式入参是否合法。
+ */
+function isValidThemeMode(mode: unknown): mode is ThemeMode {
+  return mode === 'light' || mode === 'dark' || mode === 'auto';
+}
+
+/**
  * 初始化客户端主题系统，协调暗黑模式、品牌色与系统偏好。
  *
  * @param options 可选配置项
@@ -52,7 +64,9 @@ export interface ThemeManager {
 export function initTheme(options?: InitThemeOptions): ThemeManager {
   const storageKey = options?.storageKey ?? 'ateng-theme-mode';
   const listenSystem = options?.listenSystemPreference ?? true;
-  const defaultMode = options?.defaultMode ?? 'auto';
+  const defaultMode: ThemeMode = isValidThemeMode(options?.defaultMode)
+    ? options.defaultMode
+    : 'auto';
 
   let currentColor = options?.themeColor;
   let switchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,20 +124,30 @@ export function initTheme(options?: InitThemeOptions): ThemeManager {
 
     // 冻结 CSS 过渡动效以防样式风暴 (Transition Storm)
     target.classList.add('is-theme-switching');
-    if (switchTimer) {
+    const existingTimer = targetSwitchTimers.get(target);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    if (switchTimer && switchTimer !== existingTimer) {
       clearTimeout(switchTimer);
     }
     switchTimer = setTimeout(() => {
       target.classList.remove('is-theme-switching');
+      if (targetSwitchTimers.get(target) === switchTimer) {
+        targetSwitchTimers.delete(target);
+      }
       switchTimer = null;
     }, 250);
+    targetSwitchTimers.set(target, switchTimer);
 
-    // 切换 dark 类
+    // 切换 dark 类并同步原生 color-scheme 与 data-theme-mode 契约
     if (activeTheme === 'dark') {
       target.classList.add('dark');
     } else {
       target.classList.remove('dark');
     }
+    target.style.colorScheme = activeTheme;
+    target.dataset.themeMode = activeTheme;
 
     // 若存在自定义主色，同步演算色阶
     if (currentColor) {
@@ -156,6 +180,11 @@ export function initTheme(options?: InitThemeOptions): ThemeManager {
     getMode: () => currentMode,
     getActiveTheme: () => computeActiveTheme(currentMode),
     setMode: (mode: ThemeMode) => {
+      if (!isValidThemeMode(mode)) {
+        throw new RangeError(
+          `[AtengTheme] 非法的主题模式: "${String(mode)}"，仅支持 "light" | "dark" | "auto"。`,
+        );
+      }
       currentMode = mode;
       if (typeof localStorage !== 'undefined') {
         try {
@@ -167,15 +196,26 @@ export function initTheme(options?: InitThemeOptions): ThemeManager {
       applyTheme(mode);
     },
     setColor: (hex: string) => {
-      currentColor = hex;
       const target = getTarget();
       const activeTheme = computeActiveTheme(currentMode);
-      return setThemeColor(hex, { target: target ?? undefined, isDark: activeTheme === 'dark' });
+      const applied = setThemeColor(hex, {
+        target: target ?? undefined,
+        isDark: activeTheme === 'dark',
+      });
+      if (applied) {
+        currentColor = hex;
+      }
+      return applied;
     },
     cleanup: () => {
+      const target = getTarget();
       if (switchTimer) {
         clearTimeout(switchTimer);
+        if (target && targetSwitchTimers.get(target) === switchTimer) {
+          targetSwitchTimers.delete(target);
+        }
         switchTimer = null;
+        target?.classList.remove('is-theme-switching');
       }
       if (listenSystem && mql) {
         if (typeof mql.removeEventListener === 'function') {

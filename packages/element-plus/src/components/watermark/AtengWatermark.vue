@@ -39,7 +39,51 @@ const containerRef = ref<HTMLDivElement | null>(null);
 const maskRef = ref<HTMLDivElement | null>(null);
 const watermarkUrl = ref<string>('');
 let observer: MutationObserver | null = null;
-let isInternalModifying = false;
+let renderEpoch = 0;
+let isUnmounted = false;
+let tamperWindowStart = 0;
+let tamperCount = 0;
+
+const MAX_TAMPER_REBUILDS_PER_WINDOW = 10;
+const TAMPER_WINDOW_MS = 100;
+
+/**
+ * XML 属性与文本转义，防御 SVG 降级场景注入攻击。
+ */
+const escapeXml = (str: string): string =>
+  str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+/**
+ * UTF-8 字符串安全 Base64 编码（避免使用已废弃的 unescape）。
+ */
+const encodeUtf8Base64 = (input: string): string => {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(input, 'utf-8').toString('base64');
+  }
+  if (typeof btoa === 'undefined') {
+    return '';
+  }
+  if (typeof TextEncoder !== 'undefined') {
+    const bytes = new TextEncoder().encode(input);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      const byte = bytes[i];
+      if (byte !== undefined) {
+        binary += String.fromCharCode(byte);
+      }
+    }
+    return btoa(binary);
+  }
+  const binary = encodeURIComponent(input).replace(/%([0-9A-F]{2})/g, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  return btoa(binary);
+};
 
 // 2. 规整样式与字体配置
 const resolvedFont = computed(() => ({
@@ -57,6 +101,9 @@ const resolvedOffset = computed<[number, number]>(() => {
   return [props.gap[0] / 2, props.gap[1] / 2];
 });
 
+const tileWidth = computed(() => props.width + props.gap[0]);
+const tileHeight = computed(() => props.height + props.gap[1]);
+
 /**
  * 响应式遮罩样式对象。
  */
@@ -72,6 +119,7 @@ const maskStyle = computed<CSSProperties>(() => ({
   zIndex: props.zIndex,
   backgroundImage: watermarkUrl.value ? `url("${watermarkUrl.value}")` : 'none',
   backgroundRepeat: 'repeat',
+  backgroundSize: `${tileWidth.value}px ${tileHeight.value}px`,
   backgroundPosition: `${resolvedOffset.value[0]}px ${resolvedOffset.value[1]}px`,
   display: 'block',
   opacity: '1',
@@ -90,22 +138,20 @@ const createSvgDataUrl = (
 ): string => {
   const lineHeight = resolvedFont.value.fontSize * 1.5;
   const startY = canvasHeight / 2 - ((textLines.length - 1) * lineHeight) / 2;
+  const safeColor = escapeXml(color);
+  const safeFontStyle = escapeXml(String(resolvedFont.value.fontStyle));
+  const safeFontWeight = escapeXml(String(resolvedFont.value.fontWeight));
+  const safeFontFamily = escapeXml(String(resolvedFont.value.fontFamily));
 
   const textElements = textLines
     .map(
       (line, idx) =>
-        `<text x="${canvasWidth / 2}" y="${startY + idx * lineHeight}" fill="${color}" font-style="${resolvedFont.value.fontStyle}" font-weight="${resolvedFont.value.fontWeight}" font-size="${resolvedFont.value.fontSize}px" font-family="${resolvedFont.value.fontFamily}" text-anchor="middle" dominant-baseline="middle">${line}</text>`,
+        `<text x="${canvasWidth / 2}" y="${startY + idx * lineHeight}" fill="${safeColor}" font-style="${safeFontStyle}" font-weight="${safeFontWeight}" font-size="${resolvedFont.value.fontSize}px" font-family="${safeFontFamily}" text-anchor="middle" dominant-baseline="middle">${escapeXml(String(line))}</text>`,
     )
     .join('');
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}"><g transform="rotate(${rotate} ${canvasWidth / 2} ${canvasHeight / 2})">${textElements}</g></svg>`;
-
-  const base64 =
-    typeof Buffer !== 'undefined'
-      ? Buffer.from(svg, 'utf-8').toString('base64')
-      : typeof btoa !== 'undefined'
-        ? btoa(unescape(encodeURIComponent(svg)))
-        : '';
+  const base64 = encodeUtf8Base64(svg);
 
   return `data:image/svg+xml;base64,${base64}`;
 };
@@ -114,8 +160,9 @@ const createSvgDataUrl = (
  * 离屏渲染生成水印 DataURL。
  */
 const generateWatermark = (): void => {
-  const canvasWidth = props.width + props.gap[0];
-  const canvasHeight = props.height + props.gap[1];
+  const epoch = ++renderEpoch;
+  const canvasWidth = tileWidth.value;
+  const canvasHeight = tileHeight.value;
   const lines = Array.isArray(props.content) ? props.content : [props.content];
 
   if (typeof document === 'undefined') {
@@ -136,6 +183,8 @@ const generateWatermark = (): void => {
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
     img.onload = () => {
+      // 防御组件卸载或并发更新后的过期回调覆盖
+      if (isUnmounted || epoch !== renderEpoch) return;
       const canvas = document.createElement('canvas');
       const ratio = window.devicePixelRatio || 1;
       canvas.width = canvasWidth * ratio;
@@ -149,6 +198,17 @@ const generateWatermark = (): void => {
       ctx.rotate((props.rotate * Math.PI) / 180);
       ctx.drawImage(img, -props.width / 2, -props.height / 2, props.width, props.height);
       watermarkUrl.value = canvas.toDataURL('image/png');
+      applyMaskStyle();
+    };
+    img.onerror = () => {
+      if (isUnmounted || epoch !== renderEpoch) return;
+      watermarkUrl.value = createSvgDataUrl(
+        lines,
+        canvasWidth,
+        canvasHeight,
+        props.rotate,
+        resolvedFont.value.color,
+      );
       applyMaskStyle();
     };
     img.src = props.image;
@@ -196,13 +256,36 @@ const generateWatermark = (): void => {
 };
 
 /**
- * 将水印背景样式安全装配到遮罩节点（强制属性防篡改防御）。
+ * 重新挂接当前容器与遮罩监听目标。
+ */
+const observeTargets = (): void => {
+  if (!observer || !props.antiTamper || isUnmounted) return;
+  if (containerRef.value) {
+    observer.observe(containerRef.value, {
+      childList: true,
+      subtree: true,
+    });
+  }
+  if (maskRef.value) {
+    observer.observe(maskRef.value, {
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden'],
+    });
+  }
+};
+
+/**
+ * 将水印背景样式安全装配到遮罩节点（先暂停观察器再修改，杜绝自触发死循环）。
  */
 const applyMaskStyle = (): void => {
-  if (!maskRef.value) return;
-  isInternalModifying = true;
+  if (!maskRef.value || isUnmounted) return;
+  const shouldResume = Boolean(observer && props.antiTamper);
+  observer?.disconnect();
+
   const mask = maskRef.value;
   mask.className = 'at-watermark__mask';
+  mask.removeAttribute('hidden');
+  mask.setAttribute('aria-hidden', 'true');
   mask.style.position = props.full ? 'fixed' : 'absolute';
   mask.style.top = '0';
   mask.style.left = '0';
@@ -214,15 +297,15 @@ const applyMaskStyle = (): void => {
   mask.style.zIndex = String(props.zIndex);
   mask.style.backgroundImage = `url("${watermarkUrl.value}")`;
   mask.style.backgroundRepeat = 'repeat';
+  mask.style.backgroundSize = `${tileWidth.value}px ${tileHeight.value}px`;
   mask.style.backgroundPosition = `${resolvedOffset.value[0]}px ${resolvedOffset.value[1]}px`;
   mask.style.display = 'block';
   mask.style.opacity = '1';
   mask.style.visibility = 'visible';
 
-  // 确保处于微任务队列末尾释放内部状态锁
-  queueMicrotask(() => {
-    isInternalModifying = false;
-  });
+  if (shouldResume) {
+    observeTargets();
+  }
 };
 
 /**
@@ -236,45 +319,44 @@ const startObserver = (): void => {
   stopObserver();
 
   observer = new MutationObserver(() => {
-    if (isInternalModifying) return;
+    if (isUnmounted) return;
+    const now = Date.now();
+    if (now - tamperWindowStart > TAMPER_WINDOW_MS) {
+      tamperWindowStart = now;
+      tamperCount = 0;
+    }
+    if (tamperCount >= MAX_TAMPER_REBUILDS_PER_WINDOW) {
+      return;
+    }
 
     // 1. 验证遮罩节点是否仍存在于容器中（防 DOM 物理删除）
     const container = containerRef.value;
     if (container && maskRef.value && !container.contains(maskRef.value)) {
-      isInternalModifying = true;
+      tamperCount += 1;
+      observer?.disconnect();
       container.appendChild(maskRef.value);
       applyMaskStyle();
       return;
     }
 
-    // 2. 验证样式是否被篡改（防 display: none / opacity: 0 / visibility: hidden / pointer-events 篡改）
+    // 2. 验证样式是否被篡改（防 display: none / opacity: 0 / visibility: hidden / hidden / pointer-events 篡改）
     if (maskRef.value) {
       const mask = maskRef.value;
       if (
+        mask.hasAttribute('hidden') ||
         mask.style.display === 'none' ||
         mask.style.opacity === '0' ||
         mask.style.visibility === 'hidden' ||
         mask.style.pointerEvents !== 'none' ||
         !mask.style.backgroundImage.includes(watermarkUrl.value)
       ) {
+        tamperCount += 1;
         applyMaskStyle();
       }
     }
   });
 
-  if (containerRef.value) {
-    observer.observe(containerRef.value, {
-      childList: true,
-      subtree: true,
-    });
-  }
-
-  if (maskRef.value) {
-    observer.observe(maskRef.value, {
-      attributes: true,
-      attributeFilter: ['style', 'class', 'hidden'],
-    });
-  }
+  observeTargets();
 };
 
 /**
@@ -324,6 +406,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
+  renderEpoch += 1;
   stopObserver();
 });
 
@@ -337,7 +421,7 @@ defineExpose({
 <template>
   <div ref="containerRef" :class="['at-watermark', { 'at-watermark--full': full }]">
     <slot />
-    <div ref="maskRef" class="at-watermark__mask" :style="maskStyle" />
+    <div ref="maskRef" class="at-watermark__mask" :style="maskStyle" aria-hidden="true" />
   </div>
 </template>
 

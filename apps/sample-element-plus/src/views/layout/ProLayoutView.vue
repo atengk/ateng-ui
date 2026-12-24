@@ -327,7 +327,7 @@ const backendCollapsed = ref(false);
             <div class="user-profile">
               <ElAvatar
                 size="small"
-                src="https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png"
+                src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%234f46e5'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='sans-serif' font-size='26' font-weight='700' fill='%23ffffff'%3EA%3C/text%3E%3C/svg%3E"
               />
               <span class="username">Admin</span>
             </div>

@@ -24,12 +24,18 @@ import type { AtengLocale, AtengLocaleInput, LocaleDeepPartial, LocaleTemplate }
  */
 export const ATENG_LOCALE_KEY: InjectionKey<ComputedRef<AtengLocale>> = Symbol('ATENG_LOCALE_KEY');
 
+const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 /**
- * 对强类型语言包字典执行安全递归深度合并（忽略覆写对象中的 `undefined` 字段）。
+ * 对强类型语言包字典执行安全递归深度合并（忽略覆写对象中的 `undefined` 字段，防御原型链污染）。
  *
  * @param base 基础语言包
  * @param override 局部覆写语言包片段
@@ -47,12 +53,16 @@ export function deepMergeLocale<T extends object>(
   const overrideRecord = override as Record<string, unknown>;
 
   for (const key of Object.keys(overrideRecord)) {
+    if (FORBIDDEN_MERGE_KEYS.has(key)) {
+      continue;
+    }
+
     const overrideValue = overrideRecord[key];
     if (overrideValue === undefined) {
       continue;
     }
 
-    const baseValue = result[key];
+    const baseValue = Object.prototype.hasOwnProperty.call(result, key) ? result[key] : undefined;
     if (isPlainRecord(baseValue) && isPlainRecord(overrideValue)) {
       result[key] = deepMergeLocale(baseValue, overrideValue);
     } else {
@@ -79,7 +89,9 @@ export function provideAtengLocale(
     return current ? deepMergeLocale(base, current) : base;
   });
 
-  provide(ATENG_LOCALE_KEY, resolvedLocale);
+  if (hasInjectionContext()) {
+    provide(ATENG_LOCALE_KEY, resolvedLocale);
+  }
   return resolvedLocale;
 }
 
@@ -143,6 +155,9 @@ export function formatLocaleMessage<P extends Record<string, string | number>>(
     return template;
   }
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+    if (!Object.prototype.hasOwnProperty.call(params, key)) {
+      return match;
+    }
     const val = params[key];
     return val !== undefined ? String(val) : match;
   });

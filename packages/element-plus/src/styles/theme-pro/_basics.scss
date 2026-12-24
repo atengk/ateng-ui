@@ -50,30 +50,32 @@
   }
 }
 
-// 1.2 全局系统与原生容器滚动条双轨接管 (Webkit 核心)
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: var(--el-border-color-dark);
-  border-radius: var(--el-border-radius-round);
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-
-  &:hover {
-    background-color: var(--el-text-color-placeholder);
-  }
-}
-
-// 1.3 现代标准滚动条规约 (Firefox & Standard CSS)
+// 1.2 现代标准滚动条规约 (Standard CSS: Chrome 121+ / Firefox / Safari 18+)
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--el-border-color-dark) transparent;
+}
+
+// 1.3 旧版浏览器 Webkit 滚动条降级（避免与标准 scrollbar-color/width 冲突）
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--el-border-color-dark);
+    border-radius: var(--el-border-radius-round);
+    transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &:hover {
+      background-color: var(--el-text-color-placeholder);
+    }
+  }
 }
 
 // 1.4 暗黑模式下滚动条微质感 (支持局部 .dark)
@@ -86,24 +88,28 @@
     --el-scrollbar-hover-bg-color: rgba(255, 255, 255, 0.45);
   }
 
-  ::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.16);
-
-    &:hover {
-      background-color: rgba(255, 255, 255, 0.35);
-    }
-  }
-
   * {
     scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar-thumb {
+      background-color: rgba(255, 255, 255, 0.16);
+
+      &:hover {
+        background-color: rgba(255, 255, 255, 0.35);
+      }
+    }
   }
 }
 
 // 1.5 触控设备滚动条微放宽 (Touch Screen Device Adaptation)
 @media (pointer: coarse) {
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
   }
 }
 
@@ -151,7 +157,7 @@
 :root.dark .el-text,
 .dark .el-text {
   &.el-text--primary {
-    color: var(--el-color-primary-light-3);
+    color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
   }
 }
 
@@ -206,7 +212,7 @@
 
     &:hover {
       background-color: var(--el-fill-color-dark);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
       border-color: var(--el-color-primary);
     }
   }

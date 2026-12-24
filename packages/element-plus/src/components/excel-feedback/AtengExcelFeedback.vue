@@ -18,6 +18,7 @@ import { ElTable, ElTableColumn, ElPagination, ElButton, ElAlert, ElMessage } fr
 import { saveBlobAsFile } from '@atengk/core';
 import { useExcel } from '@atengk/vue';
 import { formatLocaleMessage, useAtengLocale } from '../../locale';
+import { writeClipboard } from '../../directives/copy';
 import type {
   AtengExcelFeedbackProps,
   AtengExcelFeedbackEmits,
@@ -158,33 +159,12 @@ function formatErrorText(items: ExcelFeedbackItem[]): string {
 }
 
 /**
- * 平台中立剪贴板写入工具函数。
+ * 平台中立剪贴板写入工具函数（统一复用 v-copy 剪贴板管道）。
  */
 async function copyToClipboard(text: string): Promise<boolean> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return false;
-  }
-
-  if (navigator?.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // 降级使用 textarea 选区复制
-    }
-  }
-
   try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    const successful = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return successful;
+    await writeClipboard(text);
+    return true;
   } catch {
     return false;
   }
@@ -234,13 +214,15 @@ async function downloadAnnotatedExcel(): Promise<boolean> {
 }
 
 /**
- * 转义 CSV 单元格内容以符合 RFC 4180 标准。
+ * 转义 CSV 单元格内容以符合 RFC 4180 标准，并中和电子表格公式注入（CSV Injection）。
+ * 保留独立占位符 "-" 与普通负数（如 "-12.5"），对 = / + / @ / Tab / CR 或可疑公式型 "-" 前置单引号。
  */
 function escapeCsvCell(cell: unknown): string {
   if (cell === null || cell === undefined) {
     return '""';
   }
-  const str = String(cell);
+  const raw = String(cell);
+  const str = /^(?:[=+@\t\r]|-(?!$|[\d.,]+$))/.test(raw) ? `'${raw}` : raw;
   if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }

@@ -18,14 +18,16 @@
 // 1. 开关轨道基础结构与阻尼过渡
 // ========================================================
 .el-switch {
+  --el-switch-off-color: var(--el-fill-color-darker, #cbd5e1);
+  --el-switch-on-color: var(--el-color-primary);
   font-family: inherit;
   vertical-align: middle;
 
-  // 开关主体轨道
+  // 开关主体轨道（保留 --el-switch-off-color / --el-switch-on-color 局部覆写能力）
   .el-switch__core {
     border-radius: var(--el-border-radius-round);
     border: 1px solid rgba(15, 23, 42, 0.1);
-    background-color: #cbd5e1;
+    background-color: var(--el-switch-off-color);
     transition:
       background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
       border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
@@ -54,7 +56,7 @@
   // ========================================================
   &.is-checked {
     .el-switch__core {
-      background-color: var(--el-color-primary);
+      background-color: var(--el-switch-on-color);
       border-color: transparent;
       box-shadow: 0 0 12px rgba(var(--el-color-primary-rgb), 0.35);
 
@@ -96,8 +98,11 @@
 :root.dark,
 .dark {
   .el-switch {
+    --el-switch-off-color: var(--el-fill-color-darker, #334155);
+    --el-switch-on-color: var(--el-color-primary);
+
     .el-switch__core {
-      background-color: var(--el-fill-color-darker, #334155);
+      background-color: var(--el-switch-off-color);
       border-color: rgba(255, 255, 255, 0.1);
 
       .el-switch__inner-wrapper {
@@ -114,7 +119,7 @@
 
     &.is-checked {
       .el-switch__core {
-        background-color: var(--el-color-primary);
+        background-color: var(--el-switch-on-color);
         border-color: transparent;
         box-shadow: 0 0 16px rgba(var(--el-color-primary-rgb), 0.45);
 

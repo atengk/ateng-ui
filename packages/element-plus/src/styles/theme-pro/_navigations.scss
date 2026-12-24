@@ -71,7 +71,10 @@
         height: 30px;
         line-height: 30px;
         padding: 0 16px;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition:
+          color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+          background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 
         &.is-active {
           background-color: var(--el-bg-color);
@@ -282,10 +285,10 @@
 
     .el-menu-item.is-active {
       background-color: rgba(var(--el-color-primary-rgb), 0.15);
-      color: var(--el-color-primary-light-3);
+      color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
 
       &::before {
-        background-color: var(--el-color-primary-light-3);
+        background-color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
       }
     }
   }

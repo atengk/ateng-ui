@@ -14,6 +14,8 @@
 // 1. 全局通用中性基底与语义辅助色 (Light Mode Baseline)
 // ========================================================
 :root {
+  color-scheme: light;
+
   // 中性背景
   --el-bg-color: #ffffff;
   --el-bg-color-page: #f8fafc;
@@ -118,6 +120,16 @@
   --el-color-danger-light-8: #fff1f2;
   --el-color-danger-light-9: #fff5f5;
   --el-color-danger-dark-2: #e11d48;
+
+  // 同步 Element Plus error 语义别名
+  --el-color-error: var(--el-color-danger);
+  --el-color-error-rgb: var(--el-color-danger-rgb);
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
 
   // ------------------------------------------------------
   // 语义辅助色 4: 信息色 (Slate)
@@ -236,17 +248,23 @@
 // ========================================================
 :root.dark,
 .dark {
+  color-scheme: dark;
+
   // 深空冷灰基底
   --el-bg-color: #0c1017;
   --el-bg-color-page: #07090e;
   --el-bg-color-overlay: #121824;
 
-  // 文本阶梯
+  // 遮罩令牌（独立不依赖 Element Plus dark/css-vars.css 时避免暗黑白块遮罩）
+  --el-mask-color: rgba(7, 9, 14, 0.78);
+  --el-mask-color-extra-light: rgba(7, 9, 14, 0.58);
+
+  // 文本阶梯（优化暗底可读对比度）
   --el-text-color-primary: #f1f5f9;
   --el-text-color-regular: #cbd5e1;
   --el-text-color-secondary: #94a3b8;
-  --el-text-color-placeholder: #475569;
-  --el-text-color-disabled: #334155;
+  --el-text-color-placeholder: #64748b;
+  --el-text-color-disabled: #475569;
 
   // 亚像素半透明微描边
   --el-border-color: rgba(255, 255, 255, 0.08);
@@ -265,6 +283,49 @@
   --el-fill-color-darker: #243147;
   --el-fill-color-blank: #0c1017;
 
+  // 语义辅助色暗黑全阶（覆盖 Element Plus dark/css-vars.css 偏暗混色，兼顾暗底白字实心按钮与高亮 Tag/Plain 文本对比度）
+  --el-color-success: #059669;
+  --el-color-success-dark-2: #047857;
+  --el-color-success-light-3: #34d399;
+  --el-color-success-light-5: #0f4c3a;
+  --el-color-success-light-7: #0c392d;
+  --el-color-success-light-8: #0b2d24;
+  --el-color-success-light-9: #0a221c;
+  --at-color-success-accent: #34d399;
+
+  --el-color-warning: #d97706;
+  --el-color-warning-dark-2: #b45309;
+  --el-color-warning-light-3: #fbbf24;
+  --el-color-warning-light-5: #593b0d;
+  --el-color-warning-light-7: #422c0c;
+  --el-color-warning-light-8: #33230c;
+  --el-color-warning-light-9: #261b0b;
+  --at-color-warning-accent: #fbbf24;
+
+  --el-color-danger: #e11d48;
+  --el-color-danger-dark-2: #be123c;
+  --el-color-danger-light-3: #fb7185;
+  --el-color-danger-light-5: #5c1b29;
+  --el-color-danger-light-7: #461722;
+  --el-color-danger-light-8: #36141d;
+  --el-color-danger-light-9: #291118;
+  --at-color-danger-accent: #fb7185;
+  --el-color-error: var(--el-color-danger);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+
+  --el-color-info: #64748b;
+  --el-color-info-dark-2: #475569;
+  --el-color-info-light-3: #94a3b8;
+  --el-color-info-light-5: #2c3a4f;
+  --el-color-info-light-7: #202b3c;
+  --el-color-info-light-8: #192231;
+  --el-color-info-light-9: #141c28;
+
   // 半透浮层令牌 (Translucent Overlay Dark SSOT)
   --at-bg-overlay-translucent: rgba(18, 24, 36, 0.95);
 
@@ -276,15 +337,20 @@
   --at-shadow-floating: 0 20px 48px -8px rgba(0, 0, 0, 0.85), 0 8px 16px -4px rgba(0, 0, 0, 0.6);
 }
 
-// 暗黑模式下各预设明度提升与发光优化 (支持局部挂载 .dark[data-theme='...'])
+// 暗黑模式下各预设明度提升、完整深色阶与高对比强调令牌 (支持局部挂载 .dark[data-theme='...'])
 :root.dark,
 .dark,
 :root.dark[data-theme='indigo'],
 .dark[data-theme='indigo'] {
   --el-color-primary: #6366f1;
   --el-color-primary-rgb: 99, 102, 241;
-  --el-color-primary-dark-2: #4f46e5;
+  --el-color-primary-light-5: #373982;
+  --el-color-primary-light-7: #282a59;
+  --el-color-primary-light-8: #212247;
   --el-color-primary-light-9: #1e1b4b;
+  --el-color-primary-dark-2: #4f46e5;
+  --at-color-primary-accent: #818cf8;
+  --at-btn-primary-dark-bg: #4f46e5;
   --at-shadow-focus-ring: 0 0 0 1px #6366f1, 0 0 0 4px rgba(99, 102, 241, 0.25);
   --at-ambient-glow: rgba(99, 102, 241, 0.18);
 }
@@ -293,8 +359,13 @@
 .dark[data-theme='emerald'] {
   --el-color-primary: #34d399;
   --el-color-primary-rgb: 52, 211, 153;
-  --el-color-primary-dark-2: #10b981;
+  --el-color-primary-light-5: #175c47;
+  --el-color-primary-light-7: #104235;
+  --el-color-primary-light-8: #0c352b;
   --el-color-primary-light-9: #064e3b;
+  --el-color-primary-dark-2: #10b981;
+  --at-color-primary-accent: #6ee7b7;
+  --at-btn-primary-dark-bg: #059669;
   --at-shadow-focus-ring: 0 0 0 1px #34d399, 0 0 0 4px rgba(52, 211, 153, 0.25);
   --at-ambient-glow: rgba(52, 211, 153, 0.18);
 }
@@ -303,8 +374,13 @@
 .dark[data-theme='violet'] {
   --el-color-primary: #8b5cf6;
   --el-color-primary-rgb: 139, 92, 246;
-  --el-color-primary-dark-2: #7c3aed;
+  --el-color-primary-light-5: #4a3285;
+  --el-color-primary-light-7: #36255c;
+  --el-color-primary-light-8: #2c1e4a;
   --el-color-primary-light-9: #2e1065;
+  --el-color-primary-dark-2: #7c3aed;
+  --at-color-primary-accent: #a78bfa;
+  --at-btn-primary-dark-bg: #7c3aed;
   --at-shadow-focus-ring: 0 0 0 1px #8b5cf6, 0 0 0 4px rgba(139, 92, 246, 0.25);
   --at-ambient-glow: rgba(139, 92, 246, 0.18);
 }
@@ -313,8 +389,13 @@
 .dark[data-theme='ocean'] {
   --el-color-primary: #38bdf8;
   --el-color-primary-rgb: 56, 189, 248;
-  --el-color-primary-dark-2: #0284c7;
+  --el-color-primary-light-5: #165578;
+  --el-color-primary-light-7: #103e59;
+  --el-color-primary-light-8: #0c3249;
   --el-color-primary-light-9: #082f49;
+  --el-color-primary-dark-2: #0284c7;
+  --at-color-primary-accent: #7dd3fc;
+  --at-btn-primary-dark-bg: #0284c7;
   --at-shadow-focus-ring: 0 0 0 1px #38bdf8, 0 0 0 4px rgba(56, 189, 248, 0.25);
   --at-ambient-glow: rgba(56, 189, 248, 0.18);
 }
@@ -323,8 +404,13 @@
 .dark[data-theme='rose'] {
   --el-color-primary: #f43f5e;
   --el-color-primary-rgb: 244, 63, 94;
-  --el-color-primary-dark-2: #e11d48;
+  --el-color-primary-light-5: #661d2f;
+  --el-color-primary-light-7: #4d1725;
+  --el-color-primary-light-8: #3e131f;
   --el-color-primary-light-9: #4c0519;
+  --el-color-primary-dark-2: #e11d48;
+  --at-color-primary-accent: #fb7185;
+  --at-btn-primary-dark-bg: #e11d48;
   --at-shadow-focus-ring: 0 0 0 1px #f43f5e, 0 0 0 4px rgba(244, 63, 94, 0.25);
   --at-ambient-glow: rgba(244, 63, 94, 0.18);
 }

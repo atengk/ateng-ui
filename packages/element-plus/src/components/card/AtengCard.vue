@@ -131,12 +131,22 @@ if (groupContext) {
 
 // 3. 局部刷新操作与旋转动效
 const isSpinning = ref(false);
+let spinTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearSpinTimer = () => {
+  if (spinTimer !== null) {
+    clearTimeout(spinTimer);
+    spinTimer = null;
+  }
+};
 
 const handleRefreshClick = () => {
+  clearSpinTimer();
   isSpinning.value = true;
   emit('refresh');
-  setTimeout(() => {
+  spinTimer = setTimeout(() => {
     isSpinning.value = false;
+    spinTimer = null;
   }, 600);
 };
 
@@ -280,6 +290,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  clearSpinTimer();
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleKeyDownCapture, true);
     window.removeEventListener('keydown', handleKeyDown);
@@ -377,6 +388,7 @@ defineExpose({
               class="at-card__action-btn at-card__refresh-btn"
               :class="{ 'is-refreshing': isSpinning || loading }"
               :title="refreshTooltip || '刷新'"
+              :aria-label="refreshTooltip || '刷新'"
               @click="handleRefreshClick"
             >
               <svg
@@ -385,6 +397,7 @@ defineExpose({
                 height="14"
                 fill="currentColor"
                 class="at-card__refresh-icon"
+                aria-hidden="true"
               >
                 <path
                   d="M784.64 576c-18.56 142.08-139.52 256-288.64 256-159.36 0-288-128.64-288-288s128.64-288 288-288c80 0 152.32 32.64 204.16 85.12l-92.8 92.8H896V144l-89.6 89.6C731.52 158.72 626.56 112 496 112 284.16 112 112 284.16 112 496s172.16 384 384 384c194.56 0 355.2-144.64 380.16-332.8h-91.52z"
@@ -398,6 +411,8 @@ defineExpose({
               type="button"
               class="at-card__action-btn"
               :title="isFullscreen ? '还原 (ESC)' : '全屏最大化'"
+              :aria-label="isFullscreen ? '退出全屏' : '全屏最大化'"
+              :aria-pressed="isFullscreen"
               @click="toggleFullscreen()"
             >
               <!-- 全屏图标 -->
@@ -407,13 +422,21 @@ defineExpose({
                 width="14"
                 height="14"
                 fill="currentColor"
+                aria-hidden="true"
               >
                 <path
                   d="M160 352V160h192v64H224v128h-64zm0 320v192h192v-64H224V672h-64zm704-320V160H672v64h128v128h64zm0 320v192H672v-64h128V672h64z"
                 />
               </svg>
               <!-- 还原图标 -->
-              <svg v-else viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor">
+              <svg
+                v-else
+                viewBox="0 0 1024 1024"
+                width="14"
+                height="14"
+                fill="currentColor"
+                aria-hidden="true"
+              >
                 <path
                   d="M384 192v192H192v-64h128V192h64zm0 640V640H192v64h128v128h64zm256-640v128h128v64H640V192h-64zm0 640v-128h128v-64H640v192h-64z"
                 />
@@ -426,6 +449,8 @@ defineExpose({
               type="button"
               class="at-card__action-btn"
               :title="isCollapsed ? '展开面板' : '折叠收起'"
+              :aria-label="isCollapsed ? '展开面板' : '折叠收起'"
+              :aria-expanded="!isCollapsed"
               @click="toggleCollapse()"
             >
               <svg
@@ -435,6 +460,7 @@ defineExpose({
                 fill="currentColor"
                 class="at-card__fold-icon"
                 :class="{ 'is-collapsed': isCollapsed }"
+                aria-hidden="true"
               >
                 <path
                   d="M836.3 384.4a32 32 0 0 1 0 45.3l-288 288a32 32 0 0 1-45.3 0l-288-288a32 32 0 1 1 45.3-45.3L512 626.8l279-242.4a32 32 0 0 1 45.3 0z"
@@ -537,6 +563,7 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   width: 100%;
   gap: 12px;
 }
@@ -546,6 +573,7 @@ defineExpose({
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .at-card__icon {
@@ -657,7 +685,7 @@ defineExpose({
 .at-card__loading-mask {
   position: absolute;
   inset: 0;
-  background-color: rgba(255, 255, 255, 0.7);
+  background-color: var(--el-mask-color, rgba(255, 255, 255, 0.7));
   display: flex;
   align-items: center;
   justify-content: center;

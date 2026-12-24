@@ -38,7 +38,7 @@ defineSlots<AtengStatisticSlots>();
 // 解析目标数值
 const targetNumber = computed<number>(() => {
   const num = Number(props.value);
-  return Number.isNaN(num) ? 0 : num;
+  return Number.isFinite(num) ? num : 0;
 });
 
 // 计算保留小数精度
@@ -93,7 +93,17 @@ function startAnimation(fromVal: number, toVal: number): void {
     rafId = null;
   }
 
-  if (props.duration <= 0 || typeof window === 'undefined' || !window.requestAnimationFrame) {
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (
+    props.duration <= 0 ||
+    prefersReducedMotion ||
+    typeof window === 'undefined' ||
+    !window.requestAnimationFrame
+  ) {
     currentNum.value = toVal;
     return;
   }
@@ -204,6 +214,7 @@ defineExpose<AtengStatisticExpose>({
               viewBox="0 0 1024 1024"
               width="1em"
               height="1em"
+              aria-hidden="true"
             >
               <path d="M512 256l288 384H224z" fill="currentColor" />
             </svg>
@@ -214,6 +225,7 @@ defineExpose<AtengStatisticExpose>({
               viewBox="0 0 1024 1024"
               width="1em"
               height="1em"
+              aria-hidden="true"
             >
               <path d="M512 768L224 384h576z" fill="currentColor" />
             </svg>

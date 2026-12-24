@@ -11,8 +11,12 @@
 
 html.is-theme-switching,
 html.is-theme-switching *,
+html.is-theme-switching *::before,
+html.is-theme-switching *::after,
 .is-theme-switching,
-.is-theme-switching * {
+.is-theme-switching *,
+.is-theme-switching *::before,
+.is-theme-switching *::after {
   transition-property: none;
   transition-duration: 0s;
 }

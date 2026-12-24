@@ -12,6 +12,12 @@ import { ElCard, ElButton, ElSwitch, ElAlert, ElTag, ElAvatar } from 'element-pl
 const cardLoading = ref(true);
 const userLoading = ref(true);
 const animated = ref(true);
+
+const avatarSvgDataUrl =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient></defs><rect width="96" height="96" rx="48" fill="url(#g)"/><text x="48" y="56" text-anchor="middle" font-family="sans-serif" font-size="34" font-weight="700" fill="#ffffff">AT</text></svg>',
+  );
 </script>
 
 <template>
@@ -79,7 +85,7 @@ const animated = ref(true);
 
         <div class="user-profile-box">
           <div v-skeleton="{ loading: userLoading, radius: '50%' }" class="avatar-wrap">
-            <ElAvatar :size="48" src="https://avatars.githubusercontent.com/u/1089221?v=4" />
+            <ElAvatar :size="48" :src="avatarSvgDataUrl" />
           </div>
           <div class="user-meta">
             <div v-skeleton="userLoading" class="user-name">

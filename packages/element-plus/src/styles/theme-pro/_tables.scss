@@ -35,7 +35,8 @@
 // ========================================================
 // 2. 暗黑模式表格基底令牌 (Dark Mode - Slate 深空冷灰)
 // ========================================================
-html.dark {
+:root.dark,
+.dark {
   --el-table-border-color: rgba(255, 255, 255, 0.06);
   --el-table-border: 1px solid var(--el-table-border-color);
   --el-table-text-color: #cbd5e1;

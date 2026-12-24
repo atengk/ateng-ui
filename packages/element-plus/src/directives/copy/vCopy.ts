@@ -144,6 +144,8 @@ function copyByExecCommand(text: string): Promise<void> {
  * @returns 复制结果 Promise
  */
 export async function writeClipboard(text: string): Promise<void> {
+  let clipboardError: unknown;
+
   // 1. 优先尝试现代 navigator.clipboard API（需处于安全上下文或具备能力）
   if (
     typeof navigator !== 'undefined' &&
@@ -153,13 +155,23 @@ export async function writeClipboard(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
       return;
-    } catch {
-      // 权限拒绝或调用报错时降级至 execCommand
+    } catch (error) {
+      clipboardError = error;
     }
   }
 
-  // 2. 降级方案
-  await copyByExecCommand(text);
+  // 2. 降级方案，失败时保留原始 Error 实例与底层因果链
+  try {
+    await copyByExecCommand(text);
+  } catch (fallbackError) {
+    if (clipboardError !== undefined && fallbackError instanceof Error) {
+      if (fallbackError.cause === undefined) {
+        fallbackError.cause = clipboardError;
+      }
+      throw fallbackError;
+    }
+    throw fallbackError;
+  }
 }
 
 /**
@@ -169,10 +181,10 @@ export async function writeClipboard(text: string): Promise<void> {
  * @param value 指令入参值
  */
 async function performCopy(el: HTMLElement, value: CopyDirectiveValue): Promise<void> {
-  const text = resolveCopyText(value, el);
   const options: CopyOptions = typeof value === 'object' && value !== null ? value : {};
 
   try {
+    const text = resolveCopyText(value, el);
     // 1. 写入系统剪贴板
     await writeClipboard(text);
 
@@ -184,8 +196,10 @@ async function performCopy(el: HTMLElement, value: CopyDirectiveValue): Promise<
     }
     options.onSuccess?.(text);
   } catch (error) {
-    // 3. 复制失败反馈
-    ElMessage.error('复制失败');
+    // 3. 复制失败反馈（尊重静默模式 message: false）
+    if (options.message !== false) {
+      ElMessage.error('复制失败');
+    }
     options.onError?.(error);
   }
 }

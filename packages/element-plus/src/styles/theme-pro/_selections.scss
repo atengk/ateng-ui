@@ -138,7 +138,7 @@
         box-shadow: 0 0 12px rgba(var(--el-color-primary-rgb), 0.45);
 
         &::after {
-          background-color: var(--el-color-primary-light-3);
+          background-color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
         }
       }
     }

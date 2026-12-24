@@ -26,6 +26,16 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    environmentOptions: {
+      happyDOM: {
+        settings: {
+          navigation: {
+            // 禁止 happy-dom 对测试中 <iframe src> 发起真实外网导航请求（遵循 ADR-0008 全自洽离线单测铁律）
+            disableChildFrameNavigation: true,
+          },
+        },
+      },
+    },
     globals: true,
     server: {
       deps: {

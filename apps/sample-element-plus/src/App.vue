@@ -272,6 +272,12 @@ onBeforeUnmount(() => {
                   <ElMenuItem index="/containers/loading" title="现代轻量加载 (AtengLoading)">
                     现代轻量加载 (AtengLoading)
                   </ElMenuItem>
+                  <ElMenuItem
+                    index="/containers/secret-once-dialog"
+                    title="一次性凭据弹窗 (AtengSecretOnceDialog)"
+                  >
+                    一次性凭据弹窗 (AtengSecretOnceDialog)
+                  </ElMenuItem>
                 </ElSubMenu>
 
                 <!-- 4. 表格与检索 -->
@@ -345,6 +351,15 @@ onBeforeUnmount(() => {
                   >
                     多格式文件预览 (AtengFilePreview)
                   </ElMenuItem>
+                  <ElMenuItem index="/business/otp-input" title="分段验证码输入 (AtengOtpInput)">
+                    分段验证码输入 (AtengOtpInput)
+                  </ElMenuItem>
+                  <ElMenuItem
+                    index="/business/template-editor"
+                    title="变量模板编辑器 (AtengTemplateEditor)"
+                  >
+                    变量模板编辑器 (AtengTemplateEditor)
+                  </ElMenuItem>
                 </ElSubMenu>
 
                 <!-- 6. 现代多主题 -->
@@ -380,15 +395,21 @@ onBeforeUnmount(() => {
                   >
                     卡片、导航与选择分页 (Cards & Navigations)
                   </ElMenuItem>
+                  <ElMenuItem index="/theme/locale" title="国际化上下文与语言包 (AtengLocale)">
+                    国际化上下文与语言包 (AtengLocale)
+                  </ElMenuItem>
                 </ElSubMenu>
               </ElMenu>
             </ElScrollbar>
 
             <!-- 底部一键折叠收起控制把手（移动端抽屉模式隐藏折叠，提供关闭条） -->
-            <div
+            <button
               v-if="!isMobile"
+              type="button"
               class="collapse-footer"
               :title="isCollapse ? '展开侧边栏' : '收起侧边栏'"
+              :aria-label="isCollapse ? '展开侧边栏' : '收起侧边栏'"
+              :aria-expanded="!isCollapse"
               @click="toggleCollapse"
             >
               <svg
@@ -402,6 +423,7 @@ onBeforeUnmount(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 class="collapse-svg"
+                aria-hidden="true"
               >
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                 <line x1="9" y1="3" x2="9" y2="21" />
@@ -418,16 +440,23 @@ onBeforeUnmount(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 class="collapse-svg"
+                aria-hidden="true"
               >
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                 <line x1="9" y1="3" x2="9" y2="21" />
                 <path d="M13 15l3-3-3-3" />
               </svg>
               <span v-if="!isCollapse" class="collapse-label">收起侧边栏</span>
-            </div>
-            <div v-else class="collapse-footer" @click="mobileDrawerOpen = false">
+            </button>
+            <button
+              v-else
+              type="button"
+              class="collapse-footer"
+              aria-label="收起导航抽屉"
+              @click="mobileDrawerOpen = false"
+            >
               <span class="collapse-label">收起导航抽屉</span>
-            </div>
+            </button>
           </div>
         </ElAside>
 
@@ -459,6 +488,7 @@ body,
 <style scoped>
 .layout-container {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -549,6 +579,7 @@ body,
   bottom: 0;
   left: 0;
   height: 100vh;
+  height: 100dvh;
   z-index: 2000;
   transform: translateX(-100%);
   visibility: hidden;
@@ -631,7 +662,10 @@ body,
 
 /* 底部收起触发条 */
 .collapse-footer {
+  width: 100%;
   height: 42px;
+  padding: 0;
+  border: none;
   border-top: 1px solid var(--el-border-color-lighter);
   display: flex;
   align-items: center;
@@ -639,6 +673,7 @@ body,
   gap: 8px;
   cursor: pointer;
   color: var(--el-text-color-secondary);
+  font-family: inherit;
   font-size: 12.5px;
   background-color: var(--el-bg-color);
   transition:

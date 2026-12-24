@@ -371,7 +371,10 @@ defineExpose<AtengLogViewerExpose>({
   font-family: 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
   box-sizing: border-box;
   border: 1px solid var(--el-border-color-light);
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 
   // 暗色黑客终端风格
   &--dark {
@@ -545,7 +548,10 @@ defineExpose<AtengLogViewerExpose>({
     cursor: pointer;
     font-size: 12px;
     padding: 0;
-    transition: all 0.15s ease;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
   }
 
   &__body {

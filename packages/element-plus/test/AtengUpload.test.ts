@@ -38,6 +38,7 @@ describe('AtengUpload 上传套件交互与切片状态机测试', () => {
       wrapper = null;
     }
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

@@ -233,7 +233,10 @@ const resolvedIcon = computed(() => resolveTabIcon(props.tab, props.index, props
       height: 2px;
       border-radius: 2px 2px 0 0;
       background-color: transparent;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      transition:
+        background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       transform: scaleX(0);
     }
 
@@ -288,7 +291,11 @@ const resolvedIcon = computed(() => resolveTabIcon(props.tab, props.index, props
   color: var(--el-text-color-placeholder, #a8abb2);
   cursor: pointer;
   opacity: 0.65;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    opacity 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     opacity: 1;

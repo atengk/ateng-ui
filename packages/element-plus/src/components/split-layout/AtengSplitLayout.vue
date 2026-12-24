@@ -177,7 +177,29 @@ let preSnapSize = 0;
 let isSnapped = false;
 let activePointerId: number | null = null;
 let activePointerTarget: HTMLElement | null = null;
+let prevBodyUserSelect = '';
+let prevBodyCursor = '';
 const lastExpandedSize = ref<string | number>(props.defaultSize);
+
+const restoreBodyDragStyles = () => {
+  if (typeof document === 'undefined') return;
+  document.body.style.userSelect = prevBodyUserSelect;
+  document.body.style.cursor = prevBodyCursor;
+  prevBodyUserSelect = '';
+  prevBodyCursor = '';
+};
+
+const releaseActivePointerCapture = () => {
+  if (activePointerTarget && activePointerId !== null) {
+    try {
+      activePointerTarget.releasePointerCapture?.(activePointerId);
+    } catch {
+      // 容错忽略捕获释放异常
+    }
+    activePointerTarget = null;
+    activePointerId = null;
+  }
+};
 
 const onPointerDown = (e: PointerEvent) => {
   if (props.disabled || isCollapsed.value || isSecondCollapsed.value || !containerRef.value) return;
@@ -203,6 +225,8 @@ const onPointerDown = (e: PointerEvent) => {
   activePointerTarget = e.currentTarget as HTMLElement;
   activePointerTarget?.setPointerCapture?.(e.pointerId);
 
+  prevBodyUserSelect = document.body.style.userSelect;
+  prevBodyCursor = document.body.style.cursor;
   document.body.style.userSelect = 'none';
   document.body.style.cursor = props.direction === 'horizontal' ? 'col-resize' : 'row-resize';
 
@@ -266,18 +290,8 @@ const onPointerUp = () => {
   if (!isDragging.value) return;
   isDragging.value = false;
 
-  document.body.style.userSelect = '';
-  document.body.style.cursor = '';
-
-  if (activePointerTarget && activePointerId !== null) {
-    try {
-      activePointerTarget.releasePointerCapture?.(activePointerId);
-    } catch {
-      // 容错忽略捕获释放异常
-    }
-    activePointerTarget = null;
-    activePointerId = null;
-  }
+  restoreBodyDragStyles();
+  releaseActivePointerCapture();
 
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerUp);
@@ -290,8 +304,11 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerUp);
   window.removeEventListener('pointercancel', onPointerUp);
-  document.body.style.userSelect = '';
-  document.body.style.cursor = '';
+  if (isDragging.value) {
+    isDragging.value = false;
+    restoreBodyDragStyles();
+    releaseActivePointerCapture();
+  }
 });
 
 // 5. 双击快速折叠与恢复

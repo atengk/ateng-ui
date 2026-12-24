@@ -153,7 +153,9 @@ defineExpose({
   border-top: 1px solid var(--el-border-color-lighter);
   background-color: var(--el-fill-color-light);
   color: var(--el-text-color-secondary);
-  transition: all 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
   user-select: none;
 }
 

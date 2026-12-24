@@ -28,6 +28,7 @@ import {
   AtengCard,
   AtengLoading,
   initTheme,
+  resetThemeColor,
   setThemeColor,
   type ThemeManager,
   type ThemeMode,
@@ -76,6 +77,12 @@ const applyGlobalColor = (hex: string) => {
   }
 };
 
+const resetGlobalColor = () => {
+  resetThemeColor();
+  currentGlobalColor.value = '#4f46e5';
+  updatePalettePreview(currentGlobalColor.value);
+  ElMessage.success('已调用 resetThemeColor() 清除动态注入的品牌色变量，恢复默认预设');
+};
 // 2. 调色板全色阶预览状态
 interface ColorStep {
   name: string;
@@ -110,11 +117,14 @@ const updatePalettePreview = (hex: string) => {
 const localContainerRef = ref<HTMLElement | null>(null);
 const localColor = ref('#ea580c');
 
-const applyLocalColor = (hex: string) => {
+const applyLocalColor = (hex: string, silent = false) => {
   localColor.value = hex;
   if (localContainerRef.value) {
-    setThemeColor(hex, { target: localContainerRef.value });
-    ElMessage.success(`已向局部隔离容器注入专属租户品牌色: ${hex}`);
+    const isDarkMode = document.documentElement.classList.contains('dark');
+    setThemeColor(hex, { target: localContainerRef.value, isDark: isDarkMode });
+    if (!silent) {
+      ElMessage.success(`已向局部隔离容器注入专属租户品牌色: ${hex}`);
+    }
   }
 };
 
@@ -134,7 +144,7 @@ const handleLocalModeChange = (mode: ThemeMode) => {
 onMounted(() => {
   updatePalettePreview(currentGlobalColor.value);
   if (localContainerRef.value) {
-    setThemeColor(localColor.value, { target: localContainerRef.value });
+    applyLocalColor(localColor.value, true);
   }
   if (initTargetRef.value) {
     localThemeManager = initTheme({
@@ -150,6 +160,7 @@ onMounted(() => {
   if (typeof MutationObserver !== 'undefined') {
     darkClassObserver = new MutationObserver(() => {
       updatePalettePreview(currentGlobalColor.value);
+      applyLocalColor(localColor.value, true);
     });
     darkClassObserver.observe(document.documentElement, {
       attributes: true,
@@ -194,6 +205,7 @@ onUnmounted(() => {
         <ElButton type="primary" @click="applyGlobalColor(customHexInput)">
           执行全自动演算并应用
         </ElButton>
+        <ElButton plain @click="resetGlobalColor">重置品牌色 (resetThemeColor)</ElButton>
       </div>
 
       <!-- 动态演算色阶可视化调色板 -->

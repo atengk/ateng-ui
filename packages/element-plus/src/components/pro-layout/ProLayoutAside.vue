@@ -94,18 +94,21 @@ defineSlots<{
       <slot name="asideFooter" :collapsed="collapsed" />
     </div>
 
-    <div
+    <button
       v-if="showCollapseTrigger && collapsible && collapseTriggerPosition === 'aside'"
+      type="button"
       class="at-pro-layout__aside-collapse"
+      :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
+      :aria-expanded="!collapsed"
       @click="emit('toggleCollapse')"
     >
       <span class="at-pro-layout__collapse-btn">
-        <svg viewBox="0 0 1024 1024" width="16" height="16" fill="currentColor">
+        <svg viewBox="0 0 1024 1024" width="16" height="16" fill="currentColor" aria-hidden="true">
           <path v-if="collapsed" d="M384 192l320 320-320 320V192z m-192 0h64v640h-64V192z" />
           <path v-else d="M640 192L320 512l320 320V192z m128 0h64v640h-64V192z" />
         </svg>
       </span>
-    </div>
+    </button>
   </AtengAside>
 </template>
 
@@ -123,8 +126,11 @@ defineSlots<{
 }
 
 .at-pro-layout__aside-collapse {
+  width: 100%;
   padding: 12px 16px;
+  border: none;
   border-top: 1px solid var(--el-border-color-extra-light);
+  background: transparent;
   display: flex;
   justify-content: center;
   cursor: pointer;

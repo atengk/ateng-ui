@@ -28,16 +28,25 @@ import {
 } from 'element-plus';
 import { AtengCard } from '@atengk/element-plus';
 
-// 1. 主题预设控制
-const currentPreset = ref<'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose'>('indigo');
+type ThemePresetName = 'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose';
+const THEME_PRESETS: readonly ThemePresetName[] = ['indigo', 'emerald', 'violet', 'ocean', 'rose'];
 
-const switchPreset = (preset: 'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose') => {
+// 1. 主题预设控制
+const currentPreset = ref<ThemePresetName>('indigo');
+
+const switchPreset = (preset: ThemePresetName) => {
   currentPreset.value = preset;
   document.documentElement.setAttribute('data-theme', preset);
   ElMessage.success({
     message: `已切换至 ${preset.toUpperCase()} 科技主题`,
     grouping: true,
   });
+};
+
+const handlePresetChange = (val: string | number | boolean | undefined) => {
+  if (typeof val === 'string' && THEME_PRESETS.includes(val as ThemePresetName)) {
+    switchPreset(val as ThemePresetName);
+  }
 };
 
 // 2. 开关状态
@@ -95,10 +104,7 @@ const triggerNotification = () => {
     <AtengCard title="🎨 5 款极客科技主题预设实时切换" class="mb-4">
       <div class="preset-bar">
         <span class="label">当前主题:</span>
-        <ElRadioGroup
-          :model-value="currentPreset"
-          @update:model-value="val => switchPreset(val as any)"
-        >
+        <ElRadioGroup :model-value="currentPreset" @update:model-value="handlePresetChange">
           <ElRadioButton value="indigo">🌌 Indigo 极客靛蓝</ElRadioButton>
           <ElRadioButton value="emerald">🌲 Emerald 极客翠绿</ElRadioButton>
           <ElRadioButton value="violet">🔮 Violet 赛博幻紫</ElRadioButton>
@@ -285,7 +291,7 @@ const triggerNotification = () => {
           <ul class="dialog-list">
             <li>包含 5 款科技预设色阶及 Slate 深空冷灰暗黑基底；</li>
             <li>全面启用 <code>tabular-nums</code> 数值防抖与双层激光光晕输入控件；</li>
-            <li>底座已通过 32 个测试套件、273 项全绿自动化测试；</li>
+            <li>底座已通过全量组件与主题门禁自动化单元测试验证；</li>
             <li>系统遮罩当前呈现 Slate 沉浸暗色半透与独立 GPU 图层隔离（0 模糊计算、0 掉帧）。</li>
           </ul>
         </div>

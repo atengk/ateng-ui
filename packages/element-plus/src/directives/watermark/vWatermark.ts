@@ -60,15 +60,69 @@ export const WATERMARK_MASK_CLASS: string = 'at-watermark-mask';
 interface WatermarkState {
   options: WatermarkOptions;
   isFull: boolean;
+  width: number;
+  height: number;
   dataUrl: string;
   maskEl: HTMLElement;
   observer: MutationObserver | null;
   originalPosition: string;
   wasPositionModified: boolean;
-  isInternalModifying: boolean;
+  healCount: number;
+  healWindowStart: number;
 }
 
 const stateMap = new WeakMap<HTMLElement, WatermarkState>();
+
+/**
+ * XML 实体安全转义，阻断 SVG 文本与属性拼接注入或破图。
+ */
+function escapeXml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * 将 UTF-8 字符串编码为 Base64（避免依赖已废弃的 unescape）。
+ */
+function encodeUtf8Base64(input: string): string {
+  if (typeof btoa === 'function') {
+    if (typeof TextEncoder !== 'undefined') {
+      const bytes = new TextEncoder().encode(input);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        const byte = bytes[i];
+        if (byte !== undefined) {
+          binary += String.fromCharCode(byte);
+        }
+      }
+      return btoa(binary);
+    }
+    return btoa(
+      encodeURIComponent(input).replace(/%([0-9A-F]{2})/g, (_, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      ),
+    );
+  }
+  return Buffer.from(input, 'utf-8').toString('base64');
+}
+
+function isSameWatermarkOptions(a: WatermarkOptions, b: WatermarkOptions): boolean {
+  const textA = Array.isArray(a.text) ? a.text.join('\n') : a.text;
+  const textB = Array.isArray(b.text) ? b.text.join('\n') : b.text;
+  return (
+    textA === textB &&
+    a.font === b.font &&
+    a.color === b.color &&
+    a.rotate === b.rotate &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.zIndex === b.zIndex
+  );
+}
 
 /**
  * 规范化解析指令入参为标准配置对象。
@@ -106,20 +160,18 @@ function createSvgDataUrl(options: Required<Omit<WatermarkOptions, 'full'>>): st
   const lines = Array.isArray(text) ? text : [text];
   const lineHeight = 20;
   const startY = height / 2 - ((lines.length - 1) * lineHeight) / 2;
+  const safeColor = escapeXml(color);
+  const safeFont = escapeXml(font);
 
   const textElements = lines
     .map(
       (line, idx) =>
-        `<text x="${width / 2}" y="${startY + idx * lineHeight}" fill="${color}" font="${font}" text-anchor="middle" dominant-baseline="middle">${line}</text>`,
+        `<text x="${width / 2}" y="${startY + idx * lineHeight}" fill="${safeColor}" font="${safeFont}" text-anchor="middle" dominant-baseline="middle">${escapeXml(String(line))}</text>`,
     )
     .join('');
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g transform="rotate(${rotate} ${width / 2} ${height / 2})">${textElements}</g></svg>`;
-
-  const base64 =
-    typeof btoa !== 'undefined'
-      ? btoa(unescape(encodeURIComponent(svg)))
-      : Buffer.from(svg).toString('base64');
+  const base64 = encodeUtf8Base64(svg);
 
   return `data:image/svg+xml;base64,${base64}`;
 }
@@ -186,8 +238,16 @@ export function generateWatermarkDataUrl(options: WatermarkOptions): string {
  * @param zIndex 层级
  * @param isFull 是否全屏 fixed
  */
-function applyMaskStyle(mask: HTMLElement, dataUrl: string, zIndex: number, isFull: boolean): void {
+function applyMaskStyle(
+  mask: HTMLElement,
+  dataUrl: string,
+  width: number,
+  height: number,
+  zIndex: number,
+  isFull: boolean,
+): void {
   mask.className = WATERMARK_MASK_CLASS;
+  mask.setAttribute('aria-hidden', 'true');
   mask.style.position = isFull ? 'fixed' : 'absolute';
   mask.style.top = '0';
   mask.style.left = '0';
@@ -197,6 +257,7 @@ function applyMaskStyle(mask: HTMLElement, dataUrl: string, zIndex: number, isFu
   mask.style.height = '100%';
   mask.style.pointerEvents = 'none';
   mask.style.backgroundImage = `url("${dataUrl}")`;
+  mask.style.backgroundSize = `${width}px ${height}px`;
   mask.style.backgroundRepeat = 'repeat';
   mask.style.zIndex = String(zIndex);
   mask.style.display = 'block';
@@ -204,20 +265,32 @@ function applyMaskStyle(mask: HTMLElement, dataUrl: string, zIndex: number, isFu
   mask.style.visibility = 'visible';
 }
 
+const OBSERVER_CONFIG: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['style', 'class', 'hidden'],
+};
+
 /**
- * 执行受管内部 DOM 变更，防止触发 MutationObserver 循环风暴。
+ * 执行受管内部 DOM 变更（采用 disconnect -> modify -> observe 零微任务竞态范式）。
  *
+ * @param el 宿主 DOM 元素
  * @param state 内部状态
  * @param action 内部动作
  */
-function safeModify(state: WatermarkState, action: () => void): void {
-  state.isInternalModifying = true;
+function safeModify(el: HTMLElement, state: WatermarkState, action: () => void): void {
+  const observer = state.observer;
+  if (observer) {
+    observer.disconnect();
+  }
   try {
     action();
   } finally {
-    queueMicrotask(() => {
-      state.isInternalModifying = false;
-    });
+    if (observer && state.observer === observer) {
+      observer.takeRecords();
+      observer.observe(el, OBSERVER_CONFIG);
+    }
   }
 }
 
@@ -228,8 +301,8 @@ function safeModify(state: WatermarkState, action: () => void): void {
  * @param state 内部状态
  */
 function setupWatermark(el: HTMLElement, state: WatermarkState): void {
-  safeModify(state, () => {
-    // 1. 若为局部容器模式，确保宿主容器具有定位上下文
+  safeModify(el, state, () => {
+    // 1. 局部/全屏模式对称处理宿主定位上下文
     if (!state.isFull) {
       const computedPos =
         typeof window !== 'undefined' ? window.getComputedStyle(el).position : el.style.position;
@@ -238,11 +311,14 @@ function setupWatermark(el: HTMLElement, state: WatermarkState): void {
         el.style.position = 'relative';
         state.wasPositionModified = true;
       }
+    } else if (state.wasPositionModified) {
+      el.style.position = state.originalPosition;
+      state.wasPositionModified = false;
     }
 
-    // 2. 装配遮罩样式与背景
+    // 2. 装配遮罩样式与高清 DPR 对齐背景尺寸
     const zIndex = state.options.zIndex ?? DEFAULT_WATERMARK_Z_INDEX;
-    applyMaskStyle(state.maskEl, state.dataUrl, zIndex, state.isFull);
+    applyMaskStyle(state.maskEl, state.dataUrl, state.width, state.height, zIndex, state.isFull);
 
     // 3. 将遮罩挂载入宿主元素
     if (!el.contains(state.maskEl)) {
@@ -252,7 +328,7 @@ function setupWatermark(el: HTMLElement, state: WatermarkState): void {
 }
 
 /**
- * 为水印遮罩创建防篡改 MutationObserver 自愈监听器。
+ * 为水印遮罩创建防篡改 MutationObserver 自愈监听器（内置高频熔断保护）。
  *
  * @param el 宿主 DOM 元素
  * @param state 内部状态
@@ -263,10 +339,6 @@ function createAntiTamperObserver(el: HTMLElement, state: WatermarkState): void 
   }
 
   state.observer = new MutationObserver(mutations => {
-    if (state.isInternalModifying) {
-      return;
-    }
-
     let shouldHeal = false;
 
     // 1. 检查是否存在物理删除或样式篡改行为
@@ -284,18 +356,22 @@ function createAntiTamperObserver(el: HTMLElement, state: WatermarkState): void 
       }
     }
 
-    // 2. 微任务级自愈恢复
+    // 2. 自愈恢复（100ms 窗口内上限 20 次，防止对抗脚本造成主线程死循环）
     if (shouldHeal) {
+      const now = Date.now();
+      if (now - state.healWindowStart > 100) {
+        state.healWindowStart = now;
+        state.healCount = 0;
+      }
+      if (state.healCount >= 20) {
+        return;
+      }
+      state.healCount++;
       setupWatermark(el, state);
     }
   });
 
-  state.observer.observe(el, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['style', 'class', 'hidden'],
-  });
+  state.observer.observe(el, OBSERVER_CONFIG);
 }
 
 /**
@@ -305,18 +381,23 @@ export const vWatermark: WatermarkDirective = {
   mounted(el: HTMLElement, binding: DirectiveBinding<WatermarkDirectiveValue>) {
     // 1. 解析初始入参并生成水印背景 DataURL
     const { options, isFull } = resolveOptions(binding.value, binding.modifiers);
+    const width = options.width && options.width > 0 ? options.width : DEFAULT_WATERMARK_WIDTH;
+    const height = options.height && options.height > 0 ? options.height : DEFAULT_WATERMARK_HEIGHT;
     const dataUrl = generateWatermarkDataUrl(options);
     const maskEl = document.createElement('div');
 
     const state: WatermarkState = {
       options,
       isFull,
+      width,
+      height,
       dataUrl,
       maskEl,
       observer: null,
       originalPosition: '',
       wasPositionModified: false,
-      isInternalModifying: false,
+      healCount: 0,
+      healWindowStart: 0,
     };
     stateMap.set(el, state);
 
@@ -326,15 +407,21 @@ export const vWatermark: WatermarkDirective = {
   },
 
   updated(el: HTMLElement, binding: DirectiveBinding<WatermarkDirectiveValue>) {
-    // 1. 同步最新配置与全屏状态
+    // 1. 浅比对配置，避免父组件无关重渲染反复重绘 Canvas
     const state = stateMap.get(el);
     if (!state) {
       return;
     }
 
     const { options, isFull } = resolveOptions(binding.value, binding.modifiers);
+    if (state.isFull === isFull && isSameWatermarkOptions(state.options, options)) {
+      return;
+    }
+
     state.options = options;
     state.isFull = isFull;
+    state.width = options.width && options.width > 0 ? options.width : DEFAULT_WATERMARK_WIDTH;
+    state.height = options.height && options.height > 0 ? options.height : DEFAULT_WATERMARK_HEIGHT;
     state.dataUrl = generateWatermarkDataUrl(options);
 
     // 2. 更新水印遮罩

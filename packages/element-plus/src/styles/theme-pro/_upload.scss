@@ -95,7 +95,7 @@
     border-color: rgba(255, 255, 255, 0.12);
 
     &:hover {
-      border-color: var(--el-color-primary-light-3);
+      border-color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
       box-shadow:
         0 6px 24px -4px rgba(var(--el-color-primary-rgb), 0.3),
         0 0 0 1px rgba(var(--el-color-primary-rgb), 0.25);
@@ -103,7 +103,7 @@
 
     &.is-dragover {
       background-color: var(--el-fill-color-light);
-      border-color: var(--el-color-primary-light-3);
+      border-color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
   }
 }
@@ -183,20 +183,21 @@
   }
 }
 
-// 暗黑模式下照片墙
-html.dark {
+// 暗黑模式下照片墙（支持局部 .dark 子树）
+:root.dark,
+.dark {
   .el-upload--picture-card {
-    background-color: #0f1522;
+    background-color: var(--el-fill-color-light);
     border-color: rgba(255, 255, 255, 0.12);
 
     &:hover {
-      background-color: #162032;
-      border-color: var(--el-color-primary-light-3);
+      background-color: var(--el-fill-color);
+      border-color: var(--at-color-primary-accent, var(--el-color-primary-light-3));
     }
   }
 
   .el-upload-list--picture-card .el-upload-list__item {
-    background-color: #121824;
+    background-color: var(--el-bg-color-overlay);
     border-color: rgba(255, 255, 255, 0.08);
 
     .el-upload-list__item-actions {

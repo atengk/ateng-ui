@@ -19,9 +19,12 @@ export const SKELETON_ANIMATED_CLASS = 'is-animated';
 
 interface SkeletonState {
   options: SkeletonOptions;
+  isActive: boolean;
   originalPosition: string;
+  wasPositionModified: boolean;
   originalRadius: string;
   hasCustomRadius: boolean;
+  originalAriaBusy: string | null;
 }
 
 const stateMap = new WeakMap<HTMLElement, SkeletonState>();
@@ -45,9 +48,12 @@ function applySkeleton(el: HTMLElement, options: SkeletonOptions) {
   if (!state) {
     state = {
       options,
+      isActive: false,
       originalPosition: el.style.position,
+      wasPositionModified: false,
       originalRadius: el.style.borderRadius,
       hasCustomRadius: false,
+      originalAriaBusy: el.getAttribute('aria-busy'),
     };
     stateMap.set(el, state);
   } else {
@@ -55,23 +61,39 @@ function applySkeleton(el: HTMLElement, options: SkeletonOptions) {
   }
 
   if (options.loading) {
+    // 在从非激活态进入激活态的边沿捕获宿主原始内联快照
+    if (!state.isActive) {
+      state.originalPosition = el.style.position;
+      state.wasPositionModified = false;
+      state.originalRadius = el.style.borderRadius;
+      state.hasCustomRadius = false;
+      state.originalAriaBusy = el.getAttribute('aria-busy');
+      state.isActive = true;
+    }
+
     el.classList.add(SKELETON_ACTIVE_CLASS);
+    el.setAttribute('aria-busy', 'true');
     if (options.animated !== false) {
       el.classList.add(SKELETON_ANIMATED_CLASS);
     } else {
       el.classList.remove(SKELETON_ANIMATED_CLASS);
     }
 
-    // 确保绝对定位 ::after 的包含块有效
-    const computedPosition = window.getComputedStyle(el).position;
+    // 确保绝对定位 ::after 的包含块有效（SSR 安全判空）
+    const computedPosition =
+      typeof window !== 'undefined' ? window.getComputedStyle(el).position : el.style.position;
     if (!computedPosition || computedPosition === 'static') {
       el.style.position = 'relative';
+      state.wasPositionModified = true;
     }
 
     if (options.radius !== undefined) {
       const r = typeof options.radius === 'number' ? `${options.radius}px` : options.radius;
       el.style.borderRadius = r;
       state.hasCustomRadius = true;
+    } else if (state.hasCustomRadius) {
+      el.style.borderRadius = state.originalRadius;
+      state.hasCustomRadius = false;
     }
   } else {
     removeSkeleton(el);
@@ -83,12 +105,21 @@ function removeSkeleton(el: HTMLElement) {
   el.classList.remove(SKELETON_ANIMATED_CLASS);
 
   const state = stateMap.get(el);
-  if (state) {
-    el.style.position = state.originalPosition;
+  if (state && state.isActive) {
+    if (state.wasPositionModified) {
+      el.style.position = state.originalPosition;
+      state.wasPositionModified = false;
+    }
     if (state.hasCustomRadius) {
       el.style.borderRadius = state.originalRadius;
       state.hasCustomRadius = false;
     }
+    if (state.originalAriaBusy === null) {
+      el.removeAttribute('aria-busy');
+    } else {
+      el.setAttribute('aria-busy', state.originalAriaBusy);
+    }
+    state.isActive = false;
   }
 }
 

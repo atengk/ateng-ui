@@ -384,7 +384,9 @@ const resetTabs = (): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  transition: all 0.3s ease;
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease;
 }
 
 .ctrl-card {
@@ -420,7 +422,9 @@ const resetTabs = (): void => {
 }
 
 .demo-card {
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 
   .tabs-wrapper {
     border: 1px solid var(--el-border-color-lighter, #ebeef5);
@@ -526,7 +530,10 @@ const resetTabs = (): void => {
       border: 1px solid rgba(255, 255, 255, 0.12);
       color: #abb2bf;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        border-color 0.2s ease;
 
       &:hover {
         background: rgba(97, 175, 239, 0.2);

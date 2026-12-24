@@ -175,7 +175,9 @@ const handleRandomize = () => {
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
     padding: 18px 20px;
-    transition: all 0.2s ease;
+    transition:
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
 
     &:hover {
       box-shadow: var(--el-box-shadow-light);

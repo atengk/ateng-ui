@@ -24,17 +24,26 @@ export const DEFAULT_IDEMPOTENT_DELAY: number = 1000;
  */
 export const DEFAULT_IDEMPOTENT_TIMEOUT: number = 30000;
 
+interface ResolvedIdempotentOptions extends IdempotentOptions {
+  disabled?: boolean;
+}
+
 /**
  * 指令内部运行态上下文。
  */
 interface IdempotentState {
-  options: IdempotentOptions;
+  options: ResolvedIdempotentOptions;
   isLocked: boolean;
+  lockToken: number;
   isDestroyed: boolean;
   delayTimer: ReturnType<typeof setTimeout> | null;
   timeoutTimer: ReturnType<typeof setTimeout> | null;
   originalDisabled: boolean;
   wasDisabledApplied: boolean;
+  hadLoadingClass: boolean;
+  hadDisabledClass: boolean;
+  originalAriaDisabled: string | null;
+  wasFeedbackApplied: boolean;
   captureListener: (event: MouseEvent) => void;
 }
 
@@ -52,8 +61,15 @@ function resolveOptions(
   value: IdempotentDirectiveValue,
   arg?: string,
   modifiers?: Record<string, boolean | undefined>,
-): IdempotentOptions {
-  let options: IdempotentOptions;
+): ResolvedIdempotentOptions {
+  let options: ResolvedIdempotentOptions;
+
+  if (value === false) {
+    return {
+      disabled: true,
+      feedback: false,
+    };
+  }
 
   if (typeof value === 'number') {
     options = {
@@ -105,9 +121,13 @@ function resolveOptions(
  * @param state 内部运行态
  */
 function applyFeedback(el: HTMLElement, state: IdempotentState): void {
-  if (state.options.feedback === false) {
+  if (state.options.feedback === false || state.wasFeedbackApplied) {
     return;
   }
+  state.hadLoadingClass = el.classList.contains('is-loading');
+  state.hadDisabledClass = el.classList.contains('is-disabled');
+  state.originalAriaDisabled = el.getAttribute('aria-disabled');
+
   el.classList.add('is-loading', 'is-disabled');
   if ('disabled' in el) {
     const buttonEl = el as HTMLButtonElement;
@@ -116,30 +136,48 @@ function applyFeedback(el: HTMLElement, state: IdempotentState): void {
     state.wasDisabledApplied = true;
   }
   el.setAttribute('aria-disabled', 'true');
+  state.wasFeedbackApplied = true;
 }
 
 /**
- * 清除宿主元素的视觉反馈并还原初始交互状态。
+ * 清除宿主元素的视觉反馈并按快照还原初始交互状态。
  *
  * @param el 宿主 DOM 元素
  * @param state 内部运行态
  */
 function removeFeedback(el: HTMLElement, state: IdempotentState): void {
-  el.classList.remove('is-loading', 'is-disabled');
+  if (!state.wasFeedbackApplied) {
+    return;
+  }
+  if (!state.hadLoadingClass) {
+    el.classList.remove('is-loading');
+  }
+  if (!state.hadDisabledClass) {
+    el.classList.remove('is-disabled');
+  }
   if (state.wasDisabledApplied && 'disabled' in el) {
     (el as HTMLButtonElement).disabled = state.originalDisabled;
     state.wasDisabledApplied = false;
   }
-  el.removeAttribute('aria-disabled');
+  if (state.originalAriaDisabled === null) {
+    el.removeAttribute('aria-disabled');
+  } else {
+    el.setAttribute('aria-disabled', state.originalAriaDisabled);
+  }
+  state.wasFeedbackApplied = false;
 }
 
 /**
- * 释放互斥锁并恢复初始状态。
+ * 释放互斥锁并恢复初始状态（通过代际令牌防止前次迟到 Promise 误解新请求锁）。
  *
  * @param el 宿主 DOM 元素
  * @param state 内部运行态
+ * @param expectedToken 可选代际令牌，不匹配时忽略过期解锁
  */
-function unlock(el: HTMLElement, state: IdempotentState): void {
+function unlock(el: HTMLElement, state: IdempotentState, expectedToken?: number): void {
+  if (expectedToken !== undefined && expectedToken !== state.lockToken) {
+    return;
+  }
   state.isLocked = false;
   if (state.delayTimer !== null) {
     clearTimeout(state.delayTimer);
@@ -163,7 +201,7 @@ function unlock(el: HTMLElement, state: IdempotentState): void {
 function createCaptureListener(el: HTMLElement): (event: MouseEvent) => void {
   return (event: MouseEvent) => {
     const state = stateMap.get(el);
-    if (!state) {
+    if (!state || state.options.disabled) {
       return;
     }
 
@@ -181,13 +219,14 @@ function createCaptureListener(el: HTMLElement): (event: MouseEvent) => void {
       event.stopImmediatePropagation();
       event.preventDefault();
 
+      const token = ++state.lockToken;
       state.isLocked = true;
       applyFeedback(el, state);
 
       // 配置超时兜底释放定时器，防止异步任务挂起引发页面死锁
       const timeoutMs = options.timeout ?? DEFAULT_IDEMPOTENT_TIMEOUT;
       state.timeoutTimer = setTimeout(() => {
-        unlock(el, state);
+        unlock(el, state, token);
       }, timeoutMs);
 
       try {
@@ -202,26 +241,27 @@ function createCaptureListener(el: HTMLElement): (event: MouseEvent) => void {
               // 静默吸收内部拦截链异常，由业务方外部 Promise 自行消费，杜绝未捕获告警
             })
             .finally(() => {
-              unlock(el, state);
+              unlock(el, state, token);
             });
         } else {
           // 同步调用，在微任务阶段释放
           queueMicrotask(() => {
-            unlock(el, state);
+            unlock(el, state, token);
           });
         }
       } catch (err) {
-        unlock(el, state);
+        unlock(el, state, token);
         throw err;
       }
       return;
     }
 
     // 3. 时间窗口防刷模式（无 handler）：放行本次点击，同时进入锁定态并开启窗口倒计时
+    const token = ++state.lockToken;
     state.isLocked = true;
     const delayMs = options.delay ?? DEFAULT_IDEMPOTENT_DELAY;
     state.delayTimer = setTimeout(() => {
-      unlock(el, state);
+      unlock(el, state, token);
     }, delayMs);
   };
 }
@@ -237,11 +277,16 @@ export const vIdempotent: IdempotentDirective = {
     const state: IdempotentState = {
       options,
       isLocked: false,
+      lockToken: 0,
       isDestroyed: false,
       delayTimer: null,
       timeoutTimer: null,
       originalDisabled: false,
       wasDisabledApplied: false,
+      hadLoadingClass: false,
+      hadDisabledClass: false,
+      originalAriaDisabled: null,
+      wasFeedbackApplied: false,
       captureListener,
     };
     stateMap.set(el, state);

@@ -529,18 +529,18 @@ const handleDatasetPresetChange = () => {
 
 .table-stage {
   margin: 0 auto;
+}
 
-  &--fill-demo {
-    height: 520px;
-    display: flex;
-    flex-direction: column;
-    padding: 12px;
-    border: 1px dashed var(--el-border-color);
-    border-radius: 8px;
-    background-color: var(--el-fill-color-lighter);
-    box-sizing: border-box;
-    overflow: hidden;
-  }
+.table-stage--fill-demo {
+  height: 520px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 8px;
+  background-color: var(--el-fill-color-lighter);
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .fill-stage-badge {

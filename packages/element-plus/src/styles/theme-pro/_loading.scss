@@ -14,27 +14,68 @@
 @use '../loading-base';
 
 // ========================================================
-// 4. Element Plus 原生 v-loading 轻量化主题增强
+// 4. Element Plus 原生 v-loading 轻量化主题增强（SSOT）
 // ========================================================
 .el-loading-mask {
   backdrop-filter: none;
   background-color: var(--el-mask-color-extra-light, rgba(255, 255, 255, 0.8));
-  transition: opacity 0.25s ease;
+  transition:
+    opacity 0.25s ease,
+    background-color 0.25s ease;
+
+  &.is-fullscreen {
+    background-color: rgba(15, 23, 42, 0.75);
+
+    .el-loading-text {
+      color: #ffffff;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+    }
+  }
+
+  .el-loading-spinner {
+    .path {
+      stroke: var(--el-color-primary);
+      stroke-width: 3.5;
+      stroke-linecap: round;
+    }
+
+    .el-loading-text {
+      color: var(--el-color-primary);
+      font-size: 13.5px;
+      font-weight: 500;
+      margin-top: 8px;
+      letter-spacing: 0.3px;
+    }
+  }
 }
 
 :root.dark,
 .dark {
   .el-loading-mask {
-    background-color: var(--el-mask-color, rgba(0, 0, 0, 0.8));
+    background-color: var(--el-mask-color, rgba(7, 9, 14, 0.78));
+
+    &.is-fullscreen {
+      background-color: rgba(2, 6, 23, 0.85);
+    }
   }
 }
 
 // ========================================================
-// 5. 骨架屏 (Skeleton) ThemePro 脉冲波纹规范与暗黑防刺眼基底
+// 5. 骨架屏 (Skeleton) ThemePro 脉冲波纹规范与暗黑防刺眼基底（SSOT）
 // ========================================================
 .el-skeleton {
   --el-skeleton-color: var(--el-fill-color);
   --el-skeleton-to-color: var(--el-fill-color-dark);
+
+  .el-skeleton__item {
+    border-radius: var(--el-border-radius-base, 6px);
+    background: var(--el-skeleton-color);
+
+    &.el-skeleton__circle {
+      border-radius: 50%;
+    }
+  }
 
   &.is-animated .el-skeleton__item {
     background: linear-gradient(
@@ -57,5 +98,11 @@
     .el-skeleton__item {
       background-color: var(--el-skeleton-color);
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-skeleton.is-animated .el-skeleton__item {
+    animation: none;
   }
 }

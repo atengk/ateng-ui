@@ -252,7 +252,7 @@
   font-size: 22px;
 
   &:hover {
-    background-color: rgba(239, 68, 68, 0.85);
+    background-color: rgba(var(--el-color-danger-rgb), 0.85);
     border-color: rgba(255, 255, 255, 0.3);
     transform: scale(1.08);
   }

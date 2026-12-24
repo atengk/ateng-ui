@@ -216,7 +216,7 @@ defineExpose<AtengIconSelectExpose>({
       <ElDialog
         v-model="visible"
         title="选择图标"
-        width="560px"
+        width="min(560px, 92vw)"
         append-to-body
         class="at-icon-select__dialog"
       >

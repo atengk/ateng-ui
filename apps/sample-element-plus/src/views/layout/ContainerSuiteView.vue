@@ -470,7 +470,9 @@ const handleSaveSuite = async () => {
   font-size: 13px;
   cursor: pointer;
   color: var(--el-text-color-regular);
-  transition: all 0.2s;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
 }
 
 .nav-item:hover,

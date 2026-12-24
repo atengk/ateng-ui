@@ -9,12 +9,17 @@
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import { ElButton, ElMessage } from 'element-plus';
 import { IconCopy } from './icons';
+import { writeClipboard } from '../../directives/copy';
 import type {
   AtengStreamTextProps,
   AtengStreamTextEmits,
   AtengStreamTextSlots,
   AtengStreamTextExpose,
 } from './types';
+
+defineOptions({
+  name: 'AtengStreamText',
+});
 
 const props = withDefaults(defineProps<AtengStreamTextProps>(), {
   text: '',
@@ -34,20 +39,30 @@ const isTyping = ref<boolean>(false);
 const streamCompleted = ref<boolean>(false);
 let timer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * 安全读取流式源字段值（兼容 Ref、结构化 { readonly value } 与被 reactive 自动解包后的原始值）。
+ */
+function readStreamField<T>(field: T | { readonly value: T } | undefined): T | undefined {
+  if (field !== null && typeof field === 'object' && 'value' in field) {
+    return field.value;
+  }
+  return field;
+}
+
 // 获取当前目标全量文本
 const targetFullText = computed<string>(() => {
   if (props.stream) {
-    return props.stream.text.value || '';
+    return readStreamField(props.stream.text) || '';
   }
   return props.text || '';
 });
 
 function isStreamSourceFinished(stream: NonNullable<AtengStreamTextProps['stream']>): boolean {
-  if ('isFinished' in stream && stream.isFinished) {
-    return Boolean(stream.isFinished.value);
+  if ('isFinished' in stream && stream.isFinished !== undefined) {
+    return Boolean(readStreamField(stream.isFinished));
   }
-  if ('isStreaming' in stream && stream.isStreaming) {
-    return !stream.isStreaming.value;
+  if ('isStreaming' in stream && stream.isStreaming !== undefined) {
+    return !readStreamField(stream.isStreaming);
   }
   return false;
 }
@@ -126,7 +141,7 @@ function restart(): void {
   });
 }
 
-// 复制文本到剪贴板
+// 复制文本到剪贴板（统一复用 v-copy 剪贴板管道）
 async function handleCopy(): Promise<boolean> {
   const textToCopy = displayedText.value || targetFullText.value;
   if (!textToCopy) {
@@ -134,18 +149,7 @@ async function handleCopy(): Promise<boolean> {
   }
 
   try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(textToCopy);
-    } else {
-      const textarea = document.createElement('textarea');
-      textarea.value = textToCopy;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
+    await writeClipboard(textToCopy);
     ElMessage.success('已复制到剪贴板');
     emit('copy', textToCopy);
     return true;
@@ -177,18 +181,16 @@ watch(
   { immediate: true },
 );
 
-// 监听 stream 的 isFinished 标志
-if (props.stream) {
-  watch(
-    () => (props.stream ? isStreamSourceFinished(props.stream) : false),
-    finished => {
-      if (finished && displayedText.value.length >= targetFullText.value.length) {
-        streamCompleted.value = true;
-        emit('finished', displayedText.value);
-      }
-    },
-  );
-}
+// 始终注册对 stream 完成态的监听，支持运行时动态挂载或切换 stream 对象
+watch(
+  () => (props.stream ? isStreamSourceFinished(props.stream) : false),
+  finished => {
+    if (props.stream && finished && displayedText.value.length >= targetFullText.value.length) {
+      streamCompleted.value = true;
+      emit('finished', displayedText.value);
+    }
+  },
+);
 
 // 确定性清理
 onUnmounted(() => {
@@ -232,6 +234,7 @@ defineExpose<AtengStreamTextExpose>({
           text
           :icon="IconCopy"
           title="复制文本"
+          aria-label="复制文本"
           @click="handleCopy"
         />
       </slot>
@@ -296,6 +299,12 @@ defineExpose<AtengStreamTextExpose>({
   }
   50% {
     opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-stream-text__cursor {
+    animation: none;
   }
 }
 </style>

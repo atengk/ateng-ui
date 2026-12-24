@@ -27,16 +27,25 @@ import {
 } from 'element-plus';
 import { AtengCard } from '@atengk/element-plus';
 
-// 当前主题预设控制
-const currentPreset = ref<'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose'>('indigo');
+type ThemePresetName = 'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose';
+const THEME_PRESETS: readonly ThemePresetName[] = ['indigo', 'emerald', 'violet', 'ocean', 'rose'];
 
-const switchPreset = (preset: 'indigo' | 'emerald' | 'violet' | 'ocean' | 'rose') => {
+// 当前主题预设控制
+const currentPreset = ref<ThemePresetName>('indigo');
+
+const switchPreset = (preset: ThemePresetName) => {
   currentPreset.value = preset;
   document.documentElement.setAttribute('data-theme', preset);
   ElMessage.success({
     message: `已切换至 ${preset.toUpperCase()} 科技主题`,
     grouping: true,
   });
+};
+
+const handlePresetChange = (val: string | number | boolean | undefined) => {
+  if (typeof val === 'string' && THEME_PRESETS.includes(val as ThemePresetName)) {
+    switchPreset(val as ThemePresetName);
+  }
 };
 
 // 按钮 Loading 态演示
@@ -65,10 +74,7 @@ const triggerError = ref(false);
     <AtengCard title="🎨 5 款极客科技主题预设实时切换" class="mb-4">
       <div class="preset-bar">
         <span class="label">当前主题:</span>
-        <ElRadioGroup
-          :model-value="currentPreset"
-          @update:model-value="val => switchPreset(val as any)"
-        >
+        <ElRadioGroup :model-value="currentPreset" @update:model-value="handlePresetChange">
           <ElRadioButton value="indigo">🌌 Indigo 极客靛蓝</ElRadioButton>
           <ElRadioButton value="emerald">🌲 Emerald 极客翠绿</ElRadioButton>
           <ElRadioButton value="violet">🔮 Violet 赛博幻紫</ElRadioButton>

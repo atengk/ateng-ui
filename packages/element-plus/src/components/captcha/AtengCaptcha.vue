@@ -50,6 +50,7 @@ const remainingSeconds = ref<number>(0);
 const isLoading = ref<boolean>(false);
 const hasSentOnce = ref<boolean>(false);
 let timer: ReturnType<typeof setInterval> | null = null;
+let isUnmounted = false;
 
 const isCounting = computed<boolean>(() => remainingSeconds.value > 0);
 
@@ -135,31 +136,30 @@ function startCountdown(totalSeconds: number, shouldPersist = true): void {
 
 // 触发发送与倒计时流程
 async function start(): Promise<boolean> {
-  if (isLoading.value || isCounting.value || props.disabled) {
+  if (isLoading.value || isCounting.value || props.disabled || isUnmounted) {
     return false;
   }
 
-  // 1. 前置异步校验拦截
-  if (props.beforeSend) {
-    try {
-      const pass = await props.beforeSend();
-      if (!pass) return false;
-    } catch (err) {
-      emit('error', err);
-      return false;
-    }
-  }
-
-  // 2. 异步发送动作与 Loading 互斥防重
+  // 提前加锁，防止异步 beforeSend 期间双击重入并发触发
   isLoading.value = true;
   try {
+    // 1. 前置异步校验拦截
+    if (props.beforeSend) {
+      const pass = await props.beforeSend();
+      if (!pass || isUnmounted) return false;
+    }
+
+    // 2. 异步发送动作
     if (props.send) {
       await props.send();
     }
+    if (isUnmounted) return false;
     startCountdown(props.seconds, true);
     return true;
   } catch (err) {
-    emit('error', err);
+    if (!isUnmounted) {
+      emit('error', err);
+    }
     return false;
   } finally {
     isLoading.value = false;
@@ -228,6 +228,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopTimer();
 });
 
@@ -325,7 +326,9 @@ defineExpose<AtengCaptchaExpose>({
     background: var(--el-fill-color-light);
     border: 1px solid var(--el-border-color-lighter);
     user-select: none;
-    transition: all 0.2s ease;
+    transition:
+      border-color 0.2s ease,
+      opacity 0.2s ease;
 
     &:hover:not(.is-disabled) {
       border-color: var(--el-color-primary);
@@ -355,7 +358,7 @@ defineExpose<AtengCaptchaExpose>({
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--el-mask-color, rgba(255, 255, 255, 0.7));
     font-size: 11px;
     color: var(--el-color-primary);
   }

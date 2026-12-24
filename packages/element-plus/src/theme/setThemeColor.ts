@@ -34,7 +34,8 @@ export function mixColor(
   color2: [number, number, number],
   weight: number,
 ): string {
-  const p = Math.min(1, Math.max(0, weight));
+  const safeWeight = Number.isFinite(weight) ? weight : 0;
+  const p = Math.min(1, Math.max(0, safeWeight));
   const w2 = 1 - p;
 
   const r = Math.round(color1[0] * p + color2[0] * w2);
@@ -109,6 +110,9 @@ export function setThemeColor(hex: string, options?: ThemeColorOptions): boolean
     // dark-2 在暗黑模式下混入白色增强对比度
     const dark2Hex = mixColor(whiteRgb, baseRgb, 0.2);
     target.style.setProperty('--el-color-primary-dark-2', dark2Hex);
+    // 暗黑高对比强调文字色与深邃主按钮底色令牌（统一静态与动态换肤契约）
+    target.style.setProperty('--at-color-primary-accent', mixColor(whiteRgb, baseRgb, 0.35));
+    target.style.setProperty('--at-btn-primary-dark-bg', mixColor(darkBaseRgb, baseRgb, 0.18));
   } else {
     // 浅色模式下：与纯白 #ffffff 进行混合演算
     for (let i = 1; i <= 9; i++) {
@@ -118,6 +122,8 @@ export function setThemeColor(hex: string, options?: ThemeColorOptions): boolean
     // dark-2 在浅色模式下混入黑色
     const dark2Hex = mixColor(blackRgb, baseRgb, 0.2);
     target.style.setProperty('--el-color-primary-dark-2', dark2Hex);
+    target.style.removeProperty('--at-color-primary-accent');
+    target.style.removeProperty('--at-btn-primary-dark-bg');
   }
 
   // 8. 衍生微光阴影与发光环
@@ -128,4 +134,28 @@ export function setThemeColor(hex: string, options?: ThemeColorOptions): boolean
   target.style.setProperty('--at-ambient-glow', `rgba(${r}, ${g}, ${b}, 0.14)`);
 
   return true;
+}
+
+/**
+ * 清除 `setThemeColor` 向目标节点注入的全部内联主题变量（对称清理门面）。
+ *
+ * @param target 目标 DOM 节点，默认 `document.documentElement`
+ */
+export function resetThemeColor(target?: HTMLElement): void {
+  const resolvedTarget =
+    target ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  if (!resolvedTarget || !resolvedTarget.style) {
+    return;
+  }
+
+  resolvedTarget.style.removeProperty('--el-color-primary');
+  resolvedTarget.style.removeProperty('--el-color-primary-rgb');
+  for (let i = 1; i <= 9; i++) {
+    resolvedTarget.style.removeProperty(`--el-color-primary-light-${i}`);
+  }
+  resolvedTarget.style.removeProperty('--el-color-primary-dark-2');
+  resolvedTarget.style.removeProperty('--at-color-primary-accent');
+  resolvedTarget.style.removeProperty('--at-btn-primary-dark-bg');
+  resolvedTarget.style.removeProperty('--at-shadow-focus-ring');
+  resolvedTarget.style.removeProperty('--at-ambient-glow');
 }

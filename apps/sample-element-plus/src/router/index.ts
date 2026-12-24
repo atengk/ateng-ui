@@ -74,6 +74,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '现代轻量加载与防闪烁 AtengLoading' },
   },
   {
+    path: '/containers/secret-once-dialog',
+    name: 'ContainerSecretOnceDialog',
+    component: () => import('../views/containers/SecretOnceDialogView.vue'),
+    meta: { title: '一次性敏感凭据弹窗 AtengSecretOnceDialog' },
+  },
+  {
     path: '/layout/pro-layout',
     name: 'LayoutProLayout',
     component: () => import('../views/layout/ProLayoutView.vue'),
@@ -242,6 +248,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '多格式文件预览 AtengFilePreview' },
   },
   {
+    path: '/business/otp-input',
+    name: 'BusinessOtpInput',
+    component: () => import('../views/business/OtpInputView.vue'),
+    meta: { title: '分段验证码输入框 AtengOtpInput' },
+  },
+  {
+    path: '/business/template-editor',
+    name: 'BusinessTemplateEditor',
+    component: () => import('../views/business/TemplateEditorView.vue'),
+    meta: { title: '轻量变量模板编辑器 AtengTemplateEditor' },
+  },
+  {
     path: '/theme-pro',
     name: 'ThemeProPanorama',
     component: () => import('../views/theme/ThemeProPanoramaView.vue'),
@@ -276,6 +294,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'ThemeCardsNavigations',
     component: () => import('../views/theme/CardsNavigationsView.vue'),
     meta: { title: '卡片与导航选择 (Theme Pro)' },
+  },
+  {
+    path: '/theme/locale',
+    name: 'ThemeLocale',
+    component: () => import('../views/theme/LocaleView.vue'),
+    meta: { title: '国际化上下文与语言包 (AtengLocale)' },
   },
 ];
 

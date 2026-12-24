@@ -50,13 +50,15 @@
 // ========================================================
 // 2. Primary 主按钮 (天鹅绒沉稳主色，无果冻反光线)
 // ========================================================
-.el-button--primary:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]):not(.is-contrast) {
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]):not(
+    .is-contrast
+  ) {
   --el-button-bg-color: var(--el-color-primary);
   --el-button-text-color: #ffffff;
   --el-button-border-color: var(--el-color-primary);
-  --el-button-hover-bg-color: var(--el-color-primary-light-3);
+  --el-button-hover-bg-color: var(--el-color-primary-light-2);
   --el-button-hover-text-color: #ffffff;
-  --el-button-hover-border-color: var(--el-color-primary-light-3);
+  --el-button-hover-border-color: var(--el-color-primary-light-2);
   --el-button-active-bg-color: var(--el-color-primary-dark-2);
   --el-button-active-border-color: var(--el-color-primary-dark-2);
 
@@ -72,7 +74,7 @@
 
   &:not(.is-disabled):not(.is-loading) {
     &:hover {
-      background-color: var(--el-color-primary-light-3);
+      background-color: var(--el-color-primary-light-2);
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 2px 8px rgba(var(--el-color-primary-rgb), 0.35);
@@ -87,19 +89,21 @@
   }
 }
 
-// 暗黑模式下：深邃天鹅绒色阶微调
+// 暗黑模式下：深邃天鹅绒色阶微调（统一静态预设与运行时 setThemeColor 契约）
 :root.dark,
 .dark {
-  .el-button--primary:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]):not(.is-contrast) {
-    --el-button-bg-color: var(--el-color-primary-dark-2);
-    --el-button-text-color: #f1f5f9;
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]):not(
+      .is-contrast
+    ) {
+    --el-button-bg-color: var(--at-btn-primary-dark-bg, var(--el-color-primary));
+    --el-button-text-color: #f8fafc;
     --el-button-border-color: rgba(255, 255, 255, 0.12);
     --el-button-hover-bg-color: var(--el-color-primary);
     --el-button-hover-text-color: #ffffff;
     --el-button-hover-border-color: rgba(255, 255, 255, 0.2);
 
-    background-color: var(--el-color-primary-dark-2);
-    color: #f1f5f9;
+    background-color: var(--at-btn-primary-dark-bg, var(--el-color-primary));
+    color: #f8fafc;
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
       0 1px 2px rgba(0, 0, 0, 0.4),
@@ -116,7 +120,7 @@
       }
 
       &:active {
-        background-color: var(--el-color-primary-dark-2);
+        background-color: var(--at-btn-primary-dark-bg, var(--el-color-primary));
         border-color: rgba(255, 255, 255, 0.12);
         color: #ffffff;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
@@ -211,8 +215,14 @@
 
 // ========================================================
 // 4. Default / Secondary 冷钛金次级按钮
+// 注意：Element Plus 2.x 会把 .el-button--default 作为默认尺寸类名加到所有默认尺寸按钮上，
+// 必须显式排除语义类型、.is-contrast 与 .is-plain，避免覆写高反差或朴素按钮
 // ========================================================
-.el-button--default:not(.is-link):not(.is-text):not(.is-dashed) {
+.el-button--default:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(
+    .el-button--danger
+  ):not(.el-button--info):not(.is-contrast):not(.el-button--contrast):not(.is-plain):not(
+    .is-link
+  ):not(.is-text):not(.is-dashed) {
   background-color: var(--el-bg-color);
   color: var(--el-text-color-primary);
   border: 1px solid var(--el-border-color);
@@ -235,7 +245,11 @@
 // 暗黑模式上次级按钮微调 (Titanium Milled)
 :root.dark,
 .dark {
-  .el-button--default:not(.is-link):not(.is-text):not(.is-dashed) {
+  .el-button--default:not(.el-button--primary):not(.el-button--success):not(
+      .el-button--warning
+    ):not(.el-button--danger):not(.el-button--info):not(.is-contrast):not(.el-button--contrast):not(
+      .is-plain
+    ):not(.is-link):not(.is-text):not(.is-dashed) {
     background-color: var(--el-bg-color-overlay);
     border-color: rgba(255, 255, 255, 0.09);
     color: #f1f5f9;
@@ -274,13 +288,13 @@
   }
 }
 
-.el-button--success:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
+.el-button--success:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
   --el-button-bg-color: var(--el-color-success);
   --el-button-text-color: #ffffff;
   --el-button-border-color: var(--el-color-success);
-  --el-button-hover-bg-color: var(--el-color-success-light-3);
+  --el-button-hover-bg-color: var(--el-color-success-dark-2);
   --el-button-hover-text-color: #ffffff;
-  --el-button-hover-border-color: var(--el-color-success-light-3);
+  --el-button-hover-border-color: var(--el-color-success-dark-2);
   --el-button-active-bg-color: var(--el-color-success-dark-2);
   --el-button-active-border-color: var(--el-color-success-dark-2);
 
@@ -293,7 +307,7 @@
 
   &:not(.is-disabled):not(.is-loading) {
     &:hover {
-      background-color: var(--el-color-success-light-3);
+      background-color: var(--el-color-success-dark-2);
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 2px 8px rgba(var(--el-color-success-rgb), 0.35);
@@ -308,17 +322,17 @@
   }
 }
 
-.el-button--warning:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
-  --el-button-bg-color: var(--el-color-warning);
+.el-button--warning:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
+  --el-button-bg-color: var(--el-color-warning-dark-2);
   --el-button-text-color: #ffffff;
-  --el-button-border-color: var(--el-color-warning);
-  --el-button-hover-bg-color: var(--el-color-warning-light-3);
+  --el-button-border-color: var(--el-color-warning-dark-2);
+  --el-button-hover-bg-color: var(--el-color-warning);
   --el-button-hover-text-color: #ffffff;
-  --el-button-hover-border-color: var(--el-color-warning-light-3);
+  --el-button-hover-border-color: var(--el-color-warning);
   --el-button-active-bg-color: var(--el-color-warning-dark-2);
   --el-button-active-border-color: var(--el-color-warning-dark-2);
 
-  background-color: var(--el-color-warning);
+  background-color: var(--el-color-warning-dark-2);
   color: #ffffff;
   border-color: transparent;
   box-shadow:
@@ -327,7 +341,7 @@
 
   &:not(.is-disabled):not(.is-loading) {
     &:hover {
-      background-color: var(--el-color-warning-light-3);
+      background-color: var(--el-color-warning);
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 2px 8px rgba(var(--el-color-warning-rgb), 0.35);
@@ -342,13 +356,13 @@
   }
 }
 
-.el-button--danger:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
+.el-button--danger:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
   --el-button-bg-color: var(--el-color-danger);
   --el-button-text-color: #ffffff;
   --el-button-border-color: var(--el-color-danger);
-  --el-button-hover-bg-color: var(--el-color-danger-light-3);
+  --el-button-hover-bg-color: var(--el-color-danger-dark-2);
   --el-button-hover-text-color: #ffffff;
-  --el-button-hover-border-color: var(--el-color-danger-light-3);
+  --el-button-hover-border-color: var(--el-color-danger-dark-2);
   --el-button-active-bg-color: var(--el-color-danger-dark-2);
   --el-button-active-border-color: var(--el-color-danger-dark-2);
 
@@ -361,7 +375,7 @@
 
   &:not(.is-disabled):not(.is-loading) {
     &:hover {
-      background-color: var(--el-color-danger-light-3);
+      background-color: var(--el-color-danger-dark-2);
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 2px 8px rgba(var(--el-color-danger-rgb), 0.35);
@@ -376,13 +390,13 @@
   }
 }
 
-.el-button--info:not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
+.el-button--info:not(.is-plain):not(.is-link):not(.is-text):not(.is-dashed):not([dashed]) {
   --el-button-bg-color: var(--el-color-info);
   --el-button-text-color: #ffffff;
   --el-button-border-color: var(--el-color-info);
-  --el-button-hover-bg-color: var(--el-color-info-light-3);
+  --el-button-hover-bg-color: var(--el-color-info-dark-2);
   --el-button-hover-text-color: #ffffff;
-  --el-button-hover-border-color: var(--el-color-info-light-3);
+  --el-button-hover-border-color: var(--el-color-info-dark-2);
   --el-button-active-bg-color: var(--el-color-info-dark-2);
   --el-button-active-border-color: var(--el-color-info-dark-2);
 
@@ -395,7 +409,7 @@
 
   &:not(.is-disabled):not(.is-loading) {
     &:hover {
-      background-color: var(--el-color-info-light-3);
+      background-color: var(--el-color-info-dark-2);
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 2px 8px rgba(var(--el-color-info-rgb), 0.35);
@@ -406,6 +420,106 @@
       border-color: transparent;
       color: #ffffff;
       box-shadow: 0 1px 2px rgba(var(--el-color-info-rgb), 0.3);
+    }
+  }
+}
+
+// ========================================================
+// 6. Plain 朴素按钮深浅双模适配（避免暗黑下刺眼浅白底色）
+// ========================================================
+.el-button.is-plain {
+  &.el-button--primary {
+    background-color: rgba(var(--el-color-primary-rgb), 0.08);
+    border-color: rgba(var(--el-color-primary-rgb), 0.35);
+    color: var(--el-color-primary);
+
+    &:not(.is-disabled):not(.is-loading):hover {
+      background-color: var(--el-color-primary);
+      border-color: var(--el-color-primary);
+      color: #ffffff;
+    }
+  }
+
+  &.el-button--success {
+    background-color: rgba(var(--el-color-success-rgb), 0.08);
+    border-color: rgba(var(--el-color-success-rgb), 0.35);
+    color: var(--el-color-success-dark-2);
+
+    &:not(.is-disabled):not(.is-loading):hover {
+      background-color: var(--el-color-success);
+      border-color: var(--el-color-success);
+      color: #ffffff;
+    }
+  }
+
+  &.el-button--warning {
+    background-color: rgba(var(--el-color-warning-rgb), 0.1);
+    border-color: rgba(var(--el-color-warning-rgb), 0.38);
+    color: var(--el-color-warning-dark-2);
+
+    &:not(.is-disabled):not(.is-loading):hover {
+      background-color: var(--el-color-warning-dark-2);
+      border-color: var(--el-color-warning-dark-2);
+      color: #ffffff;
+    }
+  }
+
+  &.el-button--danger {
+    background-color: rgba(var(--el-color-danger-rgb), 0.08);
+    border-color: rgba(var(--el-color-danger-rgb), 0.35);
+    color: var(--el-color-danger);
+
+    &:not(.is-disabled):not(.is-loading):hover {
+      background-color: var(--el-color-danger);
+      border-color: var(--el-color-danger);
+      color: #ffffff;
+    }
+  }
+
+  &.el-button--info {
+    background-color: rgba(var(--el-color-info-rgb), 0.08);
+    border-color: rgba(var(--el-color-info-rgb), 0.32);
+    color: var(--el-text-color-regular);
+
+    &:not(.is-disabled):not(.is-loading):hover {
+      background-color: var(--el-color-info);
+      border-color: var(--el-color-info);
+      color: #ffffff;
+    }
+  }
+}
+
+:root.dark,
+.dark {
+  .el-button.is-plain {
+    &.el-button--primary {
+      background-color: rgba(var(--el-color-primary-rgb), 0.14);
+      border-color: rgba(var(--el-color-primary-rgb), 0.42);
+      color: var(--at-color-primary-accent, var(--el-color-primary));
+    }
+
+    &.el-button--success {
+      background-color: rgba(var(--el-color-success-rgb), 0.14);
+      border-color: rgba(var(--el-color-success-rgb), 0.42);
+      color: var(--at-color-success-accent, var(--el-color-success-light-3));
+    }
+
+    &.el-button--warning {
+      background-color: rgba(var(--el-color-warning-rgb), 0.14);
+      border-color: rgba(var(--el-color-warning-rgb), 0.42);
+      color: var(--at-color-warning-accent, var(--el-color-warning-light-3));
+    }
+
+    &.el-button--danger {
+      background-color: rgba(var(--el-color-danger-rgb), 0.14);
+      border-color: rgba(var(--el-color-danger-rgb), 0.42);
+      color: var(--at-color-danger-accent, var(--el-color-danger-light-3));
+    }
+
+    &.el-button--info {
+      background-color: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--el-text-color-regular);
     }
   }
 }
