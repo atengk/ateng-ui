@@ -203,19 +203,19 @@ const verticalTicks = computed(() => {
   grid-template-columns: var(--ruler-size, 24px) 1fr;
   grid-template-rows: var(--ruler-size, 24px) 1fr;
   user-select: none;
-  background-color: var(--at-print-bg, #f8fafc);
-  border: 1px solid var(--at-print-border-color, #e2e8f0);
+  background-color: var(--at-print-workspace-bg);
+  border: 1px solid var(--at-print-border-color);
   box-sizing: border-box;
 }
 
 .at-print-ruler-corner {
   grid-column: 1;
   grid-row: 1;
-  background: #f1f5f9;
-  border-right: 1px solid var(--at-print-border-color, #cbd5e1);
-  border-bottom: 1px solid var(--at-print-border-color, #cbd5e1);
+  background: var(--at-print-ruler-bg);
+  border-right: 1px solid var(--at-print-border-color);
+  border-bottom: 1px solid var(--at-print-border-color);
   font-size: 10px;
-  color: var(--at-print-ruler-text, #64748b);
+  color: var(--at-print-ruler-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -225,16 +225,16 @@ const verticalTicks = computed(() => {
 .at-print-ruler-top {
   grid-column: 2;
   grid-row: 1;
-  background: #f1f5f9;
-  border-bottom: 1px solid var(--at-print-border-color, #cbd5e1);
+  background: var(--at-print-ruler-bg);
+  border-bottom: 1px solid var(--at-print-border-color);
   overflow: hidden;
 }
 
 .at-print-ruler-left {
   grid-column: 1;
   grid-row: 2;
-  background: #f1f5f9;
-  border-right: 1px solid var(--at-print-border-color, #cbd5e1);
+  background: var(--at-print-ruler-bg);
+  border-right: 1px solid var(--at-print-border-color);
   overflow: hidden;
 }
 
@@ -248,27 +248,27 @@ const verticalTicks = computed(() => {
 
 .at-print-ruler-content--grid {
   background-image:
-    linear-gradient(to right, #f1f5f9 1px, transparent 1px),
-    linear-gradient(to bottom, #f1f5f9 1px, transparent 1px);
+    linear-gradient(to right, var(--at-print-ruler-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--at-print-ruler-grid) 1px, transparent 1px);
   background-size: 10mm 10mm;
 }
 
 .at-print-ruler-tick {
-  stroke: var(--at-print-ruler-color, #94a3b8);
+  stroke: var(--at-print-ruler-color);
   stroke-width: 1;
 }
 
 .at-print-ruler-tick--major {
-  stroke: var(--at-print-ruler-text, #475569);
+  stroke: var(--at-print-ruler-text);
 }
 
 .at-print-ruler-text {
   font-size: 8px;
-  fill: var(--at-print-ruler-text, #64748b);
+  fill: var(--at-print-ruler-text);
 }
 
 .at-print-ruler-indicator {
-  stroke: var(--at-print-crosshair, #ef4444);
+  stroke: var(--at-print-crosshair);
   stroke-width: 1.5;
 }
 
@@ -277,7 +277,7 @@ const verticalTicks = computed(() => {
   top: 0;
   bottom: 0;
   width: 1px;
-  border-left: 1px dashed var(--at-print-crosshair, #ef4444);
+  border-left: 1px dashed var(--at-print-crosshair);
   pointer-events: none;
   z-index: 50;
 }
@@ -287,43 +287,43 @@ const verticalTicks = computed(() => {
   left: 0;
   right: 0;
   height: 1px;
-  border-top: 1px dashed var(--at-print-crosshair, #ef4444);
+  border-top: 1px dashed var(--at-print-crosshair);
   pointer-events: none;
   z-index: 50;
 }
 
 .at-print-coord-badge {
   position: absolute;
-  background: rgba(15, 23, 42, 0.85);
-  color: #ffffff;
+  background: var(--at-print-badge-bg);
+  color: var(--at-print-badge-text);
   font-size: 11px;
   padding: 2px 6px;
   border-radius: 4px;
   pointer-events: none;
   z-index: 60;
   white-space: nowrap;
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @media print {
-  .at-print-ruler-corner,
-  .at-print-ruler-top,
-  .at-print-ruler-left,
-  .at-print-crosshair-x,
-  .at-print-crosshair-y,
-  .at-print-coord-badge {
-    display: none !important;
+  .at-print-ruler-container > .at-print-ruler-corner,
+  .at-print-ruler-container > .at-print-ruler-top,
+  .at-print-ruler-container > .at-print-ruler-left,
+  .at-print-ruler-content > .at-print-crosshair-x,
+  .at-print-ruler-content > .at-print-crosshair-y,
+  .at-print-ruler-content > .at-print-coord-badge {
+    display: none;
   }
 
   .at-print-ruler-container {
-    display: block !important;
-    border: none !important;
-    background: transparent !important;
+    display: block;
+    border: none;
+    background: transparent;
   }
 
-  .at-print-ruler-content {
-    padding: 0 !important;
-    overflow: visible !important;
+  .at-print-ruler-container > .at-print-ruler-content {
+    padding: 0;
+    overflow: visible;
   }
 }
 </style>

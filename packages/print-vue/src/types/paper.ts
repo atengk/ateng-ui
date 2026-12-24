@@ -65,27 +65,33 @@ export function resolvePaperDimensions(
   heightMm = presetConfig.heightMm;
   isContinuous = presetConfig.isContinuous;
 
-  // 优先处理自定义宽度
+  // 优先处理自定义宽度（仅接受有限正数）
   if (customWidth !== undefined) {
     if (typeof customWidth === 'number') {
-      widthMm = customWidth;
+      if (Number.isFinite(customWidth) && customWidth > 0) {
+        widthMm = customWidth;
+      }
     } else {
       const parsed = parseFloat(customWidth);
-      if (!isNaN(parsed)) widthMm = parsed;
+      if (Number.isFinite(parsed) && parsed > 0) {
+        widthMm = parsed;
+      }
     }
   }
 
-  // 优先处理自定义高度
+  // 优先处理自定义高度（仅接受 'auto' 或有限正数）
   if (customHeight !== undefined) {
     if (customHeight === 'auto') {
       isContinuous = true;
       heightMm = 0;
     } else if (typeof customHeight === 'number') {
-      heightMm = customHeight;
-      isContinuous = false;
+      if (Number.isFinite(customHeight) && customHeight > 0) {
+        heightMm = customHeight;
+        isContinuous = false;
+      }
     } else {
       const parsed = parseFloat(customHeight);
-      if (!isNaN(parsed)) {
+      if (Number.isFinite(parsed) && parsed > 0) {
         heightMm = parsed;
         isContinuous = false;
       }

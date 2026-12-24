@@ -8,6 +8,7 @@
  */
 
 import type { PrintOptions } from '../types';
+import { hasDangerousKey } from '../utils/sanitize';
 
 export class PrinterManager {
   private static readonly DEFAULT_STORAGE_KEY = 'ateng_print_channel_printers';
@@ -73,7 +74,7 @@ export class PrinterManager {
    * @param printerName 目标物理打印机设备全称
    */
   public bindChannel(channel: string, printerName: string): void {
-    if (!channel || !printerName) {
+    if (!channel || !printerName || hasDangerousKey(channel)) {
       return;
     }
     this.channelBindings.set(channel, printerName);
@@ -112,9 +113,9 @@ export class PrinterManager {
    */
   public setAllChannelBindings(bindings: Record<string, string>): void {
     this.channelBindings.clear();
-    if (bindings && typeof bindings === 'object') {
+    if (bindings && typeof bindings === 'object' && !Array.isArray(bindings)) {
       for (const [k, v] of Object.entries(bindings)) {
-        if (v) {
+        if (typeof v === 'string' && v && !hasDangerousKey(k)) {
           this.channelBindings.set(k, v);
         }
       }
@@ -150,10 +151,10 @@ export class PrinterManager {
         return {};
       }
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         this.channelBindings.clear();
         for (const [k, v] of Object.entries(parsed)) {
-          if (typeof v === 'string') {
+          if (typeof v === 'string' && !hasDangerousKey(k)) {
             this.channelBindings.set(k, v);
           }
         }

@@ -2,8 +2,8 @@
 /**
  * 长单据动态分页防撕裂与动态页码看板。
  *
- * 演示 100 行高密度表格自动物理分页、表头跨页复用、v-print-no-split 行块防截断推移，
- * 以及多页动态页码与总页数插槽注入。
+ * 演示 100 行高密度表格自动物理分页、表头与 tfoot 跨页保留、v-print-no-split 行块防截断推移，
+ * 以及多页动态页码与 KeepAlive 唤醒后的 ResizeObserver 自动重算分页。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -17,6 +17,7 @@ import {
   type PaperOrientation,
 } from '@atengk/print-vue';
 import { ElMessage } from 'element-plus';
+import SampleIcon from '../components/SampleIcon.vue';
 
 interface PurchaseItem {
   id: number;
@@ -30,7 +31,6 @@ interface PurchaseItem {
   status: string;
 }
 
-// 控件状态
 const autoPaginate = ref(true);
 const rowCount = ref(100);
 const preset = ref<PaperPreset>('a4');
@@ -39,13 +39,12 @@ const scale = ref(0.85);
 
 const sheetRef = ref<InstanceType<typeof AtengPrintSheet> | null>(null);
 
-// 生成 100 行采购单模拟数据
 const materials = [
   { name: '微型无刷直流伺服电机', spec: '24V 3000RPM 直径 28mm', unit: '台', price: 185.0 },
   { name: '高精度工业光学编码器', spec: '1024 脉冲/转 差分输出', unit: '个', price: 92.5 },
   { name: '精密行星齿轮减速箱', spec: '减速比 1:10 额定 15N.m', unit: '套', price: 260.0 },
   { name: '嵌入式 CANopen 驱动器', spec: 'DC12-48V 10A 峰值 20A', unit: '块', price: 340.0 },
-  { name: '高柔性屏蔽伺服编码器电缆', spec: '4*0.2 + 2*0.5 耐弯曲', unit: '米', price: 14.8 },
+  { name: '高柔性屏蔽伺服编码器电缆', spec: '4×0.2 + 2×0.5 耐弯曲', unit: '米', price: 14.8 },
   { name: '工业航空插头线束公母对插', spec: 'M12-8芯 A-Code IP67', unit: '套', price: 28.0 },
   { name: '聚氨酯双联防静电同步带', spec: 'HTD-3M 宽度 15mm 齿数 120', unit: '条', price: 36.5 },
 ];
@@ -79,11 +78,15 @@ const totalQuantity = computed(() => {
   return purchaseList.value.reduce((acc, cur) => acc + cur.qty, 0);
 });
 
+const computedPages = computed(() => {
+  return autoPaginate.value ? (sheetRef.value?.totalPages ?? 1) : 1;
+});
+
 const handlePrint = async () => {
   if (!sheetRef.value) return;
   try {
     await sheetRef.value.print();
-    ElMessage.success('已拉起浏览器打印调度管线！');
+    ElMessage.success('已拉起浏览器打印调度管线');
   } catch (err: unknown) {
     ElMessage.error(err instanceof Error ? err.message : '打印执行失败');
   }
@@ -92,15 +95,10 @@ const handlePrint = async () => {
 
 <template>
   <div class="pagination-demo">
-    <!-- 顶部控制条 -->
     <div class="control-panel">
       <div class="control-group">
         <span class="control-label">防截断引擎：</span>
-        <el-switch
-          v-model="autoPaginate"
-          active-text="开启自动物理分页"
-          inactive-text="关闭 (单体长页)"
-        />
+        <el-switch v-model="autoPaginate" active-text="自动分页" inactive-text="单长页" />
       </div>
 
       <div class="control-group">
@@ -108,14 +106,14 @@ const handlePrint = async () => {
         <el-radio-group v-model="rowCount" size="small">
           <el-radio-button :value="30">30 行</el-radio-button>
           <el-radio-button :value="60">60 行</el-radio-button>
-          <el-radio-button :value="100">100 行 (基准)</el-radio-button>
+          <el-radio-button :value="100">100 行</el-radio-button>
           <el-radio-button :value="150">150 行</el-radio-button>
         </el-radio-group>
       </div>
 
       <div class="control-group">
         <span class="control-label">纸张规格：</span>
-        <el-select v-model="preset" size="small" style="width: 130px">
+        <el-select v-model="preset" size="small" style="width: 132px">
           <el-option label="A4 标准单" value="a4" />
           <el-option label="A5 较小单" value="a5" />
           <el-option label="连续针式 241" value="continuous-241-140" />
@@ -130,24 +128,29 @@ const handlePrint = async () => {
         </el-radio-group>
       </div>
 
-      <div class="control-group" style="width: 220px">
-        <span class="control-label">视口缩放：{{ Math.round(scale * 100) }}%</span>
+      <div class="control-group scale-group">
+        <span class="control-label">缩放 {{ Math.round(scale * 100) }}%</span>
         <el-slider v-model="scale" :min="0.5" :max="1.2" :step="0.05" size="small" />
       </div>
 
       <div class="control-actions">
-        <el-button type="primary" size="small" @click="handlePrint"> 🖨️ 打印当前长单据 </el-button>
+        <el-tag type="primary" size="small" effect="plain" data-testid="pagination-page-count">
+          共 {{ computedPages }} 页
+        </el-tag>
+        <el-button type="primary" size="small" @click="handlePrint">
+          <SampleIcon name="printer" :size="14" />
+          打印当前长单据
+        </el-button>
       </div>
     </div>
 
-    <!-- 状态指示横幅 -->
     <el-alert
       v-if="autoPaginate"
       type="success"
       :closable="false"
       show-icon
       title="动态分页防截断引擎已生效"
-      description="自动检测 100 行表格与底边物理切点，跨页行整体完整推移至下一页起始，续页自动补齐表头并在每页底部注入实时页码插槽。"
+      :description="`当前 ${rowCount} 行明细已切分为 ${computedPages} 张物理页面；跨页行整体完整推移至下一页，续页自动复制表头并保留表尾汇总。`"
       class="alert-box"
     />
     <el-alert
@@ -156,113 +159,122 @@ const handlePrint = async () => {
       :closable="false"
       show-icon
       title="动态分页引擎已关闭（单长页模式）"
-      description="整张 100 行表格将在单一视口中渲染；调用浏览器打印时可能导致行文本被物理纸张边缘拦腰切断。"
+      :description="`整张 ${rowCount} 行表格将在单一视口中渲染；调用浏览器打印时可能导致行文本被物理纸张边缘截断。`"
       class="alert-box"
     />
 
-    <!-- 单据视口与仿真排版容器 -->
     <div class="sheet-viewport">
-      <AtengPrintSheet
-        ref="sheetRef"
-        :auto-paginate="autoPaginate"
-        :preset="preset"
-        :orientation="orientation"
-        :scale="scale"
-        padding="12mm"
-      >
-        <!-- 动态页眉插槽 -->
-        <template #header="{ pageIndex, totalPages }">
-          <div class="order-header">
-            <div class="order-header-top">
-              <div class="company-brand">
-                <span class="brand-logo">🏛️</span>
-                <span class="brand-name">阿腾工业装备制造有限公司</span>
+      <div class="sheet-viewport-inner">
+        <AtengPrintSheet
+          ref="sheetRef"
+          :auto-paginate="autoPaginate"
+          :preset="preset"
+          :orientation="orientation"
+          :scale="scale"
+          padding="12mm"
+        >
+          <template #header="{ pageIndex, totalPages }">
+            <div class="order-header">
+              <div class="order-header-top">
+                <div class="company-brand">
+                  <SampleIcon name="building" :size="14" />
+                  <span class="brand-name">阿腾工业装备制造有限公司</span>
+                </div>
+                <div class="order-title">物料采购出入库结算单</div>
+                <div class="order-page-badge">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
               </div>
-              <div class="order-title">物料采购出入库结算单</div>
-              <div class="order-page-badge">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
+              <div class="order-meta-grid">
+                <div><strong>单据编号：</strong>PO-20261110-8899</div>
+                <div><strong>供应商：</strong>阿腾智能高精部件协同仓</div>
+                <div><strong>制单日期：</strong>2026-11-10</div>
+                <div><strong>结算币种：</strong>CNY (人民币)</div>
+              </div>
             </div>
-            <div class="order-meta-grid">
-              <div><strong>单据编号：</strong>PO-20261110-8899</div>
-              <div><strong>供应商：</strong>阿腾智能高精部件工业生态协同仓</div>
-              <div><strong>制单日期：</strong>2026-11-10</div>
-              <div><strong>结算币种：</strong>CNY (人民币)</div>
+          </template>
+
+          <div class="order-body">
+            <table class="order-table">
+              <thead>
+                <tr>
+                  <th style="width: 46px">序号</th>
+                  <th style="width: 112px">物料编码</th>
+                  <th>物料名称与规格型号</th>
+                  <th style="width: 50px">单位</th>
+                  <th style="width: 58px">数量</th>
+                  <th style="width: 72px">单价(元)</th>
+                  <th style="width: 82px">小计金额</th>
+                  <th style="width: 74px">状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="item in purchaseList"
+                  :key="item.id"
+                  v-print-no-split
+                  :class="{ 'zebra-row': item.id % 2 === 0 }"
+                >
+                  <td style="text-align: center">{{ item.id }}</td>
+                  <td style="font-family: ui-monospace, monospace">{{ item.code }}</td>
+                  <td>
+                    <div class="item-name">{{ item.name }}</div>
+                    <div class="item-spec">{{ item.spec }}</div>
+                  </td>
+                  <td style="text-align: center">{{ item.unit }}</td>
+                  <td style="text-align: right">{{ item.qty }}</td>
+                  <td style="text-align: right">{{ item.price.toFixed(2) }}</td>
+                  <td style="text-align: right; font-weight: 700">{{ item.amount.toFixed(2) }}</td>
+                  <td style="text-align: center">
+                    <span class="badge" :class="item.id % 5 === 0 ? 'badge-urgent' : 'badge-std'">
+                      {{ item.status }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="table-tfoot-row">
+                  <td colspan="4" style="text-align: right; font-weight: 700">
+                    表尾汇总（末页保留）：
+                  </td>
+                  <td style="text-align: right; font-weight: 700">{{ totalQuantity }}</td>
+                  <td style="text-align: center">-</td>
+                  <td style="text-align: right; font-weight: 700" class="total-price">
+                    ¥{{ totalAmount }}
+                  </td>
+                  <td style="text-align: center">含税</td>
+                </tr>
+              </tfoot>
+            </table>
+
+            <div v-print-no-split class="order-summary-card">
+              <div class="summary-item">
+                <span>合计总数量：</span>
+                <strong>{{ totalQuantity }} 件</strong>
+              </div>
+              <div class="summary-item">
+                <span>采购总金额（含税）：</span>
+                <strong class="total-price">¥ {{ totalAmount }}</strong>
+              </div>
+            </div>
+
+            <div v-print-no-split class="order-sign-section">
+              <div class="sign-col">制单人：<span>Ateng</span></div>
+              <div class="sign-col">库管核验：<span>__________</span></div>
+              <div class="sign-col">质检验收：<span>__________</span></div>
+              <div class="sign-col">财务审核：<span>__________</span></div>
             </div>
           </div>
-        </template>
 
-        <!-- 主体单据内容（100 行表格与尾部卡片） -->
-        <div class="order-body">
-          <table class="order-table">
-            <thead>
-              <tr>
-                <th style="width: 50px">序号</th>
-                <th style="width: 120px">物料编码</th>
-                <th>物料名称与规格型号</th>
-                <th style="width: 60px">单位</th>
-                <th style="width: 70px">数量</th>
-                <th style="width: 80px">单价(元)</th>
-                <th style="width: 90px">小计金额</th>
-                <th style="width: 80px">状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in purchaseList"
-                :key="item.id"
-                v-print-no-split
-                :class="{ 'zebra-row': item.id % 2 === 0 }"
-              >
-                <td style="text-align: center">{{ item.id }}</td>
-                <td style="font-family: monospace">{{ item.code }}</td>
-                <td>
-                  <div class="item-name">{{ item.name }}</div>
-                  <div class="item-spec">{{ item.spec }}</div>
-                </td>
-                <td style="text-align: center">{{ item.unit }}</td>
-                <td style="text-align: right">{{ item.qty }}</td>
-                <td style="text-align: right">{{ item.price.toFixed(2) }}</td>
-                <td style="text-align: right; font-weight: bold">{{ item.amount.toFixed(2) }}</td>
-                <td style="text-align: center">
-                  <span class="badge" :class="item.id % 5 === 0 ? 'badge-urgent' : 'badge-std'">
-                    {{ item.status }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <!-- 结算汇总卡片（防截断） -->
-          <div v-print-no-split class="order-summary-card">
-            <div class="summary-item">
-              <span>合计总数量：</span>
-              <strong>{{ totalQuantity }} 件</strong>
+          <template #footer="{ pageIndex, totalPages }">
+            <div class="order-footer">
+              <div class="footer-left">
+                注：本单据一式三联，加盖阿腾工业装备制造检验专用章后生效。
+              </div>
+              <div class="footer-center">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
+              <div class="footer-right">打印时间：2026-11-10 08:00:00</div>
             </div>
-            <div class="summary-item">
-              <span>采购总金额（含税）：</span>
-              <strong class="total-price">¥ {{ totalAmount }}</strong>
-            </div>
-          </div>
-
-          <!-- 签字审核栏（防截断） -->
-          <div v-print-no-split class="order-sign-section">
-            <div class="sign-col">制单人：<span>Ateng</span></div>
-            <div class="sign-col">库管核验：<span>__________</span></div>
-            <div class="sign-col">质检验收：<span>__________</span></div>
-            <div class="sign-col">财务审核：<span>__________</span></div>
-          </div>
-        </div>
-
-        <!-- 动态页脚插槽 -->
-        <template #footer="{ pageIndex, totalPages }">
-          <div class="order-footer">
-            <div class="footer-left">
-              注：本单据一式三联，加盖阿腾工业装备制造检验专用章后生效。
-            </div>
-            <div class="footer-center">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
-            <div class="footer-right">打印时间：2026-11-10 08:00:00</div>
-          </div>
-        </template>
-      </AtengPrintSheet>
+          </template>
+        </AtengPrintSheet>
+      </div>
     </div>
   </div>
 </template>
@@ -271,18 +283,25 @@ const handlePrint = async () => {
 .pagination-demo {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pagination-demo :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .control-panel {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
-  background: #ffffff;
+  gap: 12px 16px;
+  background-color: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-light);
   padding: 12px 16px;
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .control-group {
@@ -290,35 +309,51 @@ const handlePrint = async () => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.scale-group {
+  min-width: 170px;
+}
+
+.scale-group :deep(.el-slider) {
+  width: 96px;
 }
 
 .control-label {
-  color: #475569;
+  color: var(--el-text-color-secondary);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .control-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-left: auto;
-}
-
-.alert-box {
-  margin-bottom: 4px;
+  flex-wrap: wrap;
 }
 
 .sheet-viewport {
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-  background: #e2e8f0;
+  background-color: var(--at-print-workspace-bg);
+  border: 1px solid var(--el-border-color-light);
+  padding: 20px;
   border-radius: 8px;
-  min-height: 800px;
-  overflow: auto;
+  min-height: 600px;
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
-/* 采购单视觉样式 */
+.sheet-viewport-inner {
+  display: flex;
+  justify-content: center;
+  min-width: min-content;
+}
+
+/* 采购单纸面样式：遵循白底黑字打印仿真令牌 */
 .order-header {
-  border-bottom: 2px solid #0f172a;
+  border-bottom: 2px solid var(--at-print-paper-border-strong);
   padding-bottom: 8px;
   margin-bottom: 8px;
 }
@@ -327,40 +362,42 @@ const handlePrint = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   margin-bottom: 8px;
 }
 
 .company-brand {
-  font-size: 13px;
-  color: #475569;
-  display: flex;
+  font-size: 12px;
+  color: var(--at-print-ink-secondary);
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .order-title {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--at-print-ink);
   letter-spacing: 1px;
 }
 
 .order-page-badge {
-  font-size: 12px;
-  font-weight: bold;
-  color: #2563eb;
-  background: #eff6ff;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--at-print-accent);
+  background: var(--at-print-paper-highlight-bg);
   padding: 2px 8px;
   border-radius: 4px;
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--at-print-paper-border);
+  white-space: nowrap;
 }
 
 .order-meta-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   font-size: 11px;
-  color: #334155;
-  gap: 4px;
+  color: var(--at-print-ink-regular);
+  gap: 4px 8px;
 }
 
 .order-table {
@@ -371,32 +408,37 @@ const handlePrint = async () => {
 }
 
 .order-table th {
-  background-color: #f8fafc;
-  border: 1px solid #94a3b8;
+  background-color: var(--at-print-paper-subtle-bg);
+  border: 1px solid var(--at-print-paper-border-strong);
   padding: 6px 4px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-print-ink);
   text-align: center;
 }
 
 .order-table td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-print-paper-border);
   padding: 4px 6px;
-  color: #334155;
+  color: var(--at-print-ink-regular);
 }
 
 .zebra-row {
-  background-color: #f8fafc;
+  background-color: var(--at-print-paper-subtle-bg);
+}
+
+.table-tfoot-row td {
+  background-color: var(--at-print-paper-highlight-bg);
+  color: var(--at-print-ink);
 }
 
 .item-name {
   font-weight: 500;
-  color: #0f172a;
+  color: var(--at-print-ink);
 }
 
 .item-spec {
   font-size: 10px;
-  color: #64748b;
+  color: var(--at-print-ink-muted);
 }
 
 .badge {
@@ -406,54 +448,72 @@ const handlePrint = async () => {
 }
 
 .badge-std {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--at-print-paper-highlight-bg);
+  color: var(--at-print-ink-secondary);
 }
 
 .badge-urgent {
-  background: #fee2e2;
-  color: #dc2626;
-  font-weight: bold;
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--at-print-seal-color);
+  font-weight: 700;
 }
 
 .order-summary-card {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 24px;
+  gap: 12px 24px;
   padding: 8px 12px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background: var(--at-print-paper-subtle-bg);
+  border: 1px solid var(--at-print-paper-border);
   border-radius: 4px;
   margin-top: 8px;
   font-size: 12px;
 }
 
 .total-price {
-  color: #dc2626;
-  font-size: 14px;
+  color: var(--at-print-seal-color);
+  font-size: 13px;
 }
 
 .order-sign-section {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
   font-size: 11px;
-  margin-top: 16px;
+  margin-top: 14px;
   padding-top: 8px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed var(--at-print-paper-border);
 }
 
 .sign-col span {
   display: inline-block;
-  min-width: 60px;
+  min-width: 56px;
 }
 
 .order-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 10px;
-  color: #64748b;
-  border-top: 1px solid #e2e8f0;
+  color: var(--at-print-ink-muted);
+  border-top: 1px solid var(--at-print-paper-border);
   padding-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .control-actions {
+    margin-left: 0;
+  }
+
+  .sheet-viewport {
+    padding: 12px;
+  }
+
+  .sheet-viewport-inner {
+    justify-content: flex-start;
+  }
 }
 </style>

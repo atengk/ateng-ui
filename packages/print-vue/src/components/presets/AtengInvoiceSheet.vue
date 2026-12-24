@@ -47,13 +47,20 @@ const props = withDefaults(defineProps<AtengInvoiceSheetProps>(), {
   sealCode: '91310115MA1H888888',
 });
 
+/** 计算单行金额并做数值容错 */
+const getLineAmount = (item: InvoiceItem): number => {
+  if (typeof item.amount === 'number' && Number.isFinite(item.amount)) {
+    return item.amount;
+  }
+  const price = Number.isFinite(item.price) ? item.price : 0;
+  const qty = Number.isFinite(item.qty) ? item.qty : 0;
+  return price * qty;
+};
+
 /** 计算总金额 */
 const totalAmount = computed<number>(() => {
   if (!props.items || props.items.length === 0) return 0;
-  return props.items.reduce((sum: number, item: InvoiceItem) => {
-    const itemAmount = typeof item.amount === 'number' ? item.amount : item.price * item.qty;
-    return sum + itemAmount;
-  }, 0);
+  return props.items.reduce((sum: number, item: InvoiceItem) => sum + getLineAmount(item), 0);
 });
 
 /** 人民币大写金额 */
@@ -112,9 +119,7 @@ const uppercaseAmount = computed<string>(() => {
           <td style="text-align: right">{{ item.qty }}</td>
           <td style="text-align: right">¥{{ item.price.toFixed(2) }}</td>
           <td style="text-align: right; font-weight: bold">
-            ¥{{
-              (typeof item.amount === 'number' ? item.amount : item.price * item.qty).toFixed(2)
-            }}
+            ¥{{ getLineAmount(item).toFixed(2) }}
           </td>
         </tr>
       </tbody>
@@ -123,9 +128,7 @@ const uppercaseAmount = computed<string>(() => {
           <td colspan="2" style="text-align: center; font-weight: bold">合计人民币 (大写)</td>
           <td colspan="3" class="uppercase-col">{{ uppercaseAmount }}</td>
           <td style="text-align: right; font-weight: bold">小写合计:</td>
-          <td style="text-align: right; font-weight: bold; color: #dc2626">
-            ¥{{ totalAmount.toFixed(2) }}
-          </td>
+          <td class="total-amount-cell">¥{{ totalAmount.toFixed(2) }}</td>
         </tr>
       </tfoot>
     </table>
@@ -163,9 +166,9 @@ const uppercaseAmount = computed<string>(() => {
 <style scoped>
 .at-invoice-sheet {
   position: relative;
-  background-color: #ffffff;
+  background-color: var(--at-print-paper-bg);
   padding: 24px 28px;
-  color: #0f172a;
+  color: var(--at-print-ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   max-width: 800px;
   margin: 0 auto;
@@ -173,7 +176,7 @@ const uppercaseAmount = computed<string>(() => {
 
 .at-invoice-sheet__header {
   text-align: center;
-  border-bottom: 2px solid #0284c7;
+  border-bottom: 2px solid var(--at-print-accent);
   padding-bottom: 12px;
   margin-bottom: 16px;
 }
@@ -182,31 +185,35 @@ const uppercaseAmount = computed<string>(() => {
   margin: 0;
   font-size: 20px;
   letter-spacing: 2px;
-  color: #0f172a;
+  color: var(--at-print-ink);
 }
 
 .at-invoice-sheet__meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-print-ink-muted);
   margin-top: 6px;
 }
 
 .at-invoice-sheet__parties {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px;
   font-size: 13px;
   margin-bottom: 14px;
 }
 
 .at-invoice-sheet__party-col .label {
   font-weight: 600;
-  color: #334155;
+  color: var(--at-print-ink-regular);
 }
 
 .at-invoice-sheet__party-col .value {
-  color: #0f172a;
+  color: var(--at-print-ink);
 }
 
 .at-invoice-sheet__table {
@@ -218,61 +225,69 @@ const uppercaseAmount = computed<string>(() => {
 
 .at-invoice-sheet__table th,
 .at-invoice-sheet__table td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-print-paper-border);
   padding: 6px 8px;
 }
 
 .at-invoice-sheet__table th {
-  background-color: #f8fafc;
+  background-color: var(--at-print-paper-subtle-bg);
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-print-ink);
 }
 
 .spec-col {
   font-size: 11px;
-  color: #475569;
+  color: var(--at-print-ink-secondary);
 }
 
 .total-row {
-  background-color: #f1f5f9;
+  background-color: var(--at-print-paper-highlight-bg);
+}
+
+.total-amount-cell {
+  text-align: right;
+  font-weight: bold;
+  color: var(--at-print-seal-color);
 }
 
 .uppercase-col {
   font-weight: bold;
   letter-spacing: 1px;
-  color: #0284c7;
+  color: var(--at-print-accent);
 }
 
 .at-invoice-sheet__remarks {
   font-size: 12px;
-  background-color: #f8fafc;
+  background-color: var(--at-print-paper-subtle-bg);
   padding: 8px 12px;
   border-radius: 4px;
   margin-bottom: 16px;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--at-print-paper-border);
 }
 
 .at-invoice-sheet__remarks .label {
   font-weight: 600;
-  color: #475569;
+  color: var(--at-print-ink-secondary);
 }
 
 .at-invoice-sheet__remarks .text {
-  color: #334155;
+  color: var(--at-print-ink-regular);
 }
 
 .at-invoice-sheet__footer {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
-  color: #475569;
+  color: var(--at-print-ink-secondary);
   padding-top: 12px;
-  border-top: 1px solid #cbd5e1;
+  border-top: 1px solid var(--at-print-paper-border);
   margin-top: 24px;
 }
 
 .sign-item {
-  min-width: 160px;
+  min-width: 140px;
 }
 </style>

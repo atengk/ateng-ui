@@ -9,8 +9,9 @@
  * @since 2026-11-10
  */
 
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import type { AtengPrintSealProps } from '../types/components';
+import { isSafeUrl } from '../utils/sanitize';
 
 const props = withDefaults(defineProps<AtengPrintSealProps>(), {
   type: 'svg',
@@ -31,8 +32,13 @@ const props = withDefaults(defineProps<AtengPrintSealProps>(), {
   zIndex: 10,
 });
 
-/** 动态生成唯一路径 ID，防止同页面多印章 textPath 冲突 */
-const pathId = `at-seal-path-${Math.random().toString(36).slice(2, 9)}`;
+/** 使用 Vue 3.5 原生 useId 生成确定性唯一路径 ID，防止 SSR 水合不一致与多印章冲突 */
+const pathId = `at-seal-path-${useId()}`;
+
+const safeImageSrc = computed(() => {
+  if (!props.src) return '';
+  return isSafeUrl(props.src, true) ? props.src : '';
+});
 
 const formattedSize = computed(() => {
   if (typeof props.size === 'number') {
@@ -66,7 +72,12 @@ const sealStyle = computed(() => {
 <template>
   <div class="at-print-seal" :style="sealStyle">
     <!-- 图片贴图模式 -->
-    <img v-if="type === 'image' && src" :src="src" class="at-print-seal__image" alt="Seal" />
+    <img
+      v-if="type === 'image' && safeImageSrc"
+      :src="safeImageSrc"
+      class="at-print-seal__image"
+      alt="电子印章"
+    />
 
     <!-- 纯矢量 SVG 动态公章模式 -->
     <svg v-else viewBox="0 0 120 120" class="at-print-seal__svg" xmlns="http://www.w3.org/2000/svg">

@@ -51,6 +51,7 @@ export type {
 
 // 金额与格式化工具导出
 export { digitUppercase } from './utils/currency';
+export { escapeHtml, isSafeUrl, sanitizePrintHtml, sanitizeStyleText } from './utils/sanitize';
 
 // 纸张尺寸与预设导出
 export {

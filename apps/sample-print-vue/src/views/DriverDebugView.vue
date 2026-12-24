@@ -2,15 +2,17 @@
 /**
  * 多驱动与样式保真调试看板。
  *
- * 验证无头隐藏 iframe 浏览器打印、StyleHarvester 样式抓取、表单输入值实时克隆与指令/Hook 双模触发。
+ * 验证无头隐藏 iframe 浏览器打印、StyleHarvester 样式抓取与闭合逃逸转义、
+ * 表单输入值实时克隆与指令/Hook 双模触发。
  *
  * @author Ateng
  * @since 2026-11-10
  */
 
-import { ref, onUnmounted } from 'vue';
+import { ref, computed, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
-import { usePrint } from '@atengk/print-vue';
+import { usePrint, sanitizeStyleText, type PrintBindingValue } from '@atengk/print-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 
 const { isPrinting, print, exportPdf } = usePrint();
 
@@ -21,9 +23,33 @@ const customCss = ref('');
 const isExportingPdf = ref(false);
 const exportedPdfUrl = ref<string | null>(null);
 
+const directivePrintOptions = computed<PrintBindingValue>(() => ({
+  target: '#demo-invoice-sheet',
+  taskName: `出库发货单-${customerName.value}`,
+  extraCss: customCss.value ? customCss.value : undefined,
+  onSuccess: () => {
+    ElMessage.success('已通过 v-print 对象指令唤起打印');
+  },
+  onError: err => {
+    ElMessage.error(`打印失败: ${err.message}`);
+  },
+}));
+
+const sanitizedCssPreview = computed(() => {
+  if (!customCss.value.trim()) return '';
+  return sanitizeStyleText(customCss.value.trim());
+});
+
+const fillSafeEscapeDemo = () => {
+  customCss.value =
+    '.invoice-sheet { border: 2px dashed #0284c7; } <' + '/style><script>alert(1)<' + '/script>';
+  ElMessage.info('已填入包含闭合标签的测试样式，下方将实时展示安全转义结果');
+};
+
 const handlePrintByHook = async () => {
   try {
     await print('#demo-invoice-sheet', {
+      taskName: `出库发货单-${customerName.value}`,
       extraCss: customCss.value ? customCss.value : undefined,
       onSuccess: () => {
         ElMessage.success('已成功唤起浏览器打印对话框');
@@ -49,7 +75,7 @@ const handleExportPdf = async () => {
       URL.revokeObjectURL(exportedPdfUrl.value);
     }
     exportedPdfUrl.value = URL.createObjectURL(blob);
-    ElMessage.success('高保真 PDF 逐页切片导出成功，并已触发浏览器自动下载！');
+    ElMessage.success('高保真 PDF 逐页切片导出成功，并已触发浏览器自动下载');
   } catch (err: unknown) {
     ElMessage.error(err instanceof Error ? err.message : 'PDF 导出失败');
   } finally {
@@ -70,21 +96,24 @@ onUnmounted(() => {
     <el-card shadow="never" class="control-panel">
       <template #header>
         <div class="panel-header">
-          <span class="panel-title">🖨️ 浏览器无头 iframe 打印调度控制台</span>
+          <span class="panel-title">
+            <SampleIcon name="printer" :size="16" />
+            浏览器无头 iframe 打印调度控制台
+          </span>
           <el-tag :type="isPrinting ? 'warning' : 'success'" size="small">
             状态: {{ isPrinting ? '正在打印...' : '就绪' }}
           </el-tag>
         </div>
       </template>
 
-      <el-form label-width="120px" size="default">
-        <el-row :gutter="20">
-          <el-col :span="8">
+      <el-form label-width="92px" size="default" class="debug-form">
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12" :md="8">
             <el-form-item label="客户名称">
               <el-input v-model="customerName" placeholder="输入客户名称测试表单克隆" />
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :xs="24" :sm="12" :md="8">
             <el-form-item label="发票类型">
               <el-select v-model="invoiceType" style="width: 100%">
                 <el-option label="增值税专用发票" value="专票" />
@@ -93,32 +122,52 @@ onUnmounted(() => {
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :xs="24" :sm="24" :md="8">
             <el-form-item label="备注说明">
               <el-input v-model="remarks" placeholder="输入备注信息" />
             </el-form-item>
           </el-col>
         </el-row>
 
-        <el-form-item label="动态追加 CSS">
-          <el-input
-            v-model="customCss"
-            type="textarea"
-            :rows="2"
-            placeholder="如输入: .invoice-sheet { border: 2px dashed #3b82f6 !important; }"
-          />
+        <el-form-item label="追加 CSS">
+          <div class="css-input-stack">
+            <el-input
+              v-model="customCss"
+              type="textarea"
+              :rows="2"
+              placeholder="示例: .invoice-sheet { border: 2px dashed #0284c7; }"
+            />
+            <div class="css-tools">
+              <el-button size="small" plain @click="fillSafeEscapeDemo">
+                <SampleIcon name="shield" :size="14" />
+                填入逃逸注入测试样例
+              </el-button>
+              <el-button v-if="customCss" size="small" link @click="customCss = ''">
+                清空样式
+              </el-button>
+            </div>
+            <div v-if="sanitizedCssPreview" class="sanitize-preview">
+              <span class="sanitize-label">StyleHarvester 净化结果：</span>
+              <code>{{ sanitizedCssPreview }}</code>
+            </div>
+          </div>
         </el-form-item>
 
         <el-form-item label="触发方式">
-          <el-button type="primary" :loading="isPrinting" @click="handlePrintByHook">
-            1. 编程 Hook 调用: print('#demo-invoice-sheet')
-          </el-button>
-          <el-button v-print="'#demo-invoice-sheet'" type="success">
-            2. 指令声明式绑定: v-print="'#demo-invoice-sheet'"
-          </el-button>
-          <el-button type="warning" :loading="isExportingPdf" @click="handleExportPdf">
-            3. 高保真 PDF 导出 (PdfExportDriver)
-          </el-button>
+          <div class="action-group">
+            <el-button type="primary" :loading="isPrinting" @click="handlePrintByHook">
+              <SampleIcon name="printer" :size="14" />
+              Hook 调用 print()
+            </el-button>
+            <el-button v-print="directivePrintOptions" type="success">
+              <SampleIcon name="document" :size="14" />
+              对象指令 v-print
+            </el-button>
+            <el-button type="warning" :loading="isExportingPdf" @click="handleExportPdf">
+              <SampleIcon name="layers" :size="14" />
+              导出高保真 PDF
+            </el-button>
+          </div>
         </el-form-item>
 
         <el-alert
@@ -130,11 +179,7 @@ onUnmounted(() => {
         >
           <template #title>
             <span>PDF 文件已就绪：</span>
-            <a
-              :href="exportedPdfUrl"
-              target="_blank"
-              style="color: #2563eb; text-decoration: underline"
-            >
+            <a :href="exportedPdfUrl" target="_blank" rel="noopener" class="pdf-preview-link">
               点击在新标签页中预览导出的 PDF 文件
             </a>
           </template>
@@ -174,58 +219,56 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <table class="detail-table">
-          <thead>
-            <tr>
-              <th style="width: 60px">序号</th>
-              <th>物料编码</th>
-              <th>商品及规格描述</th>
-              <th style="width: 80px">单位</th>
-              <th style="width: 100px">数量</th>
-              <th style="width: 120px">单价(元)</th>
-              <th style="width: 140px">金额小计(元)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>1</td>
-              <td>MAT-00912</td>
-              <td>智能激光条码扫码枪 (USB免驱版)</td>
-              <td>台</td>
-              <td>10</td>
-              <td>280.00</td>
-              <td>2,800.00</td>
-            </tr>
-            <tr>
-              <td>2</td>
-              <td>MAT-00915</td>
-              <td>连续热敏热敏不干胶标签纸 (80mm*50mm)</td>
-              <td>卷</td>
-              <td>50</td>
-              <td>18.50</td>
-              <td>925.00</td>
-            </tr>
-            <tr>
-              <td>3</td>
-              <td>MAT-00920</td>
-              <td>高保真防伪多联复写票据纸 (241*140 二等分)</td>
-              <td>箱</td>
-              <td>5</td>
-              <td>160.00</td>
-              <td>800.00</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colspan="4" style="text-align: right; font-weight: bold">
-                合计金额人民币(大写)：
-              </td>
-              <td colspan="3" style="font-weight: bold; color: #b91c1c">
-                肆仟伍佰贰拾伍元整 (¥4,525.00)
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+        <div class="table-scroll">
+          <table class="detail-table">
+            <thead>
+              <tr>
+                <th style="width: 56px">序号</th>
+                <th>物料编码</th>
+                <th>商品及规格描述</th>
+                <th style="width: 64px">单位</th>
+                <th style="width: 80px">数量</th>
+                <th style="width: 100px">单价(元)</th>
+                <th style="width: 110px">金额小计(元)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>MAT-00912</td>
+                <td>智能激光条码扫码枪 (USB 免驱版)</td>
+                <td>台</td>
+                <td>10</td>
+                <td>280.00</td>
+                <td>2,800.00</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>MAT-00915</td>
+                <td>连续热敏不干胶标签纸 (80mm×50mm)</td>
+                <td>卷</td>
+                <td>50</td>
+                <td>18.50</td>
+                <td>925.00</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>MAT-00920</td>
+                <td>高保真防伪多联复写票据纸 (241×140 二等分)</td>
+                <td>箱</td>
+                <td>5</td>
+                <td>160.00</td>
+                <td>800.00</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="4" class="total-label">合计金额人民币(大写)：</td>
+                <td colspan="3" class="total-value">肆仟伍佰贰拾伍元整 (¥4,525.00)</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
 
         <div class="signature-section">
           <div class="sig-col">制单人：Ateng</div>
@@ -249,47 +292,104 @@ onUnmounted(() => {
 .driver-debug-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
+}
+
+.driver-debug-container :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 
 .panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 600;
   font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+.css-input-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.css-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sanitize-preview {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+}
+
+.sanitize-label {
+  font-weight: 600;
+  color: var(--el-color-success);
+}
+
+.action-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pdf-preview-link {
+  color: var(--el-color-primary);
+  text-decoration: underline;
 }
 
 .preview-wrapper {
   display: flex;
-  justify-content: center;
-  background: #e2e8f0;
-  padding: 30px;
+  justify-content: flex-start;
+  background-color: var(--at-print-workspace-bg);
+  border: 1px solid var(--el-border-color-light);
+  padding: 24px;
   border-radius: 8px;
-  overflow: auto;
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .invoice-sheet {
   width: 210mm;
+  min-width: 210mm;
   min-height: 148mm;
-  background: #ffffff;
-  box-shadow:
-    0 10px 25px -5px rgba(0, 0, 0, 0.1),
-    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  margin: 0 auto;
+  background: var(--at-print-paper-bg);
+  box-shadow: var(--at-print-shadow);
   padding: 15mm;
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  color: #1e293b;
+  color: var(--at-print-ink);
 }
 
 .invoice-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  border-bottom: 2px solid #0f172a;
+  gap: 16px;
+  border-bottom: 2px solid var(--at-print-paper-border-strong);
   padding-bottom: 12px;
   margin-bottom: 14px;
 }
@@ -298,13 +398,13 @@ onUnmounted(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--at-print-ink);
 }
 
 .company-sub {
   margin: 4px 0 0;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-print-ink-muted);
 }
 
 .invoice-title {
@@ -312,13 +412,14 @@ onUnmounted(() => {
   font-size: 22px;
   font-weight: 800;
   letter-spacing: 4px;
-  color: #0f172a;
+  color: var(--at-print-ink);
+  white-space: nowrap;
 }
 
 .invoice-no {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #475569;
+  color: var(--at-print-ink-secondary);
   text-align: right;
 }
 
@@ -331,12 +432,17 @@ onUnmounted(() => {
 }
 
 .meta-item .label {
-  color: #64748b;
+  color: var(--at-print-ink-muted);
 }
 
 .meta-item .value {
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-print-ink);
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
 }
 
 .detail-table {
@@ -348,35 +454,53 @@ onUnmounted(() => {
 
 .detail-table th,
 .detail-table td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-print-paper-border);
   padding: 8px 10px;
   text-align: left;
+  color: var(--at-print-ink-regular);
 }
 
 .detail-table th {
-  background: #f1f5f9;
+  background: var(--at-print-paper-highlight-bg);
   font-weight: 600;
-  color: #334155;
+}
+
+.total-label {
+  text-align: right;
+  font-weight: 700;
+}
+
+.total-value {
+  font-weight: 700;
+  color: var(--at-print-seal-color);
 }
 
 .signature-section {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 10px;
   margin-top: 20px;
   font-size: 13px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed var(--at-print-paper-border);
   padding-top: 14px;
 }
 
 .footer-note {
   margin-top: 14px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-print-ink-muted);
 }
 
 .anti-counterfeit {
   margin-top: 4px;
-  color: #94a3b8;
+  color: var(--at-print-ink-muted);
   font-style: italic;
+}
+
+@media (max-width: 640px) {
+  .preview-wrapper {
+    padding: 12px;
+  }
 }
 </style>

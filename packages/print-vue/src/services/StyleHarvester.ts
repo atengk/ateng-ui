@@ -1,11 +1,14 @@
 /**
  * 宿主文档全量样式深度抓取与 @page 净化引擎。
  *
- * 负责克隆当前页面中的全部样式规则并剔除浏览器自带的页眉页脚（URL、时间、标题）干扰。
+ * 负责克隆当前页面中的全部样式规则并剔除浏览器自带页眉页脚干扰，
+ * 同时对额外追加的 CSS 与外链地址执行安全转义防注入。
  *
  * @author Ateng
  * @since 2026-11-10
  */
+
+import { escapeHtml, isSafeUrl, sanitizeStyleText } from '../utils/sanitize';
 
 export interface HarvestStylesOptions {
   /** 额外追加的 CSS 样式规则或网络外链 */
@@ -22,7 +25,7 @@ export class StyleHarvester {
     const purge = options?.purgeBrowserHeaders !== false;
     const fragments: string[] = [];
 
-    // 1. 注入防浏览器页眉页脚污染的标准 CSS Reset
+    // 1. 注入防浏览器页眉页脚污染的标准 CSS Reset（打印输出固定白底并保持精确配色）
     if (purge) {
       fragments.push(`
         <style data-ateng-print="reset">
@@ -33,9 +36,9 @@ export class StyleHarvester {
           html, body {
             margin: 0;
             padding: 0;
-            background: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
+            background: var(--at-print-paper-bg, #ffffff);
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
         </style>
       `);
@@ -45,7 +48,6 @@ export class StyleHarvester {
     if (typeof document !== 'undefined') {
       const styles = document.head.querySelectorAll('style');
       styles.forEach(style => {
-        // 排除可能由自身测试注入的残留节点
         if (style.hasAttribute('data-ateng-print-temp')) return;
         fragments.push(style.outerHTML);
       });
@@ -57,19 +59,26 @@ export class StyleHarvester {
       });
     }
 
-    // 4. 追加注入用户指定的自定义样式或外链
+    // 4. 追加注入用户指定的自定义样式或外链（拦截 </style> 逃逸与危险协议）
     if (options?.extraCss) {
       const extras = Array.isArray(options.extraCss) ? options.extraCss : [options.extraCss];
       extras.forEach(extra => {
         const trimmed = extra.trim();
-        if (
+        if (!trimmed) return;
+        const normalizedLower = trimmed.replace(/\s+/g, '').toLowerCase();
+        if (normalizedLower.startsWith('javascript:') || normalizedLower.startsWith('vbscript:')) {
+          return;
+        }
+        const looksLikeUrl =
           trimmed.startsWith('http://') ||
           trimmed.startsWith('https://') ||
-          trimmed.endsWith('.css')
-        ) {
-          fragments.push(`<link rel="stylesheet" href="${trimmed}" />`);
+          (trimmed.endsWith('.css') && !trimmed.includes('{') && !trimmed.includes('}'));
+        if (looksLikeUrl) {
+          if (isSafeUrl(trimmed, false)) {
+            fragments.push(`<link rel="stylesheet" href="${escapeHtml(trimmed)}" />`);
+          }
         } else {
-          fragments.push(`<style data-ateng-print="extra">${trimmed}</style>`);
+          fragments.push(`<style data-ateng-print="extra">${sanitizeStyleText(trimmed)}</style>`);
         }
       });
     }

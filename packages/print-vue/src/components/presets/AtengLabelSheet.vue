@@ -67,29 +67,27 @@ const sizeStyle = computed(() => {
 
       <!-- 二维码几何拟真块 -->
       <div class="qr-col">
-        <svg viewBox="0 0 40 40" class="qr-svg">
-          <!-- 模拟 QR 码三个角的探测方块 -->
-          <rect x="2" y="2" width="10" height="10" fill="#000000" />
-          <rect x="4" y="4" width="6" height="6" fill="#ffffff" />
-          <rect x="5.5" y="5.5" width="3" height="3" fill="#000000" />
+        <svg viewBox="0 0 40 40" class="qr-svg" aria-hidden="true">
+          <rect x="2" y="2" width="10" height="10" class="qr-fg" />
+          <rect x="4" y="4" width="6" height="6" class="qr-bg" />
+          <rect x="5.5" y="5.5" width="3" height="3" class="qr-fg" />
 
-          <rect x="28" y="2" width="10" height="10" fill="#000000" />
-          <rect x="30" y="4" width="6" height="6" fill="#ffffff" />
-          <rect x="31.5" y="5.5" width="3" height="3" fill="#000000" />
+          <rect x="28" y="2" width="10" height="10" class="qr-fg" />
+          <rect x="30" y="4" width="6" height="6" class="qr-bg" />
+          <rect x="31.5" y="5.5" width="3" height="3" class="qr-fg" />
 
-          <rect x="2" y="28" width="10" height="10" fill="#000000" />
-          <rect x="4" y="30" width="6" height="6" fill="#ffffff" />
-          <rect x="5.5" y="31.5" width="3" height="3" fill="#000000" />
+          <rect x="2" y="28" width="10" height="10" class="qr-fg" />
+          <rect x="4" y="30" width="6" height="6" class="qr-bg" />
+          <rect x="5.5" y="31.5" width="3" height="3" class="qr-fg" />
 
-          <!-- 点阵数据点 -->
-          <rect x="15" y="5" width="3" height="3" fill="#000000" />
-          <rect x="21" y="8" width="3" height="3" fill="#000000" />
-          <rect x="16" y="16" width="4" height="4" fill="#000000" />
-          <rect x="22" y="18" width="3" height="3" fill="#000000" />
-          <rect x="15" y="26" width="3" height="3" fill="#000000" />
-          <rect x="20" y="31" width="4" height="4" fill="#000000" />
-          <rect x="30" y="22" width="3" height="3" fill="#000000" />
-          <rect x="33" y="30" width="3" height="3" fill="#000000" />
+          <rect x="15" y="5" width="3" height="3" class="qr-fg" />
+          <rect x="21" y="8" width="3" height="3" class="qr-fg" />
+          <rect x="16" y="16" width="4" height="4" class="qr-fg" />
+          <rect x="22" y="18" width="3" height="3" class="qr-fg" />
+          <rect x="15" y="26" width="3" height="3" class="qr-fg" />
+          <rect x="20" y="31" width="4" height="4" class="qr-fg" />
+          <rect x="30" y="22" width="3" height="3" class="qr-fg" />
+          <rect x="33" y="30" width="3" height="3" class="qr-fg" />
         </svg>
       </div>
     </div>
@@ -98,12 +96,12 @@ const sizeStyle = computed(() => {
 
 <style scoped>
 .at-label-sheet {
-  background-color: #ffffff;
-  border: 1px solid #000000;
+  background-color: var(--at-print-paper-bg);
+  border: 1px solid var(--at-print-ink-strong);
   box-sizing: border-box;
   padding: 4px 6px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #000000;
+  color: var(--at-print-ink-strong);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -115,7 +113,7 @@ const sizeStyle = computed(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #000000;
+  border-bottom: 1px solid var(--at-print-ink-strong);
   padding-bottom: 2px;
   margin-bottom: 3px;
 }
@@ -129,8 +127,8 @@ const sizeStyle = computed(() => {
 }
 
 .location-badge {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--at-print-ink-strong);
+  color: var(--at-print-ink-inverse);
   padding: 1px 4px;
   font-size: 0.85em;
   font-weight: bold;
@@ -159,13 +157,13 @@ const sizeStyle = computed(() => {
 
 .field-item .label {
   font-weight: 600;
-  color: #333333;
+  color: var(--at-print-ink-regular);
   margin-right: 3px;
   flex-shrink: 0;
 }
 
 .field-item .val {
-  color: #000000;
+  color: var(--at-print-ink-strong);
 }
 
 .font-mono {
@@ -190,5 +188,13 @@ const sizeStyle = computed(() => {
 .qr-svg {
   width: 100%;
   height: 100%;
+}
+
+.qr-fg {
+  fill: var(--at-print-ink-strong);
+}
+
+.qr-bg {
+  fill: var(--at-print-ink-inverse);
 }
 </style>

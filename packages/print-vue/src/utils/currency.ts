@@ -1,7 +1,7 @@
 /**
  * 财务人民币大写金额转换工具函数。
  *
- * 遵循中国人民银行结算凭证标准，将数字金额转译为符合国家规范的人民币大写汉字。
+ * 遵循中国人民银行结算凭证标准，精确处理小数四舍五入进位（如 12.999 -> 壹拾叁元整），零依赖。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -20,21 +20,27 @@ const MINOR_UNITS = ['', '拾', '佰', '仟'] as const;
  */
 export function digitUppercase(n: number | string): string {
   const numVal = typeof n === 'string' ? parseFloat(n) : n;
-  if (isNaN(numVal)) {
+  if (typeof numVal !== 'number' || !Number.isFinite(numVal)) {
     return '零元整';
   }
 
   const head = numVal < 0 ? '负' : '';
-  let num = Math.abs(numVal);
+  // 以“分”为最小单位统一四舍五入，彻底避免 12.999 误进位出“壹拾角”
+  const totalCents = Math.round(Math.abs(numVal) * 100);
+  if (totalCents === 0) {
+    return '零元整';
+  }
+
+  let num = Math.floor(totalCents / 100);
+  const decimalPart = totalCents % 100;
 
   let fractionStr = '';
-  const decimalPart = Math.round((num % 1) * 100);
   if (decimalPart > 0) {
     const jiao = Math.floor(decimalPart / 10);
     const fen = decimalPart % 10;
     if (jiao > 0) {
       fractionStr += (DIGITS[jiao] ?? '') + (FRACTION[0] ?? '');
-    } else {
+    } else if (num > 0) {
       fractionStr += '零';
     }
     if (fen > 0) {
@@ -42,9 +48,7 @@ export function digitUppercase(n: number | string): string {
     }
   }
 
-  num = Math.floor(num);
   let integerStr = '';
-
   for (let i = 0; i < MAJOR_UNITS.length && num > 0; i++) {
     let p = '';
     for (let j = 0; j < MINOR_UNITS.length && num > 0; j++) {

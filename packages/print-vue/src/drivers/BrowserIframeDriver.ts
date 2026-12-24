@@ -10,6 +10,7 @@
 
 import { PrintErrorCode, PrintException } from '../errors/PrintException';
 import { StyleHarvester } from '../services/StyleHarvester';
+import { escapeHtml, sanitizePrintHtml } from '../utils/sanitize';
 import type { PrintDriver, PrintOptions } from '../types';
 
 export class BrowserIframeDriver implements PrintDriver {
@@ -84,14 +85,15 @@ export class BrowserIframeDriver implements PrintDriver {
     // 5. 抓取宿主全部样式与用户附加 CSS
     const harvestedStyles = StyleHarvester.harvest({ extraCss: options?.extraCss });
 
-    // 6. 写入打印沙箱
+    // 6. 写入打印沙箱（转义 taskName 防止标题注入）
+    const safeTitle = escapeHtml(options?.taskName || 'Ateng Print');
     iframeDoc.open();
     iframeDoc.write(`
       <!DOCTYPE html>
       <html>
         <head>
           <meta charset="utf-8" />
-          <title>Ateng Print</title>
+          <title>${safeTitle}</title>
           ${harvestedStyles}
         </head>
         <body>
@@ -119,7 +121,7 @@ export class BrowserIframeDriver implements PrintDriver {
     const trimmed = target.trim();
     if (trimmed.startsWith('<')) {
       const container = document.createElement('div');
-      container.innerHTML = trimmed;
+      container.innerHTML = sanitizePrintHtml(trimmed);
       return (container.firstElementChild as HTMLElement) || container;
     }
 
@@ -160,6 +162,19 @@ export class BrowserIframeDriver implements PrintDriver {
       } else if (src instanceof HTMLSelectElement) {
         const destSelect = dest as HTMLSelectElement;
         destSelect.value = src.value;
+        // outerHTML 序列化仅保留 option 的 selected 特性，需逐项显式同步
+        const srcOptions = Array.from(src.options);
+        const destOptions = Array.from(destSelect.options);
+        srcOptions.forEach((opt, optIdx) => {
+          const destOpt = destOptions[optIdx];
+          if (!destOpt) return;
+          destOpt.selected = opt.selected;
+          if (opt.selected) {
+            destOpt.setAttribute('selected', 'selected');
+          } else {
+            destOpt.removeAttribute('selected');
+          }
+        });
       }
     });
 
@@ -188,27 +203,45 @@ export class BrowserIframeDriver implements PrintDriver {
    * 等待沙箱内的外部图片与字体载入。
    */
   private async waitForResources(doc: Document): Promise<void> {
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
     const images = Array.from(doc.querySelectorAll('img'));
     const imgPromises = images.map(img => {
       if (img.complete) return Promise.resolve();
       return new Promise<void>(resolve => {
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        setTimeout(resolve, 1500); // 1.5s 安全超时
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, 1500);
+        timers.push(timer);
+        img.onload = done;
+        img.onerror = done;
       });
     });
 
-    // 字体准备就绪保护
     const fontPromise = doc.fonts ? doc.fonts.ready.catch(() => {}) : Promise.resolve();
+    let overallTimer: ReturnType<typeof setTimeout> | null = null;
 
-    await Promise.race([
-      Promise.all([...imgPromises, fontPromise]),
-      new Promise<void>(resolve => setTimeout(resolve, 2000)),
-    ]);
+    try {
+      await Promise.race([
+        Promise.all([...imgPromises, fontPromise]),
+        new Promise<void>(resolve => {
+          overallTimer = setTimeout(resolve, 2000);
+        }),
+      ]);
+    } finally {
+      if (overallTimer) {
+        clearTimeout(overallTimer);
+      }
+      timers.forEach(t => clearTimeout(t));
+    }
   }
 
   /**
-   * 触发执行打印并在打印结束后 100% 清理 iframe 句柄。
+   * 触发执行打印并在打印结束后 100% 清理 iframe 句柄与兜底定时器。
    */
   private triggerPrint(iframe: HTMLIFrameElement, options?: PrintOptions): Promise<void> {
     return new Promise<void>((resolve, reject) => {
@@ -224,28 +257,34 @@ export class BrowserIframeDriver implements PrintDriver {
       }
 
       let cleaned = false;
-      const cleanup = () => {
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+      const cleanup = (notifySuccess = true) => {
         if (cleaned) return;
         cleaned = true;
-        // 确保从 DOM 中移除
+        if (fallbackTimer) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        win.onafterprint = null;
         if (iframe.parentNode) {
           iframe.remove();
         }
-        options?.onSuccess?.();
-        resolve();
+        if (notifySuccess) {
+          options?.onSuccess?.();
+          resolve();
+        }
       };
 
-      // 监听打印后事件（支持原生 onafterprint）
-      win.onafterprint = cleanup;
+      win.onafterprint = () => cleanup(true);
 
       try {
         win.focus();
         win.print();
 
         // 兜底超时：部分无头/自动化环境不触发 onafterprint
-        setTimeout(cleanup, 1000);
+        fallbackTimer = setTimeout(() => cleanup(true), 1000);
       } catch (err) {
-        cleanup();
+        cleanup(false);
         const error = new PrintException(
           '执行原生 window.print 遇到异常',
           PrintErrorCode.EXECUTION_FAILED,

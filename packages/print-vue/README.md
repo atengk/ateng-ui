@@ -1,36 +1,37 @@
 # @atengk/print-vue 企业级打印调度与单据排版扩展套件
 
-> 面向现代 Web 应用与企业级系统的高保真单据排版、多驱动静默打印调度、长表格分页防撕裂、批量并发队列与硬件直连基础设施，归属于系统四层洋葱拓扑之 **L2 专用能力/领域扩展层 (Extension Layer)**。遵循“纯 Vue 3 驱动、SPI 插件化可替换驱动、零具体 UI 依赖、确定性生命周期治理”设计哲学，提供物理纸张高保真排版容器、毫米网格标尺与十字准星、4 大企业高频单据预设（发票结算单、热敏小票、快递面单、仓储标签）、纯矢量防伪电子印章、预印套打走纸校准器、长单据动态高度度量切片、批量并发限流队列以及 C-Lodop 硬件直连与平滑降级。
+> 面向现代 Web 应用与企业级系统的高保真单据排版、多驱动静默打印调度、长表格分页防撕裂、批量并发队列、安全沙箱净化与 C-Lodop 硬件直连基础设施，归属于系统四层洋葱拓扑之 **L2 专用能力/领域扩展层 (Extension Layer)**。遵循“纯 Vue 3 驱动、SPI 插件化可替换驱动、零具体 UI 依赖、明暗双模 Design Tokens 隔离与确定性生命周期治理”设计哲学，开箱提供物理纸张排版容器、毫米网格标尺、4 大企业高频单据预设、矢量电子印章、预印套打校准器以及 HTML/CSS/URL 安全净化管道。
 
 ---
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 特性分类       | 特性名称             | 核心门面 / 组件 / Hook / 工具 | 关键参数 / Props / Options                                             | 核心行为与业务价值说明                                                                                                | 锚定验证源头 (*Test / Sample)                                                                                                                              |
-| :------------- | :------------------- | :---------------------------- | :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **排版容器**   | 物理单据排版容器     | `<AtengPrintSheet />`         | `preset, orientation, padding, scale, offsetX, offsetY, autoPaginate`  | 绑定 ISO 物理纸张（A4/A5/小票/连续针式二三等分），CSS Paged Media `@page` 隔离，支持毫米平移微调与动态分页切片        | [AtengPrintSheet.test.ts](./test/AtengPrintSheet.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)         |
-| **排版容器**   | 物理毫米网格标尺     | `<AtengPrintRuler />`         | `width, height, unitSize, showCrosshair, gridLines, scale`             | 1:1 毫米刻度可视化，实时捕获鼠标坐标十字准星，提供 10mm 辅助网格，支撑高精度套打定位                                  | [AtengPrintRuler.test.ts](./test/AtengPrintRuler.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)         |
-| **排版容器**   | 声明式强制分页符     | `<AtengPrintBreak />`         | `breakType: 'page' \| 'avoid'`                                         | 声明式断页占位符，编译为 CSS `break-after: page`，在多联存根或多页单据中强制硬换页                                    | [AtengPrintBreak.test.ts](./test/AtengPrintBreak.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)         |
-| **单据预设**   | 销售物资结算发票     | `<AtengInvoiceSheet />`       | `title, orderNo, customer, seller, items, showSeal, #seal`             | 规范增值税及商品出库结算凭证，明细表格自适应，自动集成人民币大写金额与防伪财务印章                                    | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                         |
-| **单据预设**   | 商业热敏连续小票     | `<AtengReceiptSheet />`       | `widthPreset: 'receipt-58' \| 'receipt-80', storeName, items, barcode` | 58mm/80mm 热敏收银排版，支持品名流水、优惠立减、支付方式、取餐条码与锯齿撕纸线                                        | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                         |
-| **单据预设**   | 快递物流电子面单     | `<AtengWaybillSheet />`       | `expressName, trackingNo, routingCode, packageHub, sender, receiver`   | 标准快递面单（100×150mm），大字三段码分拣标识、条形码扫码区、收寄件人地址网格与签收存根                               | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                         |
-| **单据预设**   | 仓储物料货架标签     | `<AtengLabelSheet />`         | `materialName, materialCode, spec, batchNo, location, sizePreset`      | 紧凑型热敏物料标签（小型 40×30 / 中型 60×40 / 大型 80×50），高密度排版与二维码标定块                                  | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                         |
-| **格式工具**   | 人民币大写金额转换   | `digitUppercase(n)`           | `n: number \| string -> string`                                        | 遵循中国人民银行结算凭证规范，将阿拉伯数字转换为标准中文大写金额（如 "壹万贰仟叁佰肆拾伍元陆角柒分"），零依赖         | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                         |
-| **走纸校准**   | 矢量防伪电子印章     | `<AtengPrintSeal />`          | `company, title, code, size, color, rotate, opacity, imageUrl`         | 纯 SVG 矢量印章（环形弧文字排版、五角星、防伪微缩码），支持印泥透明质感与自然旋转倾斜，防伪脱敏与图片模式             | [AtengPrintSeal.test.ts](./test/AtengPrintSeal.test.ts) / [LodopTerminalView.vue](../../apps/sample-sample-print-vue/src/views/LodopTerminalView.vue)      |
-| **走纸校准**   | 预印套打走纸校准器   | `<AtengPrintCalibrator />`    | `v-model:offsetX, v-model:offsetY, step, maxOffset, preset`            | 交互式步进微调面板与十字平移仿真，打通硬件走纸与软件样式双向闭环，彻底根治针式打印跑偏                                | [AtengPrintCalibrator.test.ts](./test/AtengPrintCalibrator.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue) |
-| **无头状态机** | 统一打印编排门面     | `usePrint()`                  | `-> { isPrinting, print, printBatch, exportPdf }`                      | 统一调度 Hook，驱动无头 iframe 浏览器打印、PDF 矢量导出与批量并发队列，具备对称生命周期与状态响应                     | [usePrint.test.ts](./test/usePrint.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                             |
-| **无头状态机** | C-Lodop 硬件状态机   | `useLodop(options?)`          | `options -> { isServiceAvailable, printers, selectedPrinter, ... }`    | C-Lodop 端口探针嗅探、打印机硬件枚举、走纸偏移状态管理与平滑降级调度                                                  | [useLodop.test.ts](./test/useLodop.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)                         |
-| **声明式指令** | 一键极速打印指令     | `v-print`                     | `v-print="options \| targetSelector"`                                  | 绑定到触发按钮，点击自动抓取目标区域并唤起打印，自动绑定 loading 态防重复点击                                         | [vPrint.test.ts](./test/vPrint.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                                 |
-| **声明式指令** | 行块防截断防撕裂指令 | `v-print-no-split`            | `v-print-no-split` (修饰符/无入参)                                     | 标记表格行 `tr` 或关键图文块，分页计算与 CSS 媒体查询时注入 `break-inside: avoid`，严禁行文字横向被斩断               | [vPrintNoSplit.test.ts](./test/vPrintNoSplit.test.ts) / [PaginationView.vue](../../apps/sample-print-vue/src/views/PaginationView.vue)                     |
-| **驱动引擎**   | 无头 iframe 静默驱动 | `BrowserIframeDriver`         | `print(el, options)`                                                   | 基于动态隔离隐藏 iframe 渲染，拦截 `window.onafterprint`，打印结束后 100% 自动注销清理 iframe，杜绝内存泄露           | [BrowserIframeDriver.test.ts](./test/BrowserIframeDriver.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)       |
-| **驱动引擎**   | PDF 光栅化导出驱动   | `PdfExportDriver`             | `exportPdf(el, options)`                                               | 逐页切片光栅化并合成 PDF，自动分步释放 Canvas 显存，具备跨域图片防污损保护                                            | [PdfExportDriver.test.ts](./test/PdfExportDriver.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)               |
-| **驱动引擎**   | C-Lodop 硬件驱动     | `LodopDriver`                 | `print(el, options)`                                                   | 纳秒级脚本注入直连 8000/18000 端口，支持连续打孔纸走纸、打印机直选、静默打印与平滑降级                                | [LodopDriver.test.ts](./test/LodopDriver.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)                   |
-| **底层核心**   | 样式保真抓取器       | `StyleHarvester`              | `StyleHarvester.harvest(options)`                                      | 深度遍历 `document.styleSheets`，提取 `<style>` 与 `<link rel="stylesheet">`，实时序列化 input/select/textarea 当前值 | [StyleHarvester.test.ts](./test/StyleHarvester.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
-| **底层核心**   | 动态长表格分页引擎   | `PaginationEngine`            | `PaginationEngine.paginate(container, options)`                        | DOM 物理渲染高度度量算法，识别断页约束，产出切片模型并动态挂载页眉页脚与续表头                                        | [PaginationEngine.test.ts](./test/PaginationEngine.test.ts) / [PaginationView.vue](../../apps/sample-print-vue/src/views/PaginationView.vue)               |
-| **底层核心**   | 批量并发限流调度器   | `PrintQueueCoordinator`       | `new PrintQueueCoordinator(options)`                                   | 内存队列线程池调度模型，支持限制并发数 (concurrency)、暂停/恢复/重试，响应式汇报整体进度百分比                        | [PrintQueueCoordinator.test.ts](./test/PrintQueueCoordinator.test.ts) / [BatchQueueView.vue](../../apps/sample-print-vue/src/views/BatchQueueView.vue)     |
-| **底层核心**   | 硬件打印机管理器     | `PrinterManager`              | `PrinterManager.getPrinters() / getDefaultPrinter()`                   | 枚举客户端物理打印机、纸张规格列表与联机状态                                                                          | [PrinterManager.test.ts](./test/PrinterManager.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)             |
-| **异常体系**   | 打印异常与因果链     | `PrintException`              | `code, message, context, cause`                                        | 归属标准业务异常基类，携带因果链与上下文（如驱动不可用、DOM 未找到、打印超时、队列取消）                              | [PrintException.test.ts](./test/PrintException.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
-| **插件安装**   | Vue 插件注册器       | `install(app)`                | `app: App`                                                             | 显式注册全量公开单据组件与 `v-print`、`v-print-no-split` 指令，遵循受控装配原则                                       | [presets.test.ts](./test/presets.test.ts) / [main.ts](../../apps/sample-print-vue/src/main.ts)                                                             |
+| 特性分类       | 特性名称             | 核心门面 / 组件 / Hook / 工具 | 关键参数 / Props / Options                                                        | 核心行为与业务价值说明                                                                                             | 锚定验证源头 (*Test / Sample)                                                                                                                          |
+| :------------- | :------------------- | :---------------------------- | :-------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **排版容器**   | 物理单据排版容器     | `<AtengPrintSheet />`         | `preset, width, height, orientation, padding, scale, showShadow, autoPaginate`    | 绑定 ISO 纸张（A4/A5/热敏卷纸/连续针式），支持毫米微调偏移、`ResizeObserver` 与 `onActivated` 唤醒重算分页         | [AtengPrintSheet.test.ts](./test/AtengPrintSheet.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)     |
+| **排版容器**   | 物理毫米网格标尺     | `<AtengPrintRuler />`         | `width, height, scale, rulerThickness, showCrosshair, gridLines`                  | 1:1 毫米刻度可视化，实时捕获鼠标坐标十字准星与 10mm 辅助网格，工作台色阶跟随暗黑模式自动切换                       | [AtengPrintRuler.test.ts](./test/AtengPrintRuler.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)     |
+| **排版容器**   | 声明式强制分页符     | `<AtengPrintBreak />`         | 无入参（`aria-hidden="true"`）                                                    | 声明式断页占位符，编译为 CSS `break-after: page`，在多联存根或多页单据中强制硬换页                                 | [AtengPrintBreak.test.ts](./test/AtengPrintBreak.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)     |
+| **单据预设**   | 销售物资结算发票     | `<AtengInvoiceSheet />`       | `title, orderNo, date, customer, seller, items, remarks, showSeal`                | 规范出库与销售结算凭证，支持数值容错、自动计算人民币大写金额与电子印章叠加                                         | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                     |
+| **单据预设**   | 商业热敏连续小票     | `<AtengReceiptSheet />`       | `widthPreset: 'receipt-58' \| 'receipt-80', storeName, items, discount, barcode`  | 58mm/80mm 热敏收银排版，支持品名流水、优惠立减、支付方式、取餐编号与锯齿撕纸线                                     | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                     |
+| **单据预设**   | 快递物流电子面单     | `<AtengWaybillSheet />`       | `expressName, trackingNo, routingCode, packageHub, sender, receiver, codAmount`   | 标准快递面单排版，大字三段码分拣标识、条码扫码区、收寄件人网格与运费/代收信息                                      | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                     |
+| **单据预设**   | 仓储物料货架标签     | `<AtengLabelSheet />`         | `materialName, materialCode, spec, batchNo, location, qrValue, sizePreset`        | 紧凑型热敏物料标签（`small` 40×30 / `medium` 60×40 / `large` 80×50mm），语义化二维码标定块                         | [presets.test.ts](./test/presets.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)                     |
+| **格式工具**   | 人民币大写金额转换   | `digitUppercase(n)`           | `n: number \| string -> string`                                                   | 按“分”整数统一四舍五入（修复 `12.999` 进位为“壹拾叁元整”），防御 `NaN`/`Infinity` 非法入参，零依赖                 | [enhancements.test.ts](./test/enhancements.test.ts) / [StandardSheetsView.vue](../../apps/sample-print-vue/src/views/StandardSheetsView.vue)           |
+| **安全工具**   | 打印沙箱净化工具集   | `escapeHtml` / `isSafeUrl`    | `sanitizeStyleText`, `sanitizePrintHtml`                                          | 拦截 `</style>` 闭合逃逸、`<script>`/`<iframe>`/`on*=` 事件注入与 `javascript:`/`vbscript:` 危险协议               | [enhancements.test.ts](./test/enhancements.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
+| **走纸校准**   | 矢量防伪电子印章     | `<AtengPrintSeal />`          | `type: 'svg' \| 'image', src, company, title, code, size, color, rotate, opacity` | SVG 环形文字与图片双模，采用 Vue 3.5 `useId()` 防多实例 ID 冲突，`image` 模式校验 `isSafeUrl(src, true)`           | [enhancements.test.ts](./test/enhancements.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)             |
+| **走纸校准**   | 预印套打走纸校准器   | `<AtengPrintCalibrator />`    | `printerName, v-model:offsetX, v-model:offsetY, step, min, max, autoSave`         | 按打印机隔离持久化偏移量，恢复时执行 `Number.isFinite` 与 `[min, max]` 钳制，控制面板跟随暗黑模式                  | [enhancements.test.ts](./test/enhancements.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)             |
+| **无头状态机** | 统一打印编排门面     | `usePrint(defaultOptions?)`   | `-> { isPrinting, error, queueStatus, batchProgress, print, exportPdf, ... }`     | 统一调度无头 iframe、按需懒加载 PDF/Lodop 驱动与并发队列；导出 `pauseBatch`/`resumeBatch`/`cancelBatch`            | [usePrint.test.ts](./test/usePrint.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                         |
+| **无头状态机** | C-Lodop 硬件状态机   | `useLodop(driverOptions?)`    | `-> { isServiceAvailable, isDetecting, printers, channelBindings, ... }`          | 端口探针嗅探、打印机枚举、业务通道绑定/解绑与 `printWithChannel` 路由打印及离线自动降级                            | [useLodop.test.ts](./test/useLodop.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)                     |
+| **声明式指令** | 一键极速打印指令     | `v-print`                     | `v-print="string \| HTMLElement \| (PrintOptions & { target? })"`                 | 支持动态 `updated` 热更新绑定参数，卸载 `unmounted` 时确定性移除点击监听与挂载引用                                 | [enhancements.test.ts](./test/enhancements.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
+| **声明式指令** | 行块防截断保护指令   | `v-print-no-split`            | 无入参                                                                            | 为表格行 `tr` 或签字/汇总块标记 `data-print-no-split="true"` 与 `break-inside: avoid`，防止跨页拦腰截断            | [vPrintNoSplit.test.ts](./test/vPrintNoSplit.test.ts) / [PaginationView.vue](../../apps/sample-print-vue/src/views/PaginationView.vue)                 |
+| **驱动引擎**   | 无头 iframe 静默驱动 | `BrowserIframeDriver`         | `print(target, options?)`                                                         | `taskName` 转义、HTML 目标净化、`<select>` 选中态 `selected` 同步、`finally` 回收资源与兜底定时器及 `onafterprint` | [enhancements.test.ts](./test/enhancements.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
+| **驱动引擎**   | PDF 光栅化导出驱动   | `PdfExportDriver`             | `exportPdf(target, options?)`（独立子路径 `@atengk/print-vue/pdf`）               | 按需动态加载 `jspdf` 与 `html2canvas`，逐页切片合成 PDF 并主动清零离屏 Canvas 显存                                 | [PdfExportDriver.test.ts](./test/PdfExportDriver.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)           |
+| **驱动引擎**   | C-Lodop 硬件驱动     | `LodopDriver`                 | `print(target, options?)`（独立子路径 `@atengk/print-vue/lodop`）                 | 探测 `8443/8000/18000` 端口并在 `finally` 回收超时定时器，支持连续打孔纸走纸协议与离线平滑降级                     | [enhancements.test.ts](./test/enhancements.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)             |
+| **底层核心**   | 样式保真抓取器       | `StyleHarvester`              | `StyleHarvester.harvest(options?)`                                                | 克隆宿主 `<style>` 与 `<link rel="stylesheet">`，对 `extraCss` 执行 `escapeHtml`/`isSafeUrl`/`sanitizeStyleText`   | [enhancements.test.ts](./test/enhancements.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)                 |
+| **底层核心**   | 动态长表格分页引擎   | `PaginationEngine`            | `PaginationEngine.paginate(container, options)`                                   | 物理高度度量切片，续页自动复制 `colgroup` 与 `thead`，并将 `tfoot` 汇总行保留在表格最后所在页末尾                  | [enhancements.test.ts](./test/enhancements.test.ts) / [PaginationView.vue](../../apps/sample-print-vue/src/views/PaginationView.vue)                   |
+| **底层核心**   | 批量并发限流调度器   | `PrintQueueCoordinator`       | `printBatch(items, renderFn, options?)`                                           | 工作协程池受控并发限流、暂停/恢复/取消、错误隔离与精确进度百分比回调                                               | [PrintQueueCoordinator.test.ts](./test/PrintQueueCoordinator.test.ts) / [BatchQueueView.vue](../../apps/sample-print-vue/src/views/BatchQueueView.vue) |
+| **底层核心**   | 硬件打印机管理器     | `PrinterManager`              | `getPrinters(), bindChannel(), unbindChannel(), loadPreferences()`                | 枚举设备保底返回 `[]`，拦截 `__proto__`/`constructor`/`prototype` 危险键与非对象数组输入                           | [enhancements.test.ts](./test/enhancements.test.ts) / [LodopTerminalView.vue](../../apps/sample-print-vue/src/views/LodopTerminalView.vue)             |
+| **异常体系**   | 打印异常与因果链     | `PrintException`              | `message, code: PrintErrorCode, context?, cause?`                                 | 携带错误码枚举、目标/驱动上下文与原始 `cause` 异常链，与 UI 弹窗彻底解耦                                           | [PrintException.test.ts](./test/PrintException.test.ts) / [DriverDebugView.vue](../../apps/sample-print-vue/src/views/DriverDebugView.vue)             |
+| **插件安装**   | Vue 插件注册器       | `install(app)`                | `app: App`                                                                        | 显式注册全量 9 个组件与 `v-print`、`v-print-no-split` 指令，顶层零全局自注册副作用                                 | [presets.test.ts](./test/presets.test.ts) / [main.ts](../../apps/sample-print-vue/src/main.ts)                                                         |
 
 ---
 
@@ -38,10 +39,10 @@
 
 `@atengk/print-vue` 归属于 `ateng-ui` 基础设施套件的 **L2 专用能力/领域扩展层 (Extension Layer)**，专注于企业级多驱动静默打印调度与精准单据排版。
 
-- **npm 坐标**：`@atengk/print-vue`
+- **npm 坐标**：`@atengk/print-vue`（独立子路径 `@atengk/print-vue/pdf`、`@atengk/print-vue/lodop` 与样式入口 `@atengk/print-vue/style.css`）
 - **源码工程**：`packages/print-vue`
 - **自验展厅**：`apps/sample-print-vue`（端口 `3014`）
-- **拓扑依赖**：依赖 `@atengk/core` (L0) 与 `@atengk/vue` (L1)，严格与具体 UI 表现库解耦；消费 Element Plus 在 `sample-print-vue` (L3)；
+- **拓扑依赖**：依赖 `@atengk/core` (L0) 与 `@atengk/vue` (L1)，严格与具体 UI 表现库解耦；Element Plus 仅在 `apps/sample-print-vue` 消费；
 - **peerDependencies 契约**：要求 `vue: ^3.5.0`。
 
 ### 安装依赖
@@ -59,20 +60,20 @@ pnpm add @atengk/print-vue @atengk/core @atengk/vue vue
 ```mermaid
 flowchart TD
     subgraph L3["L3 表现与高阶组件层 (UI & Suite Layer)"]
-        EP["@atengk/element-plus<br/>(业务页面 / Admin 后台)"]
-        SAMPLE["sample-print-vue<br/>(1:1 独立自验展厅 Port:3014)"]
+        EP["@atengk/element-plus (业务页面 / Admin 后台)"]
+        SAMPLE["sample-print-vue (1:1 独立自验展厅 Port:3014)"]
     end
 
     subgraph L2["L2 专用能力/领域扩展层 (Extension Layer)"]
-        PRINT["@atengk/print-vue<br/>(单据排版 / 多驱动调度 / 硬件直连)"]
+        PRINT["@atengk/print-vue (单据排版 / 安全净化 / 多驱动调度)"]
     end
 
     subgraph L1["L1 无头响应式层 (Headless Layer)"]
-        VUE["@atengk/vue<br/>(Vue 3 无头 Composables / 零 UI 依赖)"]
+        VUE["@atengk/vue (Vue 3 无头 Composables)"]
     end
 
     subgraph L0["L0 纯原生核心底座 (Core Layer)"]
-        CORE["@atengk/core<br/>(BusinessException / Tracing / 工具库)"]
+        CORE["@atengk/core (BusinessException / 工具库)"]
     end
 
     SAMPLE --> PRINT
@@ -82,23 +83,23 @@ flowchart TD
     VUE --> CORE
 ```
 
-### 2.2 多驱动可替换 SPI 架构
+### 2.2 多驱动可替换 SPI 与按需懒加载架构
 
 ```mermaid
 flowchart LR
     A["业务单据视图 / DOM 容器"] --> B["usePrint() / v-print 门面"]
     B --> C{"驱动路由器 (Driver Router)"}
-    C -->|"driver: 'browser' (默认)"| D["BrowserIframeDriver<br/>(无头沙箱 iframe / 样式深度抓取)"]
-    C -->|"driver: 'pdf'"| E["PdfExportDriver<br/>(矢量分页切片 / Canvas 显存释放)"]
-    C -->|"driver: 'lodop'"| F["LodopDriver<br/>(C-Lodop 硬件直连 / 连续走纸)"]
-    F -.->|"未启动服务 fallback: true"| D
+    C -->|"driver: 'browser' (默认同步)"| D["BrowserIframeDriver (沙箱 iframe / 表单克隆 / HTML 净化)"]
+    C -->|"driver: 'pdf' (按需懒加载)"| E["PdfExportDriver (逐页光栅化切片 / Canvas 显存释放)"]
+    C -->|"driver: 'lodop' (按需懒加载)"| F["LodopDriver (C-Lodop 硬件直连 / 连续走纸)"]
+    F -.->|"离线 fallbackToBrowser: true"| D
 ```
 
 ---
 
 ## 3. 单据排版容器与毫米网格套件
 
-### 3.1 物理单据排版纸张容器 `<AtengPrintSheet />`
+### 3.1 物理单据排版纸张容器 `<AtengPrintSheet />` 与标尺 `<AtengPrintRuler />`
 
 #### ① 本节专属 TypeScript 契约与配置
 
@@ -106,22 +107,39 @@ flowchart LR
 export interface AtengPrintSheetProps {
   /** 纸张尺寸预设（默认 'a4'） */
   preset?: PaperPreset;
-  /** 自定义纸张物理宽度（如 '210mm'，将覆盖 preset 预设值） */
-  width?: string;
-  /** 自定义纸张物理高度（如 '297mm'，将覆盖 preset 预设值） */
-  height?: string;
-  /** 纸张物理方向（默认 'portrait'） */
+  /** 自定义纸张物理宽度（纯数值毫米或带单位字符串如 '210mm'） */
+  width?: number | string;
+  /** 自定义纸张物理高度（纯数值毫米、'auto' 或带单位字符串如 '297mm'） */
+  height?: number | string;
+  /** 纸张物理方向（'portrait' 纵向，'landscape' 横向，默认 'portrait'） */
   orientation?: PaperOrientation;
-  /** 物理内边距（默认 '10mm'） */
-  padding?: string;
-  /** 渲染缩放比例（默认 1.0） */
+  /** 单据物理页边距（默认 '10mm'） */
+  padding?: number | string;
+  /** 屏幕视口预览缩放倍率（默认 1） */
   scale?: number;
-  /** X 轴物理微调平移偏移（毫米 mm，默认 0） */
-  offsetX?: number;
-  /** Y 轴物理微调平移偏移（毫米 mm，默认 0） */
-  offsetY?: number;
-  /** 是否启用长单据动态自动分页引擎（默认 false） */
+  /** 预览态是否显示纸张边缘立体阴影（默认 true） */
+  showShadow?: boolean;
+  /** 是否开启长单据动态自动分页引擎（默认 false） */
   autoPaginate?: boolean;
+  /** 套打 X 轴毫米级水平偏移（默认 0） */
+  offsetX?: number;
+  /** 套打 Y 轴毫米级垂直偏移（默认 0） */
+  offsetY?: number;
+}
+
+export interface AtengPrintRulerProps {
+  /** 测量目标宽度（默认 210） */
+  width?: number | string;
+  /** 测量目标高度（默认 297） */
+  height?: number | string;
+  /** 缩放倍率（默认 1） */
+  scale?: number;
+  /** 标尺厚度（px，默认 24） */
+  rulerThickness?: number;
+  /** 是否开启鼠标十字交叉参考线（默认 true） */
+  showCrosshair?: boolean;
+  /** 是否显示 10mm 背景网格辅助线（默认 false） */
+  gridLines?: boolean;
 }
 ```
 
@@ -130,67 +148,61 @@ export interface AtengPrintSheetProps {
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { AtengPrintSheet, AtengPrintBreak, usePrint } from '@atengk/print-vue';
+import {
+  AtengPrintSheet,
+  AtengPrintRuler,
+  AtengPrintBreak,
+  usePrint,
+  type PaperPreset,
+  type PaperOrientation,
+} from '@atengk/print-vue';
 
+const preset = ref<PaperPreset>('a4');
+const orientation = ref<PaperOrientation>('portrait');
+const scale = ref(0.85);
 const { isPrinting, print } = usePrint();
 
 const triggerPrint = async () => {
-  await print('#shipping-order-sheet');
+  await print('#standard-sheet-preview');
 };
 </script>
 
 <template>
-  <div class="print-preview-container">
-    <button :disabled="isPrinting" @click="triggerPrint">
-      {{ isPrinting ? '正在调用打印机...' : '🖨️ 打印出货单' }}
-    </button>
+  <button :disabled="isPrinting" @click="triggerPrint">打印当前单据</button>
 
+  <AtengPrintRuler :scale="scale" :show-crosshair="true" :grid-lines="false">
     <AtengPrintSheet
-      id="shipping-order-sheet"
-      preset="a4"
-      orientation="portrait"
+      id="standard-sheet-preview"
+      :preset="preset"
+      :orientation="orientation"
       padding="12mm"
-      :offset-x="0"
-      :offset-y="0"
+      :scale="scale"
     >
-      <template #default="{ pageIndex, totalPages }">
-        <div class="invoice-box">
-          <h2>企业商品发货确认单</h2>
-          <p>客户：上海某某精密机械制造有限公司</p>
-          <p>日期：2026-11-10</p>
-          <div class="order-divider"></div>
-
-          <!-- 强制在附件处断页 -->
-          <AtengPrintBreak />
-
-          <div class="appendix">
-            <h3>附件：出厂质量检验报告（第二联）</h3>
-            <p>经检验，全部电气参数符合国标 GB/T 规范。</p>
-          </div>
-
-          <div class="footer-page-badge">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
-        </div>
+      <template #default="{ pageIndex, totalPages, dimensions }">
+        <div>尺寸: {{ dimensions.width }} × {{ dimensions.height }}</div>
+        <AtengPrintBreak />
+        <div>第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
       </template>
     </AtengPrintSheet>
-  </div>
+  </AtengPrintRuler>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **真实物理毫米与 CSS 媒体隔离**：通过 `@media print` 注入 `@page { size: 210mm 297mm portrait; margin: 0; }`，彻底抹平不同打印机驱动由于无边距或缩放导致的偏移变形；
-2. **硬件走纸微调 `translate` 补偿**：通过 `transform: translate(offsetX, offsetY)` 修正针式打印机齿孔跑偏问题，不破坏文档流。
+1. **隐藏 Tab 与 `<KeepAlive>` 唤醒自愈**：`AtengPrintSheet` 内置 `ResizeObserver` 监测容器宽度从 `0` 恢复至正值，并在 `onActivated` 生命周期触发 `runPagination()`，避免隐藏面板挂载时测得 `offsetHeight === 0` 导致 100 行长单据塌陷为 1 页；
+2. **动态开关与节流清理**：`MutationObserver` 变更监听采用 `16ms` 防抖节流；动态切换 `autoPaginate` 为 `false` 或组件 `onUnmounted` 时对称断开全部 Observers 并清理定时器与离屏引用；
+3. **明暗双模介质隔离**：工作台、标尺与网格跟随 `html.dark` 切换为深色低眩光令牌，物理纸张本身保持白底黑字高对比度仿真，并彻底清除全部 `!important`。
 
 ---
 
 ## 4. 企业高频单据预设与财务大写套件
 
-### 4.1 4 大开箱即用高频单据与人民币大写转换
+### 4.1 4 大企业高频单据与人民币大写转换
 
 #### ① 本节专属 TypeScript 契约与配置
 
 ```ts
-/** 销售结算发票明细行 */
 export interface InvoiceItem {
   name: string;
   spec?: string;
@@ -199,16 +211,25 @@ export interface InvoiceItem {
   price: number;
   taxRate?: number;
   amount?: number;
+  remark?: string;
 }
 
-/** 4 大单据组件 Props */
 export interface AtengInvoiceSheetProps {
   title?: string;
   orderNo?: string;
+  date?: string;
   customer?: string;
   seller?: string;
+  warehouse?: string;
   items?: InvoiceItem[];
+  remarks?: string;
+  operator?: string;
+  auditor?: string;
+  receiver?: string;
   showSeal?: boolean;
+  sealCompany?: string;
+  sealTitle?: string;
+  sealCode?: string;
 }
 
 export interface AtengReceiptSheetProps {
@@ -216,7 +237,13 @@ export interface AtengReceiptSheetProps {
   storeName?: string;
   orderNo?: string;
   cashier?: string;
-  items?: Array<{ name: string; qty: number; price: number }>;
+  time?: string;
+  items?: Array<{ name: string; qty: number; price: number; amount?: number }>;
+  totalAmount?: number;
+  discount?: number;
+  paymentMethod?: string;
+  barcode?: string;
+  footerMessage?: string;
 }
 
 export interface AtengWaybillSheetProps {
@@ -224,8 +251,13 @@ export interface AtengWaybillSheetProps {
   trackingNo?: string;
   routingCode?: string;
   packageHub?: string;
-  sender?: { name: string; phone: string; address: string };
-  receiver?: { name: string; phone: string; address: string };
+  sender?: { name: string; phone: string; region?: string; address: string; company?: string };
+  receiver?: { name: string; phone: string; region?: string; address: string; company?: string };
+  cargoName?: string;
+  weight?: number | string;
+  itemCount?: number;
+  freightType?: string;
+  codAmount?: number;
 }
 
 export interface AtengLabelSheetProps {
@@ -234,6 +266,9 @@ export interface AtengLabelSheetProps {
   spec?: string;
   batchNo?: string;
   location?: string;
+  unit?: string;
+  date?: string;
+  qrValue?: string;
   sizePreset?: 'small' | 'medium' | 'large';
 }
 ```
@@ -248,62 +283,24 @@ import {
   AtengWaybillSheet,
   AtengLabelSheet,
   digitUppercase,
-  usePrint,
 } from '@atengk/print-vue';
 
-const { print } = usePrint();
-
-// 人民币大写金额转换示例
-const uppercaseText = digitUppercase(12850.5); // "壹万贰仟捌佰伍拾元伍角"
+const uppercaseText = digitUppercase(12.999); // "壹拾叁元整"
 </script>
 
 <template>
-  <div class="presets-gallery">
-    <!-- 1. 销售结算发票 -->
-    <AtengInvoiceSheet
-      id="invoice-demo"
-      title="企业商品物资销售发货与结算单"
-      customer="江苏智能制造有限公司"
-      seller="上海蚂蚁数智科技有限公司"
-      :items="[
-        { name: '工业高性能伺服驱动器 24V', unit: '台', qty: 2, price: 340 },
-        { name: '高柔性屏蔽电缆', unit: '米', qty: 20, price: 15 },
-      ]"
-      :show-seal="true"
-    />
-
-    <!-- 2. 热敏收银小票 (80mm) -->
-    <AtengReceiptSheet
-      id="receipt-demo"
-      width-preset="receipt-80"
-      storeName="星巴克臻选咖啡 (创智天地店)"
-      cashier="008号 收银员"
-    />
-
-    <!-- 3. 三段码物流快递面单 -->
-    <AtengWaybillSheet
-      id="waybill-demo"
-      expressName="顺丰特快 (标杆专运)"
-      routingCode="021 - 058 - A09"
-      trackingNo="SF108293810298"
-    />
-
-    <!-- 4. 仓储物料货架标签 -->
-    <AtengLabelSheet
-      id="label-demo"
-      materialName="高精度工业光学编码器"
-      materialCode="SKU-MOT-2026-088"
-      location="库位: A-03-24"
-      size-preset="large"
-    />
-  </div>
+  <AtengInvoiceSheet :show-seal="true" />
+  <AtengReceiptSheet width-preset="receipt-80" />
+  <AtengWaybillSheet />
+  <AtengLabelSheet size-preset="large" />
+  <p>{{ uppercaseText }}</p>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **中国人民银行结算凭证标准**：`digitUppercase` 纯 TS 实现，完整处理负数借贷、整数位 "整"、分角位零补全与亿/万级阶进，零重型第三方依赖；
-2. **纯原生语义化排版**：预设单据 100% 采用语义化 HTML (`table`, `th`, `td`) 配合 BEM `at-*` 样式，保证跨打印驱动保真且杜绝全局样式污染。
+1. **按“分”整数统一四舍五入**：`digitUppercase` 以 `Math.round(Math.abs(numVal) * 100)` 统一计算角分进位，彻底避免浮点边界（如 `12.999`）误产出“壹拾角”，并对 `NaN`/`Infinity` 保底返回 `'零元整'`；
+2. **纸张尺寸非法值防御**：`resolvePaperDimensions` 对自定义宽高校验 `Number.isFinite && > 0`，防止非法数值污染 `@page` 与 CSS 样式。
 
 ---
 
@@ -315,35 +312,54 @@ const uppercaseText = digitUppercase(12850.5); // "壹万贰仟捌佰伍拾元�
 
 ```ts
 export interface AtengPrintSealProps {
-  /** 印章公司全称（绘制于顶部外环环形弧线） */
+  /** 渲染模式：'svg' 纯矢量 / 'image' 图片贴图（默认 'svg'） */
+  type?: 'svg' | 'image';
+  /** 印章图片 URL（仅在 type='image' 时生效，经过 isSafeUrl 校验） */
+  src?: string;
+  /** 单位/公司全称 */
   company?: string;
-  /** 印章职能名称（如 '财务专用章'、'合同专用章'） */
+  /** 职能名称 */
   title?: string;
-  /** 印章防伪统一信用代码 */
+  /** 防伪编码或税号 */
   code?: string;
-  /** 物理印章尺寸（单位 px，默认 120） */
-  size?: number;
-  /** 纯矢量印章印泥颜色（默认朱红 '#dc2626'） */
+  /** 中心图标（'star' | 'none'，默认 'star'） */
+  centerIcon?: 'star' | 'none';
+  /** 直径尺寸（默认 120） */
+  size?: number | string;
+  /** 印泥颜色（默认 '#dc2626'） */
   color?: string;
-  /** 自然盖印随机旋转微角度（角度 deg，默认 -12） */
+  /** 旋转角度 deg（默认 -12） */
   rotate?: number;
-  /** 仿真油墨透印透明度（0~1，默认 0.85） */
+  /** 印泥透明度（默认 0.85） */
   opacity?: number;
-  /** 自定义印章图片 URL（传入时切换为图片印章渲染模式） */
-  imageUrl?: string;
+  /** 定位方式（默认 'absolute'） */
+  position?: 'absolute' | 'relative' | 'static';
+  top?: string | number;
+  right?: string | number;
+  bottom?: string | number;
+  left?: string | number;
+  zIndex?: number;
 }
 
 export interface AtengPrintCalibratorProps {
-  /** X 轴走纸微调偏移 (mm) */
+  /** 绑定的目标打印机名称，用于持久化隔离 */
+  printerName?: string;
+  /** 水平校准偏移（mm，默认 0） */
   offsetX?: number;
-  /** Y 轴走纸微调偏移 (mm) */
+  /** 垂直校准偏移（mm，默认 0） */
   offsetY?: number;
-  /** 步进量 (mm，默认 0.5) */
+  /** 调节步长（mm，默认 0.5） */
   step?: number;
-  /** 最大偏移范围 (mm，默认 20) */
-  maxOffset?: number;
-  /** 纸张尺寸预设 (默认 'continuous-241-140') */
-  preset?: PaperPreset;
+  /** 最小允许偏移（mm，默认 -20） */
+  min?: number;
+  /** 最大允许偏移（mm，默认 20） */
+  max?: number;
+  /** 是否自动持久化到 localStorage（默认 true） */
+  autoSave?: boolean;
+  /** localStorage 键前缀（默认 'ateng_print_calibration_'） */
+  storageKeyPrefix?: string;
+  /** 是否展示十字标尺测试卡片（默认 true） */
+  showTestCard?: boolean;
 }
 ```
 
@@ -354,61 +370,70 @@ export interface AtengPrintCalibratorProps {
 import { ref } from 'vue';
 import { AtengPrintSeal, AtengPrintCalibrator } from '@atengk/print-vue';
 
-const offsetX = ref(0);
-const offsetY = ref(1.5);
+const calibratorX = ref(0);
+const calibratorY = ref(0);
 </script>
 
 <template>
-  <div class="seal-calibrator-demo">
-    <!-- 电子印章展示 -->
-    <AtengPrintSeal
-      company="上海某某智能制造科技有限公司"
-      title="发票结算专用章"
-      code="91310115MA1H888888"
-      :size="120"
-      :rotate="-15"
-      :opacity="0.88"
-    />
+  <AtengPrintSeal
+    company="上海智能工业机器人制造中心"
+    title="发货核准专用章"
+    code="91310115MA1H234567"
+    :rotate="-14"
+    :size="104"
+    bottom="14px"
+    right="34px"
+  />
 
-    <!-- 预印套打走纸校准控制面板 -->
-    <AtengPrintCalibrator
-      v-model:offset-x="offsetX"
-      v-model:offset-y="offsetY"
-      :step="0.5"
-      :max-offset="20"
-      preset="continuous-241-140"
-    />
-  </div>
+  <AtengPrintCalibrator
+    v-model:offset-x="calibratorX"
+    v-model:offset-y="calibratorY"
+    printer-name="DASCOM DS-620"
+  />
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **纯矢量 SVG 弧形排版**：利用 SVG `<path id="text-arc">` 与 `<textPath>` 实现精确环形排版，避免 Canvas 放大模糊失真；
-2. **校准闭环反馈**：校准器内置标尺与仿真平移视图，所调即所打，校准数值可持久化至本地存储或打印机配置中。
+1. **多实例与 SSR 安全**：`AtengPrintSeal` 采用 Vue 3.5 原生 `useId()` 生成 `<path>` 唯一锚点，防止同页多枚印章 `<textPath>` 互相覆盖；`image` 模式拦截 `javascript:` 与 `data:text/html` 等非法协议并回退为纯矢量印章；
+2. **存储恢复钳制防御**：`AtengPrintCalibrator` 读取 `localStorage` 偏移量时严格检验 `Number.isFinite` 并钳制在 `[min, max]` 区间，避免被脏数据撑破套打纸面。
 
 ---
 
-## 6. 多驱动 SPI 引擎与样式保真抓取
+## 6. 多驱动 SPI 引擎、样式抓捕与安全净化
 
-### 6.1 统一打印调度 `usePrint` 与 `StyleHarvester`
+### 6.1 统一打印调度 `usePrint`、`v-print` 与 `StyleHarvester`
 
 #### ① 本节专属 TypeScript 契约与配置
 
 ```ts
 export interface PrintOptions {
-  /** 驱动类型：'browser' 无头 iframe / 'pdf' 矢量导出 / 'lodop' 硬件直连 (默认 'browser') */
-  driver?: 'browser' | 'pdf' | 'lodop';
-  /** 打印文档标题 */
-  documentTitle?: string;
-  /** 打印目标前置等待时间 (ms，默认 250，保证字体与图表渲染完毕) */
-  previewTimeout?: number;
-  /** 额外注入的样式字符串 */
-  extraCss?: string;
-  /** 打印成功完成回调 */
+  /** 驱动名称：'browser' / 'pdf' / 'lodop' 或自定义扩展名 */
+  driver?: 'browser' | 'pdf' | 'lodop' | string;
+  /** 目标物理打印机设备名称 */
+  printer?: string;
+  /** 打印份数（默认 1） */
+  copies?: number;
+  /** 纸张方向（'portrait' | 'landscape'） */
+  orientation?: 'portrait' | 'landscape';
+  /** 纸张预设 */
+  preset?: PaperPreset;
+  /** 自定义纸张物理宽度 */
+  paperWidth?: number | string;
+  /** 自定义纸张物理高度 */
+  paperHeight?: number | string;
+  /** 打印任务名称（写入 iframe title 前经 escapeHtml 转义） */
+  taskName?: string;
+  /** 是否开启长单据动态分页 */
+  autoPaginate?: boolean;
+  /** 额外追加注入打印环境的 CSS 规则或外链 URL 列表 */
+  extraCss?: string | string[];
+  /** 硬件驱动离线时是否平滑降级至浏览器打印 */
+  fallbackToBrowser?: boolean;
+  onProgress?: (progress: PrintProgress) => void;
   onSuccess?: () => void;
-  /** 打印异常失败回调 */
   onError?: (error: PrintException) => void;
+  onFallback?: (reason: string) => void;
 }
 ```
 
@@ -416,47 +441,50 @@ export interface PrintOptions {
 
 ```vue
 <script setup lang="ts">
-import { usePrint, vPrint } from '@atengk/print-vue';
+import { computed, ref } from 'vue';
+import { usePrint, vPrint, sanitizeStyleText, type PrintBindingValue } from '@atengk/print-vue';
 
 const { isPrinting, print, exportPdf } = usePrint();
+const customCss = ref('.invoice-sheet { border: 2px dashed #0284c7; }');
 
-// 命令式调度打印
+const printBinding = computed<PrintBindingValue>(() => ({
+  target: '#demo-invoice-sheet',
+  taskName: '出库发货单',
+  extraCss: customCss.value,
+}));
+
+const sanitizedPreview = computed(() => sanitizeStyleText(customCss.value));
+
 const handlePrint = async () => {
-  await print('#printable-area', {
-    driver: 'browser',
-    documentTitle: '物资出库结算单',
-    extraCss: '.hide-on-print { display: none !important; }',
-    onSuccess: () => console.log('打印成功唤起'),
-    onError: err => console.error('打印调度失败:', err.message),
+  await print('#demo-invoice-sheet', {
+    taskName: '出库发货单',
+    extraCss: customCss.value,
   });
 };
 
-// 命令式导出 PDF
-const handleExportPdf = async () => {
-  await exportPdf('#printable-area', {
-    filename: '物资出库单-20261110.pdf',
+const handleExport = async () => {
+  const blob = await exportPdf('#demo-invoice-sheet', {
+    filename: '出库发货单.pdf',
+    download: true,
+    scale: 2,
   });
+  return blob;
 };
 </script>
 
 <template>
-  <div class="actions">
-    <!-- 指令方式快捷打印 -->
-    <button v-print="'#printable-area'">指令打印</button>
-    <button :loading="isPrinting" @click="handlePrint">函数打印</button>
-    <button @click="handleExportPdf">导出 PDF</button>
-  </div>
-
-  <div id="printable-area">
-    <!-- 需要打印的内容 -->
-  </div>
+  <button :disabled="isPrinting" @click="handlePrint">Hook 调用 print()</button>
+  <button v-print="printBinding">对象指令 v-print</button>
+  <button @click="handleExport">导出 PDF</button>
+  <code>{{ sanitizedPreview }}</code>
+  <div id="demo-invoice-sheet">单据正文</div>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **表单状态实时捕获**：`StyleHarvester` 遍历克隆目标 DOM 树时，自动将 `<input>`、`<select>`、`<textarea>` 的当前用户输入值同步写入克隆节点的 `value` 属性与 `innerHTML`，彻底解决“界面有字、打印预览空白”的顽疾；
-2. **沙箱 iframe 确定性释放**：打印结束后监听 `afterprint` 事件，在 `window.setTimeout` 异步轮询中安全销毁 `iframe` 节点，彻底杜绝高频打印时的内存泄露。
+1. **沙箱全链路净化**：`StyleHarvester` 对 `extraCss` 的外链 `href` 执行 `isSafeUrl` + `escapeHtml` 校验，对内联 CSS 执行 `sanitizeStyleText` 阻止 `</style>` 标签逃逸；`BrowserIframeDriver` 与 `LodopDriver` 均通过 `sanitizePrintHtml` 剔除 `<script>`、`<iframe>`、`on*=` 事件属性与危险协议；
+2. **`<select>` 克隆与定时器确定性清理**：`BrowserIframeDriver` 克隆节点时逐项同步 `option.selected` 与 `selected` 特性，防止 `outerHTML` 序列化丢失选中值；`waitForResources` 与 `triggerPrint` 在 `finally`/cleanup 中统一清除所有 `setTimeout` 与 `onafterprint` 并移除隐藏 iframe。
 
 ---
 
@@ -468,20 +496,26 @@ const handleExportPdf = async () => {
 
 ```ts
 export interface PaginationOptions {
-  /** 物理可用页面高度（像素 px） */
-  pageHeightPx: number;
-  /** 页眉高度（像素 px，默认 0） */
-  headerHeightPx?: number;
-  /** 页脚高度（像素 px，默认 0） */
-  footerHeightPx?: number;
-  /** 续表头选择器（跨页时自动复制并注入表格顶端） */
-  repeatHeaderSelector?: string;
+  /** 单页物理可用高度（px） */
+  pageHeight: number;
+  /** 单页物理宽度（px，可选） */
+  pageWidth?: number;
+  /** 上内边距（px，默认 0） */
+  paddingTop?: number;
+  /** 下内边距（px，默认 0） */
+  paddingBottom?: number;
+  /** 页眉插槽高度（px，默认 0） */
+  headerHeight?: number;
+  /** 页脚插槽高度（px，默认 0） */
+  footerHeight?: number;
+  /** 容差像素（默认 0.5） */
+  tolerancePx?: number;
 }
 
 export interface PageSlice {
   pageIndex: number;
+  totalPages: number;
   elements: HTMLElement[];
-  totalHeight: number;
 }
 ```
 
@@ -490,85 +524,95 @@ export interface PageSlice {
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { AtengPrintSheet, vPrintNoSplit, usePrint } from '@atengk/print-vue';
+import { AtengPrintSheet, vPrintNoSplit } from '@atengk/print-vue';
 
-const { print } = usePrint();
-const items = ref(
-  Array.from({ length: 80 }, (_, i) => ({
+const rows = ref(
+  Array.from({ length: 100 }, (_, i) => ({
     id: i + 1,
-    name: `工业自动化传感器标准件 #${i + 1}`,
-    qty: Math.floor(Math.random() * 50) + 1,
-    price: (Math.random() * 200 + 10).toFixed(2),
+    name: `微型无刷直流伺服电机 #${i + 1}`,
+    amount: (i + 1) * 185,
   })),
 );
 </script>
 
 <template>
-  <button @click="print('#paginated-sheet')">打印多页长单据</button>
-
-  <AtengPrintSheet id="paginated-sheet" preset="a4" :auto-paginate="true">
-    <template #default="{ pageIndex, totalPages }">
-      <div class="sheet-header">
-        <h2>企业大型物资入库全量清单</h2>
-      </div>
-
-      <table class="data-table">
-        <thead class="repeatable-header">
-          <tr>
-            <th>序号</th>
-            <th>物料名称</th>
-            <th>数量</th>
-            <th>单价 (元)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <!-- 关键行块防截断保护 -->
-          <tr v-for="item in items" :key="item.id" v-print-no-split>
-            <td>{{ item.id }}</td>
-            <td>{{ item.name }}</td>
-            <td>{{ item.qty }}</td>
-            <td>¥{{ item.price }}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="sheet-footer">第 {{ pageIndex }} 页 / 共 {{ totalPages }} 页</div>
+  <AtengPrintSheet preset="a4" :auto-paginate="true" padding="12mm">
+    <template #header="{ pageIndex, totalPages }">
+      <div>物料采购出入库结算单（第 {{ pageIndex }} / {{ totalPages }} 页）</div>
     </template>
+
+    <table>
+      <thead>
+        <tr>
+          <th>序号</th>
+          <th>物料名称</th>
+          <th>金额</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.id" v-print-no-split>
+          <td>{{ row.id }}</td>
+          <td>{{ row.name }}</td>
+          <td>¥{{ row.amount.toFixed(2) }}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">表尾汇总（仅保留于表格最后所在页）</td>
+        </tr>
+      </tfoot>
+    </table>
   </AtengPrintSheet>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **DOM 渲染高度度量**：`PaginationEngine` 在内存沙箱中遍历单据子节点，度量真实 `getBoundingClientRect().height` 与 `margin` 间距；
-2. **防截断行块感知**：遇标记有 `v-print-no-split` 或 `break-inside: avoid` 的元素时，若当前页剩余高度不足以容纳该元素完整高度，自动将该元素整体移至下一页切片，杜绝文字水平拦腰截断。
+1. **续页表头复用与表尾汇总归位**：跨页切片时为每一页表格自动克隆 `colgroup` 与 `thead`；原始 `tfoot` 汇总行仅在遇到该表最后一行时附加至末页，杜绝汇总行丢失或每页重复打印；
+2. **行块防撕裂保护**：`TR` 元素及标记 `v-print-no-split` 的汇总/签字卡片整块度量高度，剩余空间不足时整块推至下一页起始。
 
 ---
 
 ## 8. 批量任务受控并发队列调度
 
-### 8.1 批量并发调度器 `PrintQueueCoordinator`
+### 8.1 `PrintQueueCoordinator` 与 `usePrint().printBatch`
 
 #### ① 本节专属 TypeScript 契约与配置
 
 ```ts
-export interface BatchPrintOptions {
-  /** 最大并发通道数（默认 1，单通道受控打印） */
-  concurrency?: number;
-  /** 单个任务超时时间 (ms，默认 10000) */
-  timeout?: number;
-  /** 任务失败后最大重试次数（默认 0） */
-  maxRetries?: number;
-  /** 整体进度响应式回调 */
-  onProgress?: (progress: BatchPrintProgress) => void;
+export interface PrintProgress {
+  /** 当前已完成数量 */
+  current: number;
+  /** 总单据数量 */
+  total: number;
+  /** 执行进度百分比（0 ~ 100） */
+  percentage: number;
+  /** 成功数量 */
+  successCount: number;
+  /** 失败数量 */
+  failedCount: number;
 }
 
-export interface BatchPrintProgress {
-  total: number;
-  completed: number;
-  failed: number;
-  percent: number;
-  currentTaskName?: string;
+export type BatchPrintProgress = PrintProgress;
+
+export interface BatchPrintOptions extends PrintOptions {
+  /** 最大并发执行数（默认 1） */
+  concurrency?: number;
+  /** 单项失败时是否继续执行（默认 true） */
+  continueOnError?: boolean;
+  /** 相邻任务间隔缓冲延迟（ms，默认 0） */
+  delayBetweenTasks?: number;
+  /** 进度更新回调 */
+  onProgress?: (progress: BatchPrintProgress) => void;
+  /** 状态流转回调 */
+  onStatusChange?: (status: BatchPrintStatus) => void;
+  /** 自定义单项执行器 */
+  executeItem?: (
+    target: HTMLElement | string,
+    item: unknown,
+    index: number,
+    options?: PrintOptions,
+  ) => Promise<void>;
 }
 ```
 
@@ -576,73 +620,89 @@ export interface BatchPrintProgress {
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
-import { usePrint, type BatchPrintProgress } from '@atengk/print-vue';
+import { usePrint } from '@atengk/print-vue';
 
-const { printBatch } = usePrint();
-const progress = ref<BatchPrintProgress | null>(null);
+const { queueStatus, batchProgress, printBatch, pauseBatch, resumeBatch, cancelBatch } = usePrint();
 
-const handleBatchPrint = async () => {
-  // 生成 10 张待打印单据任务
-  const tasks = Array.from({ length: 10 }, (_, i) => ({
-    name: `发货单-${i + 1}`,
-    target: `#invoice-sheet-${i + 1}`,
-  }));
-
-  const result = await printBatch(tasks, {
-    concurrency: 2, // 双通道受控并发
-    maxRetries: 1, // 失败自动重试 1 次
-    onProgress: p => {
-      progress.value = p;
+const runBatch = async (orders: Array<{ id: number; orderNo: string }>) => {
+  const failedIds = new Set<number>();
+  const result = await printBatch(
+    orders,
+    async order => {
+      if (order.id === 5) {
+        failedIds.add(order.id);
+        throw new Error(`模拟故障: ${order.orderNo}`);
+      }
+      return `<div>${order.orderNo}</div>`;
     },
-  });
-
-  console.log(`批量打印完成: 成功 ${result.successCount}, 失败 ${result.failCount}`);
+    {
+      concurrency: 2,
+      delayBetweenTasks: 30,
+      continueOnError: true,
+      executeItem: async (_target, item) => {
+        const order = item as { id: number };
+        if (failedIds.has(order.id)) return;
+        await new Promise(resolve => setTimeout(resolve, 60));
+      },
+    },
+  );
+  return result;
 };
 </script>
 
 <template>
-  <div class="batch-panel">
-    <button @click="handleBatchPrint">启动批量打印队列 (10 单)</button>
-
-    <div v-if="progress" class="progress-bar">
-      <span>正在打印: {{ progress.currentTaskName }}</span>
-      <progress :value="progress.completed" :max="progress.total"></progress>
-      <span>{{ progress.percent }}% ({{ progress.completed }}/{{ progress.total }})</span>
-    </div>
+  <div>
+    <span>状态: {{ queueStatus }} | 进度: {{ batchProgress.percentage }}%</span>
+    <button @click="pauseBatch">暂停</button>
+    <button @click="resumeBatch">恢复</button>
+    <button @click="cancelBatch">取消</button>
   </div>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **防止浏览器与打印队列雪崩**：若无限制并发唤起数十次 `window.print()`，将导致浏览器挂起或崩溃。`PrintQueueCoordinator` 通过信号量机制将请求受控排队；
-2. **生命周期取消感知**：组件卸载或用户点击“取消队列”时，自动广播 `AbortSignal`，停止后续待处理单据。
+1. **精确故障集合追踪**：并发调度下完成顺序非严格递增，业务侧应在 `renderFn` 抛错分支通过 `Set` 精确记录失败单据 ID，严禁按 `id <= progress.current` 推测失败状态；
+2. **防重入与卸载取消**：队列运行或暂停期间禁止重复启动；组件卸载时应主动调用 `cancelBatch()` 释放未开始的任务。
 
 ---
 
 ## 9. C-Lodop 硬件直连与连续走纸打孔控制
 
-### 9.1 硬件探针与走纸控制 Hook `useLodop`
+### 9.1 `useLodop`、`LodopDriver` 与 `PrinterManager`
 
 #### ① 本节专属 TypeScript 契约与配置
 
 ```ts
 export interface UseLodopReturn {
-  /** C-Lodop 本地驱动服务是否联机在线 */
-  isServiceAvailable: Readonly<Ref<boolean>>;
-  /** 当前系统中检测到的物理/虚拟打印机名称列表 */
-  printers: Readonly<Ref<string[]>>;
-  /** 当前选中的目标打印机 */
-  selectedPrinter: Ref<string>;
-  /** X 轴走纸微调偏移 (mm) */
-  offsetX: Ref<number>;
-  /** Y 轴走纸微调偏移 (mm) */
-  offsetY: Ref<number>;
-  /** 执行静默/指定打印机打印 */
-  print: (target: HTMLElement | string, options?: LodopDriverOptions) => Promise<boolean>;
-  /** 刷新打印机列表与重新探测硬件探针 */
-  refreshPrinters: () => Promise<void>;
+  /** C-Lodop 本地服务当前是否在线 */
+  isServiceAvailable: Ref<boolean>;
+  /** 是否正在执行端口探针探测 */
+  isDetecting: Ref<boolean>;
+  /** 当前可用物理打印机列表 */
+  printers: Ref<string[]>;
+  /** 业务通道绑定的打印机映射快照 */
+  channelBindings: Ref<Record<string, string>>;
+  /** 主动探测 C-Lodop 本地服务状态 */
+  detectService: (timeoutMs?: number) => Promise<boolean>;
+  /** 刷新并获取物理打印机列表 */
+  refreshPrinters: () => Promise<string[]>;
+  /** 将业务通道绑定至目标打印机 */
+  bindChannel: (channel: string, printerName: string) => void;
+  /** 解绑业务通道 */
+  unbindChannel: (channel: string) => void;
+  /** 获取业务通道对应的打印机名称 */
+  getChannelPrinter: (channel: string) => string | undefined;
+  /** 按业务通道执行打印 */
+  printWithChannel: (
+    channel: string,
+    target: HTMLElement | string,
+    options?: PrintOptions,
+  ) => Promise<void>;
+  /** 底层 LodopDriver 实例 */
+  driver: LodopDriver;
+  /** 打印机管理器实例 */
+  printerManager: PrinterManager;
 }
 ```
 
@@ -652,53 +712,50 @@ export interface UseLodopReturn {
 <script setup lang="ts">
 import { useLodop } from '@atengk/print-vue';
 
-const { isServiceAvailable, printers, selectedPrinter, offsetX, offsetY, print } = useLodop({
-  fallbackToBrowser: true, // 若未启动 C-Lodop 服务，自动平滑降级为浏览器打印
-});
+const {
+  isServiceAvailable,
+  printers,
+  channelBindings,
+  detectService,
+  bindChannel,
+  printWithChannel,
+} = useLodop({ timeoutMs: 1000 });
 
-const handleLodopPrint = async () => {
-  await print('#shipping-bill', {
-    pageName: 'continuous-241-140', // 连续打孔走纸规格
+const handlePrint = async () => {
+  await detectService();
+  if (printers.value[0]) {
+    bindChannel('continuous', printers.value[0]);
+  }
+  await printWithChannel('continuous', '#continuous-sheet-preview', {
+    preset: 'continuous-241-140',
+    copies: 1,
+    fallbackToBrowser: true,
   });
 };
 </script>
 
 <template>
-  <div class="lodop-terminal">
-    <div class="status-indicator">
-      服务状态：{{ isServiceAvailable ? '🟢 C-Lodop 联机在线' : '🔴 离线 (降级模式)' }}
-    </div>
-
-    <label>
-      选择目标打印机：
-      <select v-model="selectedPrinter">
-        <option v-for="p in printers" :key="p" :value="p">{{ p }}</option>
-      </select>
-    </label>
-
-    <button @click="handleLodopPrint">针式高速直连打印</button>
+  <div>
+    <span>{{ isServiceAvailable ? '在线已就绪' : '服务离线' }}</span>
+    <span>{{ channelBindings.continuous || '未绑定' }}</span>
+    <button @click="handlePrint">派发连续打孔单</button>
   </div>
 </template>
 ```
 
 #### ③ 核心机制与生产边界防御
 
-1. **多端口竞速探测探针**：`LodopDriver` 并发探测 `8000`、`18000` (HTTP) 与 `8443` (HTTPS) 端口，优先连接最快响应的服务端口；
-2. **平滑优雅降级**：当客户端未安装 C-Lodop 或服务崩溃退出时，`fallbackToBrowser: true` 保证业务流程不中断，自动平滑降级为无头浏览器 iframe 打印。
+1. **探针定时器确定性清理**：`LodopDriver.probeService` 探测 `8443/8000/18000` 端口时在 `finally` 块中释放 `AbortController` 对应 `setTimeout`，避免连续失败探测造成句柄堆积；
+2. **原型链安全持久化**：`PrinterManager` 读写 `localStorage` 通道映射时拦截 `__proto__`/`constructor`/`prototype` 并拒绝数组或非字符串值，集合查询失败统一保底返回 `[]`。
 
 ---
 
 ## 10. 生产环境避坑与生命周期/性能治理指南
 
-1. **iframe 沙箱内存泄漏治理**：
-   - _问题根因_：在批量打印或频繁单据切换场景下，若仅创建 `<iframe>` 而未清理，V8 引擎无法回收 iframe document 及挂载的样式表，导致页面内存一路飙升至崩溃（OOM）；
-   - _解决实践_：`BrowserIframeDriver` 严格遵循“创建 ➔ 注入 ➔ 触发 ➔ `onafterprint` 捕获 ➔ 延迟销毁”确定性生命周期；在 `window.setTimeout` 回调中将 `iframe.remove()` 并在 `onScopeDispose` 钩子中释放。
-2. **高 DPI 屏幕与 Canvas 显存释放**：
-   - _问题根因_：`PdfExportDriver` 导出高分辨率多页文档时，`html2canvas` 产生的离屏 Canvas 会长期驻留显存；
-   - _解决实践_：每完成一页光栅化切片并写入 PDF 实例后，立即显式调用 `canvas.width = 0; canvas.height = 0;` 并解除变量引用，通知垃圾回收器立即释放显存。
-3. **针式打印机连续走纸跑偏（齿孔累积误差）**：
-   - _问题根因_：普通 A4 纸高为 297mm，而商业两等分连续打孔纸（241mm×140mm）实际每联高度仅为 5.5 英寸（139.7mm）；若配置为 140mm，打完 10 张后将累计向下偏移 3mm，导致后续单据表头错位印在打孔线上；
-   - _解决实践_：在 `@atengk/print-vue` 中严格使用精准预设 `continuous-241-140`（精确到 139.7mm）或配合 `<AtengPrintCalibrator />` 步进微调。
+1. **隐藏容器挂载导致的分页失真**：在 `<el-tabs>` 或 `<KeepAlive>` 内使用 `<AtengPrintSheet auto-paginate>` 时，依赖组件内置 `ResizeObserver` 与 `onActivated` 监听，待容器宽度从 `0` 恢复为正值后自动重算分页。
+2. **iframe 沙箱与定时器泄漏**：`BrowserIframeDriver` 在 `onafterprint` 或兜底超时触发后立即清理 `fallbackTimer`、置空 `onafterprint` 并执行 `iframe.remove()`，避免高频打印导致内存持续攀升。
+3. **高 DPI PDF 显存释放**：`PdfExportDriver` 逐页光栅化写入 PDF 后立即清零离屏 Canvas 宽高，防止多页大单据导出导致 GPU/内存峰值溢出。
+4. **不可信动态 HTML/CSS 注入风险**：将用户输入拼接为打印 HTML 或传入 `extraCss` 前务必经由 `escapeHtml`、`sanitizeStyleText`、`sanitizePrintHtml` 净化；严禁绕过驱动直接向 iframe 写入未经转义的外部字符串。
 
 ---
 
@@ -708,16 +765,7 @@ const handleLodopPrint = async () => {
 
 ```ts
 export type PaperPreset =
-  | 'a3'
-  | 'a4'
-  | 'a5'
-  | 'b4'
-  | 'b5'
-  | 'receipt-58'
-  | 'receipt-80'
-  | 'continuous-241-280'
-  | 'continuous-241-140'
-  | 'continuous-241-93';
+  'a4' | 'a5' | 'receipt-80' | 'receipt-58' | 'continuous-241-140' | 'continuous-241-93';
 
 export type PaperOrientation = 'portrait' | 'landscape';
 
@@ -726,15 +774,36 @@ export interface ResolvedPaperDimensions {
   height: string;
   widthMm: number;
   heightMm: number;
+  isContinuous: boolean;
 }
 ```
 
 ### 11.2 CSS 变量 Design Tokens
 
-| CSS 变量名                   | 默认物理值 / 颜色     | 用途与语义说明           |
-| :--------------------------- | :-------------------- | :----------------------- |
-| `--at-print-sheet-bg`        | `#ffffff`             | 打印单据物理纸张底色     |
-| `--at-print-ruler-color`     | `#64748b`             | 毫米标尺刻度与文本颜色   |
-| `--at-print-crosshair-color` | `rgba(220,38,38,0.7)` | 十字准星红外瞄准线颜色   |
-| `--at-print-seal-color`      | `#dc2626`             | 矢量电子印章印泥朱红色   |
-| `--at-print-border-color`    | `#0f172a`             | 企业正式单据外框实线颜色 |
+| CSS 变量名                       | 明亮模式默认值           | 暗黑模式 (`html.dark`) 行为               | 用途与语义说明              |
+| :------------------------------- | :----------------------- | :---------------------------------------- | :-------------------------- |
+| `--at-print-bg`                  | `#f8fafc`                | `var(--el-fill-color-darker, #141414)`    | 通用容器背景色              |
+| `--at-print-workspace-bg`        | `#e2e8f0`                | `var(--el-fill-color-darker, #141414)`    | 打印预览工作台槽底色        |
+| `--at-print-panel-bg`            | `#f8fafc`                | `var(--el-fill-color-light, #1d1e1f)`     | 校准面板等控制区背景色      |
+| `--at-print-panel-control-bg`    | `#ffffff`                | `var(--el-bg-color, #262727)`             | 控制面板内按钮表面背景色    |
+| `--at-print-panel-border`        | `#e2e8f0`                | `var(--el-border-color, #414243)`         | 控制面板边框色              |
+| `--at-print-panel-text`          | `#0f172a`                | `var(--el-text-color-primary, #e5eaf3)`   | 控制面板主文字色            |
+| `--at-print-panel-muted`         | `#64748b`                | `var(--el-text-color-secondary, #a3a6ad)` | 控制面板辅助说明文字色      |
+| `--at-print-ruler-bg`            | `#f1f5f9`                | `var(--el-fill-color, #262727)`           | 毫米标尺带背景色            |
+| `--at-print-ruler-grid`          | `rgba(100,116,139,0.16)` | `rgba(148,163,184,0.14)`                  | 10mm 辅助网格线颜色         |
+| `--at-print-ruler-color`         | `#94a3b8`                | `#64748b`                                 | 标尺细/中刻度线颜色         |
+| `--at-print-ruler-text`          | `#475569`                | `#cbd5e1`                                 | 标尺数字与主刻度颜色        |
+| `--at-print-crosshair`           | `#ef4444`                | `#ef4444`                                 | 鼠标十字准星辅助线颜色      |
+| `--at-print-paper-bg`            | `#ffffff`                | `#ffffff`（保持纸张物理白底仿真）         | 物理单据纸张底色            |
+| `--at-print-paper-subtle-bg`     | `#f8fafc`                | `#f8fafc`                                 | 纸面表头/汇总弱底色         |
+| `--at-print-paper-highlight-bg`  | `#f1f5f9`                | `#f1f5f9`                                 | 纸面高亮行/表尾汇总底色     |
+| `--at-print-paper-border`        | `#cbd5e1`                | `#cbd5e1`                                 | 纸面表格常规边框色          |
+| `--at-print-paper-border-strong` | `#0f172a`                | `#0f172a`                                 | 纸面主标题分隔线/强调边框色 |
+| `--at-print-ink`                 | `#0f172a`                | `#0f172a`                                 | 纸面主墨色                  |
+| `--at-print-ink-regular`         | `#334155`                | `#334155`                                 | 纸面正文墨色                |
+| `--at-print-ink-secondary`       | `#475569`                | `#475569`                                 | 纸面次要标签墨色            |
+| `--at-print-ink-muted`           | `#64748b`                | `#64748b`                                 | 纸面页脚/备注墨色           |
+| `--at-print-accent`              | `#0284c7`                | `#0284c7`                                 | 纸面强调色与校准主按钮色    |
+| `--at-print-seal-color`          | `#dc2626`                | `#dc2626`                                 | 矢量电子印章印泥朱红色      |
+| `--at-print-border-color`        | `#e2e8f0`                | `var(--el-border-color, #414243)`         | 标尺外框边框色              |
+| `--at-print-shadow`              | 浅色纸面立体阴影         | `0 14px 32px rgba(0, 0, 0, 0.45)`         | 纸张边缘预览立体阴影        |

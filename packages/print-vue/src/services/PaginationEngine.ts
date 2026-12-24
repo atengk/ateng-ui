@@ -136,8 +136,10 @@ type FlowItem =
       height: number;
       tableEl: HTMLTableElement;
       theadEl: HTMLTableSectionElement | null;
+      tfootEl: HTMLTableSectionElement | null;
       colgroupEl: HTMLElement | null;
       theadHeight: number;
+      isLastRow: boolean;
     };
 
 /**
@@ -174,6 +176,7 @@ function extractFlowItems(container: HTMLElement): FlowItem[] {
     if (child.tagName === 'TABLE') {
       const table = child as HTMLTableElement;
       const thead = table.querySelector('thead');
+      const tfoot = table.querySelector('tfoot');
       const theadHeight = thead ? getElementHeight(thead as HTMLElement) : 0;
       const colgroup = table.querySelector('colgroup') as HTMLElement | null;
       const rows = Array.from(table.querySelectorAll('tbody > tr')) as HTMLTableRowElement[];
@@ -187,7 +190,7 @@ function extractFlowItems(container: HTMLElement): FlowItem[] {
           isBreak: false,
         });
       } else {
-        for (const row of rows) {
+        rows.forEach((row, rowIdx) => {
           const rowHeight = getElementHeight(row);
           items.push({
             type: 'table-row',
@@ -195,10 +198,12 @@ function extractFlowItems(container: HTMLElement): FlowItem[] {
             height: rowHeight,
             tableEl: table,
             theadEl: thead,
+            tfootEl: tfoot,
             colgroupEl: colgroup,
             theadHeight,
+            isLastRow: rowIdx === rows.length - 1,
           });
-        }
+        });
       }
       continue;
     }
@@ -272,8 +277,10 @@ export class PaginationEngine {
     let tableAccumulator: {
       tableEl: HTMLTableElement;
       theadEl: HTMLTableSectionElement | null;
+      tfootEl: HTMLTableSectionElement | null;
       colgroupEl: HTMLElement | null;
       rows: HTMLTableRowElement[];
+      includeTfoot: boolean;
     } | null = null;
 
     const flushTable = () => {
@@ -290,6 +297,9 @@ export class PaginationEngine {
         tbody.appendChild(row.cloneNode(true));
       }
       newTable.appendChild(tbody);
+      if (tableAccumulator.includeTfoot && tableAccumulator.tfootEl) {
+        newTable.appendChild(tableAccumulator.tfootEl.cloneNode(true));
+      }
       currentElements.push(newTable);
       tableAccumulator = null;
     };
@@ -328,12 +338,17 @@ export class PaginationEngine {
           tableAccumulator = {
             tableEl: item.tableEl,
             theadEl: item.theadEl,
+            tfootEl: item.tfootEl,
             colgroupEl: item.colgroupEl,
             rows: [item.rowEl],
+            includeTfoot: item.isLastRow,
           };
           currentHeight += (item.theadEl ? item.theadHeight : 0) + item.height;
         } else {
           tableAccumulator.rows.push(item.rowEl);
+          if (item.isLastRow) {
+            tableAccumulator.includeTfoot = true;
+          }
           currentHeight += item.height;
         }
         continue;

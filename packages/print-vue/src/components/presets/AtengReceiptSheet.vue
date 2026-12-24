@@ -126,8 +126,8 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 
 <style scoped>
 .at-receipt-sheet {
-  background-color: #ffffff;
-  color: #000000;
+  background-color: var(--at-print-paper-bg);
+  color: var(--at-print-ink-strong);
   font-family: Consolas, 'Courier New', monospace, sans-serif;
   margin: 0 auto;
   box-sizing: border-box;
@@ -162,13 +162,13 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 
 .meta-line {
   font-size: 11px;
-  color: #333333;
+  color: var(--at-print-ink-regular);
   margin-top: 2px;
 }
 
 .at-receipt-sheet__divider {
   text-align: center;
-  color: #666666;
+  color: var(--at-print-ink-muted);
   margin: 6px 0;
   overflow: hidden;
   letter-spacing: -1px;
@@ -185,7 +185,7 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 }
 
 .at-receipt-sheet__items-table th {
-  border-bottom: 1px dashed #666666;
+  border-bottom: 1px dashed var(--at-print-ink-muted);
   font-weight: bold;
 }
 
@@ -205,8 +205,8 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
   font-size: 15px;
   font-weight: bold;
   padding: 4px 0;
-  border-top: 1px dashed #000000;
-  border-bottom: 1px dashed #000000;
+  border-top: 1px dashed var(--at-print-ink-strong);
+  border-bottom: 1px dashed var(--at-print-ink-strong);
 }
 
 .at-receipt-sheet--58mm .summary-row.total {
@@ -214,7 +214,7 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 }
 
 .total-price {
-  color: #000000;
+  color: var(--at-print-ink-strong);
 }
 
 .at-receipt-sheet__barcode-box {
@@ -230,7 +230,7 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 }
 
 .bar-line {
-  background-color: #000000;
+  background-color: var(--at-print-ink-strong);
   display: inline-block;
 }
 
@@ -243,16 +243,16 @@ const is58mm = computed(() => props.widthPreset === 'receipt-58');
 .at-receipt-sheet__footer {
   text-align: center;
   font-size: 11px;
-  color: #444444;
+  color: var(--at-print-ink-secondary);
   margin: 8px 0;
 }
 
 .at-receipt-sheet__tear-line {
   text-align: center;
   font-size: 10px;
-  color: #888888;
+  color: var(--at-print-ink-muted);
   margin-top: 12px;
   padding-top: 6px;
-  border-top: 1px dashed #cccccc;
+  border-top: 1px dashed var(--at-print-paper-border);
 }
 </style>

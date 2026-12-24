@@ -10,6 +10,7 @@
 
 import { PrintErrorCode, PrintException } from '../errors/PrintException';
 import { StyleHarvester } from '../services/StyleHarvester';
+import { sanitizePrintHtml } from '../utils/sanitize';
 import { BrowserIframeDriver } from './BrowserIframeDriver';
 import { resolvePaperDimensions } from '../types/paper';
 import type { PrintDriver, PrintOptions, LodopDriverOptions } from '../types';
@@ -199,12 +200,12 @@ export class LodopDriver implements PrintDriver {
     if (typeof target === 'string') {
       const trimmed = target.trim();
       if (trimmed.startsWith('<')) {
-        bodyContent = trimmed;
+        bodyContent = sanitizePrintHtml(trimmed);
       } else if (typeof document !== 'undefined') {
         const el = document.querySelector(trimmed);
-        bodyContent = el ? el.outerHTML : trimmed;
+        bodyContent = el ? el.outerHTML : sanitizePrintHtml(trimmed);
       } else {
-        bodyContent = trimmed;
+        bodyContent = sanitizePrintHtml(trimmed);
       }
     } else if (target && typeof target.outerHTML === 'string') {
       bodyContent = target.outerHTML;
@@ -267,20 +268,19 @@ ${bodyContent}
       typeof window !== 'undefined' && window.location?.protocol === 'https:' ? 'https:' : 'http:';
 
     for (const port of ports) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-
         await fetch(`${protocol}//127.0.0.1:${port}/CLodopfuncs.js`, {
           method: 'HEAD',
           mode: 'no-cors',
           signal: controller.signal,
         });
-
-        clearTimeout(timer);
         return true;
       } catch {
         // 端口未响应或超时，继续尝试下一个端口
+      } finally {
+        clearTimeout(timer);
       }
     }
 

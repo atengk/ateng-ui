@@ -26,7 +26,7 @@
 
 @media screen {
   .at-print-break {
-    border-top: 1px dashed var(--at-print-border-color, #cbd5e1);
+    border-top: 1px dashed var(--at-print-paper-border);
     margin: 10px 0;
     position: relative;
   }

@@ -126,12 +126,12 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 .at-waybill-sheet {
   width: 98mm;
   min-height: 145mm;
-  background-color: #ffffff;
-  border: 1px solid #000000;
+  background-color: var(--at-print-paper-bg);
+  border: 1px solid var(--at-print-ink-strong);
   box-sizing: border-box;
   padding: 8px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #000000;
+  color: var(--at-print-ink-strong);
   margin: 0 auto;
 }
 
@@ -139,7 +139,7 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 2px solid #000000;
+  border-bottom: 2px solid var(--at-print-ink-strong);
   padding-bottom: 4px;
 }
 
@@ -155,8 +155,8 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 }
 
 .at-waybill-sheet__routing-box {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--at-print-ink-strong);
+  color: var(--at-print-ink-inverse);
   padding: 6px 10px;
   display: flex;
   justify-content: space-between;
@@ -166,8 +166,8 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 
 .routing-label {
   font-size: 10px;
-  background-color: #ffffff;
-  color: #000000;
+  background-color: var(--at-print-ink-inverse);
+  color: var(--at-print-ink-strong);
   padding: 1px 4px;
   font-weight: bold;
 }
@@ -181,7 +181,7 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 .at-waybill-sheet__barcode-area {
   text-align: center;
   padding: 6px 0;
-  border-bottom: 1px solid #000000;
+  border-bottom: 1px solid var(--at-print-ink-strong);
 }
 
 .barcode-graphic {
@@ -192,7 +192,7 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 }
 
 .bar-line {
-  background-color: #000000;
+  background-color: var(--at-print-ink-strong);
   display: inline-block;
 }
 
@@ -207,14 +207,14 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
   display: flex;
   gap: 8px;
   padding: 6px 4px;
-  border-bottom: 1px solid #000000;
+  border-bottom: 1px solid var(--at-print-ink-strong);
 }
 
 .contact-badge {
   width: 22px;
   height: 22px;
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--at-print-ink-strong);
+  color: var(--at-print-ink-inverse);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -246,21 +246,21 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 
 .contact-company {
   font-size: 11px;
-  color: #444444;
+  color: var(--at-print-ink-secondary);
 }
 
 .at-waybill-sheet__contact-box--sender {
-  background-color: #f8fafc;
+  background-color: var(--at-print-paper-subtle-bg);
 }
 
 .at-waybill-sheet__contact-box--sender .contact-badge {
-  background-color: #64748b;
+  background-color: var(--at-print-ink-muted);
 }
 
 .at-waybill-sheet__cargo-info {
   padding: 6px 4px;
   font-size: 11px;
-  border-bottom: 1px dashed #000000;
+  border-bottom: 1px dashed var(--at-print-ink-strong);
 }
 
 .cargo-row {
@@ -270,7 +270,7 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 }
 
 .cod-val {
-  color: #dc2626;
+  color: var(--at-print-seal-color);
 }
 
 .at-waybill-sheet__footer-stub {
@@ -286,6 +286,6 @@ withDefaults(defineProps<AtengWaybillSheetProps>(), {
 
 .stub-note {
   font-size: 9px;
-  color: #666666;
+  color: var(--at-print-ink-muted);
 }
 </style>

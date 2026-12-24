@@ -49,9 +49,14 @@ const load = (): void => {
     const raw = localStorage.getItem(getStorageKey());
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (typeof parsed?.offsetX === 'number' && typeof parsed?.offsetY === 'number') {
-        currentX.value = parsed.offsetX;
-        currentY.value = parsed.offsetY;
+      if (
+        typeof parsed?.offsetX === 'number' &&
+        Number.isFinite(parsed.offsetX) &&
+        typeof parsed?.offsetY === 'number' &&
+        Number.isFinite(parsed.offsetY)
+      ) {
+        currentX.value = Math.max(props.min, Math.min(props.max, parsed.offsetX));
+        currentY.value = Math.max(props.min, Math.min(props.max, parsed.offsetY));
         notifyChange();
       }
     }
@@ -152,7 +157,7 @@ defineExpose({
     <!-- 校准微调控制面板 -->
     <div class="at-print-calibrator__controls">
       <div class="at-print-calibrator__header">
-        <span class="at-print-calibrator__title">🎯 预印套打毫米物理校准器</span>
+        <span class="at-print-calibrator__title">预印套打毫米物理校准器</span>
         <span v-if="printerName" class="at-print-calibrator__device">
           当前设备: {{ printerName }}
         </span>
@@ -171,6 +176,7 @@ defineExpose({
           <input
             v-model.number="currentX"
             type="range"
+            aria-label="X 轴水平位移"
             :min="min"
             :max="max"
             :step="step"
@@ -197,6 +203,7 @@ defineExpose({
           <input
             v-model.number="currentY"
             type="range"
+            aria-label="Y 轴垂直位移"
             :min="min"
             :max="max"
             :step="step"
@@ -219,7 +226,7 @@ defineExpose({
           class="at-print-calibrator__action-btn at-print-calibrator__action-btn--primary"
           @click="emit('print-test')"
         >
-          🖨️ 打印校准测试标尺页
+          打印校准测试标尺页
         </button>
       </div>
     </div>
@@ -262,33 +269,35 @@ defineExpose({
   flex-direction: column;
   gap: 16px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #0f172a;
+  color: var(--at-print-panel-text);
 }
 
 .at-print-calibrator__controls {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--at-print-panel-bg);
+  border: 1px solid var(--at-print-panel-border);
   border-radius: 8px;
   padding: 16px;
 }
 
 .at-print-calibrator__header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 14px;
 }
 
 .at-print-calibrator__title {
   font-size: 14px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--at-print-panel-text);
 }
 
 .at-print-calibrator__device {
   font-size: 12px;
-  color: #64748b;
-  background-color: #e2e8f0;
+  color: var(--at-print-panel-muted);
+  background-color: var(--at-print-ruler-bg);
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -301,85 +310,91 @@ defineExpose({
   display: block;
   font-size: 13px;
   margin-bottom: 6px;
-  color: #334155;
+  color: var(--at-print-panel-text);
 }
 
 .at-print-calibrator__tip {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-print-panel-muted);
   margin-left: 6px;
   font-weight: normal;
 }
 
 .at-print-calibrator__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .at-print-calibrator__slider {
   flex: 1;
+  min-width: 120px;
   cursor: pointer;
 }
 
 .at-print-calibrator__btn {
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  background-color: var(--at-print-panel-control-bg);
+  border: 1px solid var(--at-print-panel-border);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 11px;
   cursor: pointer;
-  color: #334155;
-  transition: all 0.15s;
+  color: var(--at-print-panel-text);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .at-print-calibrator__btn:hover {
-  background-color: #f1f5f9;
-  border-color: #94a3b8;
+  background-color: var(--at-print-ruler-bg);
+  border-color: var(--at-print-accent);
 }
 
 .at-print-calibrator__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed var(--at-print-panel-border);
 }
 
 .at-print-calibrator__action-btn {
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  background-color: var(--at-print-panel-control-bg);
+  border: 1px solid var(--at-print-panel-border);
   border-radius: 6px;
   padding: 6px 14px;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  color: #475569;
+  color: var(--at-print-panel-text);
 }
 
 .at-print-calibrator__action-btn:hover {
-  background-color: #f1f5f9;
+  background-color: var(--at-print-ruler-bg);
 }
 
 .at-print-calibrator__action-btn--primary {
-  background-color: #0284c7;
-  border-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--at-print-accent);
+  border-color: var(--at-print-accent);
+  color: var(--at-print-ink-inverse);
 }
 
 .at-print-calibrator__action-btn--primary:hover {
-  background-color: #0369a1;
+  opacity: 0.9;
 }
 
-/* 标尺测试卡片 */
+/* 标尺测试卡片保持白底黑字物理介质仿真 */
 .at-print-calibrator__test-card {
   position: relative;
-  border: 1px dashed #0284c7;
+  border: 1px dashed var(--at-print-accent);
   border-radius: 8px;
-  padding: 24px;
-  background-color: #ffffff;
-  min-height: 220px;
+  padding: 24px 24px 56px;
+  background-color: var(--at-print-paper-bg);
+  color: var(--at-print-ink);
+  min-height: 240px;
 }
 
 .at-print-calibrator__test-header {
@@ -390,13 +405,13 @@ defineExpose({
 .at-print-calibrator__test-header h3 {
   margin: 0 0 6px;
   font-size: 16px;
-  color: #0f172a;
+  color: var(--at-print-ink);
 }
 
 .at-print-calibrator__test-header p {
   margin: 0;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-print-ink-muted);
 }
 
 .at-print-calibrator__crosshair {
@@ -411,7 +426,7 @@ defineExpose({
   left: 0;
   width: 40px;
   height: 1px;
-  background-color: #dc2626;
+  background-color: var(--at-print-seal-color);
 }
 
 .at-print-calibrator__crosshair .line-v {
@@ -420,7 +435,7 @@ defineExpose({
   left: 20px;
   width: 1px;
   height: 40px;
-  background-color: #dc2626;
+  background-color: var(--at-print-seal-color);
 }
 
 .at-print-calibrator__crosshair .mark {
@@ -428,7 +443,7 @@ defineExpose({
   top: 22px;
   left: 22px;
   font-size: 9px;
-  color: #dc2626;
+  color: var(--at-print-seal-color);
   white-space: nowrap;
 }
 
@@ -438,7 +453,7 @@ defineExpose({
 }
 
 .at-print-calibrator__crosshair--center {
-  top: 50%;
+  top: 72%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
@@ -446,14 +461,14 @@ defineExpose({
 .at-print-calibrator__ruler-bar {
   display: flex;
   margin-top: 40px;
-  border-top: 1px solid #0f172a;
+  border-top: 1px solid var(--at-print-ink);
 }
 
 .cm-block {
   flex: 1;
   height: 24px;
   position: relative;
-  border-right: 1px solid #0f172a;
+  border-right: 1px solid var(--at-print-ink);
 }
 
 .cm-text {
@@ -461,7 +476,7 @@ defineExpose({
   top: 12px;
   left: 2px;
   font-size: 9px;
-  color: #334155;
+  color: var(--at-print-ink-regular);
 }
 
 .mm-ticks {
@@ -471,12 +486,12 @@ defineExpose({
 
 .mm-tick {
   flex: 1;
-  border-right: 1px solid #94a3b8;
+  border-right: 1px solid var(--at-print-paper-border);
   height: 4px;
 }
 
 .mm-tick:nth-child(5) {
   height: 7px;
-  border-right-color: #475569;
+  border-right-color: var(--at-print-ink-secondary);
 }
 </style>

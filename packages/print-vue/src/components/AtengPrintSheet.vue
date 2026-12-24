@@ -3,13 +3,13 @@
  * 物理纸张排版统领容器组件。
  *
  * 负责定义标准物理纸张预设（A4/A5/热敏小票/连续针式多联单）、视口仿真缩放、
- * 注入 @media print 样式隔离、提供物理页边距管控，并驱动动态长单据分页防截断引擎。
+ * 注入 @media print 样式隔离、提供物理页边距管控，并在隐藏容器/KeepAlive 唤醒后自动重算分页。
  *
  * @author Ateng
  * @since 2026-11-10
  */
 
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onActivated, onUnmounted, watch, nextTick } from 'vue';
 import {
   type ResolvedPaperDimensions,
   resolvePaperDimensions,
@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<AtengPrintSheetProps>(), {
   offsetY: 0,
 });
 
+const wrapperRef = ref<HTMLElement | null>(null);
 const sheetRef = ref<HTMLElement | null>(null);
 const sourceRef = ref<HTMLElement | null>(null);
 const headerMeasureRef = ref<HTMLElement | null>(null);
@@ -99,12 +100,10 @@ const setPageMountPoint = (el: HTMLElement | null, pageIndex: number) => {
 const runPagination = () => {
   if (!props.autoPaginate || !sourceRef.value) return;
 
-  // 1. 获取物理单页高度（px）
   const pageHeightPx = dimensions.value.heightMm > 0 ? mmToPx(dimensions.value.heightMm) : 1122.5;
   const paddingTopPx = parseLengthToPx(resolvedPadding.value, mmToPx(10));
   const paddingBottomPx = paddingTopPx;
 
-  // 2. 测量页眉与页脚插槽高度
   let headerHeight = 0;
   if (headerMeasureRef.value) {
     headerHeight = getElementHeight(headerMeasureRef.value);
@@ -114,7 +113,6 @@ const runPagination = () => {
     footerHeight = getElementHeight(footerMeasureRef.value);
   }
 
-  // 3. 执行切片
   const result = PaginationEngine.paginate(sourceRef.value, {
     pageHeight: pageHeightPx,
     paddingTop: paddingTopPx,
@@ -126,7 +124,6 @@ const runPagination = () => {
   totalPages.value = result.totalPages;
   paginatedPages.value = result.pages;
 
-  // 4. 将切片克隆 DOM 节点填入挂载容器
   nextTick(() => {
     result.pages.forEach(page => {
       const mountPoint = pageMountPoints.get(page.pageIndex);
@@ -141,34 +138,98 @@ const runPagination = () => {
 };
 
 let mutationObserver: MutationObserver | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let paginationTimer: ReturnType<typeof setTimeout> | null = null;
+let lastObservedWidth = 0;
+
+const schedulePagination = () => {
+  if (paginationTimer) {
+    clearTimeout(paginationTimer);
+  }
+  paginationTimer = setTimeout(() => {
+    paginationTimer = null;
+    runPagination();
+  }, 16);
+};
+
+const detachObservers = () => {
+  if (paginationTimer) {
+    clearTimeout(paginationTimer);
+    paginationTimer = null;
+  }
+  if (mutationObserver) {
+    mutationObserver.disconnect();
+    mutationObserver = null;
+  }
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+};
+
+const attachObservers = () => {
+  detachObservers();
+  if (!props.autoPaginate) {
+    return;
+  }
+  if (typeof MutationObserver !== 'undefined' && sourceRef.value) {
+    mutationObserver = new MutationObserver(() => {
+      schedulePagination();
+    });
+    mutationObserver.observe(sourceRef.value, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }
+  // 监听隐藏 Tab / KeepAlive 容器从 0 尺寸恢复可见时自动重新测算分页
+  if (typeof ResizeObserver !== 'undefined' && wrapperRef.value) {
+    lastObservedWidth = wrapperRef.value.getBoundingClientRect().width;
+    resizeObserver = new ResizeObserver(entries => {
+      const entry = entries[0];
+      const nextWidth = entry ? entry.contentRect.width : 0;
+      if (nextWidth > 0 && lastObservedWidth <= 0) {
+        schedulePagination();
+      }
+      lastObservedWidth = nextWidth;
+    });
+    resizeObserver.observe(wrapperRef.value);
+  }
+};
 
 onMounted(() => {
   if (props.autoPaginate) {
     nextTick(() => {
+      attachObservers();
       runPagination();
     });
-    if (typeof MutationObserver !== 'undefined' && sourceRef.value) {
-      mutationObserver = new MutationObserver(() => {
-        runPagination();
-      });
-      mutationObserver.observe(sourceRef.value, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-      });
-    }
+  }
+});
+
+onActivated(() => {
+  if (props.autoPaginate) {
+    nextTick(() => {
+      runPagination();
+    });
   }
 });
 
 watch(
-  () => [
-    props.autoPaginate,
-    props.preset,
-    props.width,
-    props.height,
-    props.orientation,
-    props.padding,
-  ],
+  () => props.autoPaginate,
+  enabled => {
+    nextTick(() => {
+      if (enabled) {
+        attachObservers();
+        runPagination();
+      } else {
+        detachObservers();
+      }
+    });
+  },
+);
+
+watch(
+  () => [props.preset, props.width, props.height, props.orientation, props.padding],
   () => {
     if (props.autoPaginate) {
       nextTick(() => {
@@ -179,10 +240,7 @@ watch(
 );
 
 onUnmounted(() => {
-  if (mutationObserver) {
-    mutationObserver.disconnect();
-    mutationObserver = null;
-  }
+  detachObservers();
   pageMountPoints.clear();
 });
 
@@ -203,7 +261,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="at-print-sheet-wrapper">
+  <div ref="wrapperRef" class="at-print-sheet-wrapper">
     <!-- 单页模式（未开启 autoPaginate 时） -->
     <div
       v-if="!autoPaginate"
@@ -227,10 +285,11 @@ defineExpose({
 
     <!-- 动态长单据分页模式（开启 autoPaginate 时） -->
     <div v-else class="at-print-sheet-pages-wrapper">
-      <!-- 离屏隐藏测量容器：供 Vue 渲染真实数据，供分页引擎扫描测量尺寸 -->
+      <!-- 离屏隐藏测量容器：供 Vue 渲染真实数据与分页引擎测量尺寸 -->
       <div
         ref="sourceRef"
         class="at-print-source-hidden"
+        aria-hidden="true"
         :style="{
           width: dimensions.width,
           padding: resolvedPadding,
@@ -244,6 +303,7 @@ defineExpose({
         v-if="$slots.header"
         ref="headerMeasureRef"
         class="at-print-measure-hidden"
+        aria-hidden="true"
         :style="{ width: dimensions.width }"
       >
         <slot name="header" :page-index="1" :total-pages="totalPages" :dimensions="dimensions" />
@@ -252,6 +312,7 @@ defineExpose({
         v-if="$slots.footer"
         ref="footerMeasureRef"
         class="at-print-measure-hidden"
+        aria-hidden="true"
         :style="{ width: dimensions.width }"
       >
         <slot name="footer" :page-index="1" :total-pages="totalPages" :dimensions="dimensions" />
@@ -272,7 +333,6 @@ defineExpose({
           :data-page-index="page.pageIndex"
           :data-total-pages="totalPages"
         >
-          <!-- 顶栏页眉插槽 -->
           <div v-if="$slots.header" class="at-print-page__header">
             <slot
               name="header"
@@ -282,13 +342,11 @@ defineExpose({
             />
           </div>
 
-          <!-- 切片内容挂载区 -->
           <div
             :ref="el => setPageMountPoint(el as HTMLElement, page.pageIndex)"
             class="at-print-page__body"
           ></div>
 
-          <!-- 底栏页脚插槽 -->
           <div v-if="$slots.footer" class="at-print-page__footer">
             <slot
               name="footer"
@@ -312,14 +370,14 @@ defineExpose({
   box-sizing: border-box;
 }
 
-.at-print-source-hidden,
-.at-print-measure-hidden {
-  position: absolute !important;
-  left: -99999px !important;
-  top: -99999px !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-  box-sizing: border-box !important;
+.at-print-sheet-pages-wrapper > .at-print-source-hidden,
+.at-print-sheet-pages-wrapper > .at-print-measure-hidden {
+  position: absolute;
+  left: -99999px;
+  top: -99999px;
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: border-box;
 }
 
 .at-print-sheet-pages-wrapper,
@@ -328,12 +386,13 @@ defineExpose({
   flex-direction: column;
   align-items: center;
   width: 100%;
+  position: relative;
 }
 
 .at-print-sheet {
-  background-color: var(--at-print-paper-bg, #ffffff);
+  background-color: var(--at-print-paper-bg);
   box-sizing: border-box;
-  color: var(--at-print-text-color, #0f172a);
+  color: var(--at-print-ink);
   position: relative;
   transition: transform 0.15s ease-out;
 }
@@ -360,44 +419,40 @@ defineExpose({
 }
 
 .at-print-sheet--shadow {
-  box-shadow: var(
-    --at-print-shadow,
-    0 10px 15px -3px rgba(0, 0, 0, 0.1),
-    0 4px 6px -4px rgba(0, 0, 0, 0.1)
-  );
-  border: 1px solid var(--at-print-border-color, #e2e8f0);
+  box-shadow: var(--at-print-shadow);
+  border: 1px solid var(--at-print-paper-border);
 }
 
 @media print {
   .at-print-sheet-wrapper {
-    display: block !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
   }
 
-  .at-print-source-hidden,
-  .at-print-measure-hidden {
-    display: none !important;
+  .at-print-sheet-pages-wrapper > .at-print-source-hidden,
+  .at-print-sheet-pages-wrapper > .at-print-measure-hidden {
+    display: none;
   }
 
-  .at-print-sheet {
-    box-shadow: none !important;
-    border: none !important;
-    margin: 0 !important;
-    width: 100% !important;
-    transform: none !important;
+  .at-print-sheet-wrapper .at-print-sheet {
+    box-shadow: none;
+    border: none;
+    margin: 0;
+    width: 100%;
+    transform: none;
   }
 
-  .at-print-page {
-    margin-bottom: 0 !important;
-    break-after: page !important;
-    page-break-after: always !important;
+  .at-print-sheet-wrapper .at-print-page {
+    margin-bottom: 0;
+    break-after: page;
+    page-break-after: always;
   }
 
-  .at-print-page:last-child {
-    break-after: auto !important;
-    page-break-after: auto !important;
+  .at-print-sheet-wrapper .at-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }
 </style>

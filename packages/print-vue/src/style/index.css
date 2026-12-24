@@ -1,7 +1,7 @@
 /**
- * @atengk/print-vue 基础样式库。
+ * @atengk/print-vue 全局样式与明暗双模 Design Tokens。
  *
- * 遵循 BEM 命名规范（.at-print-*），颜色与尺寸 100% 绑定 CSS 变量。
+ * 工作台/标尺/控制区跟随暗黑模式自动切换，物理纸张与打印墨色默认维持白底黑字高对比度仿真。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -9,25 +9,64 @@
 
 :root {
   --at-print-bg: #f8fafc;
+  --at-print-workspace-bg: #e2e8f0;
+  --at-print-panel-bg: #f8fafc;
+  --at-print-panel-control-bg: #ffffff;
+  --at-print-panel-border: #e2e8f0;
+  --at-print-panel-text: #0f172a;
+  --at-print-panel-muted: #64748b;
+  --at-print-ruler-bg: #f1f5f9;
+  --at-print-ruler-grid: rgba(100, 116, 139, 0.16);
   --at-print-paper-bg: #ffffff;
+  --at-print-paper-subtle-bg: #f8fafc;
+  --at-print-paper-highlight-bg: #f1f5f9;
+  --at-print-paper-border: #cbd5e1;
+  --at-print-paper-border-strong: #0f172a;
+  --at-print-ink: #0f172a;
+  --at-print-ink-strong: #000000;
+  --at-print-ink-regular: #334155;
+  --at-print-ink-secondary: #475569;
+  --at-print-ink-muted: #64748b;
+  --at-print-ink-inverse: #ffffff;
+  --at-print-accent: #0284c7;
+  --at-print-seal-color: #dc2626;
   --at-print-border-color: #e2e8f0;
-  --at-print-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  --at-print-shadow:
+    0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
   --at-print-text-color: #0f172a;
-  --at-print-ruler-color: #cbd5e1;
-  --at-print-ruler-text: #64748b;
+  --at-print-ruler-color: #94a3b8;
+  --at-print-ruler-text: #475569;
   --at-print-crosshair: #ef4444;
+  --at-print-badge-bg: rgba(15, 23, 42, 0.88);
+  --at-print-badge-text: #ffffff;
+}
+
+html.dark {
+  --at-print-bg: var(--el-fill-color-darker, #141414);
+  --at-print-workspace-bg: var(--el-fill-color-darker, #141414);
+  --at-print-panel-bg: var(--el-fill-color-light, #1d1e1f);
+  --at-print-panel-control-bg: var(--el-bg-color, #262727);
+  --at-print-panel-border: var(--el-border-color, #414243);
+  --at-print-panel-text: var(--el-text-color-primary, #e5eaf3);
+  --at-print-panel-muted: var(--el-text-color-secondary, #a3a6ad);
+  --at-print-ruler-bg: var(--el-fill-color, #262727);
+  --at-print-ruler-grid: rgba(148, 163, 184, 0.14);
+  --at-print-border-color: var(--el-border-color, #414243);
+  --at-print-ruler-color: #64748b;
+  --at-print-ruler-text: #cbd5e1;
+  --at-print-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
 }
 
 /* 打印辅助隐藏类 */
 .at-print-hide-screen {
-  display: none !important;
+  display: none;
 }
 
 /* 声明式防截断行/块规则 */
 .at-print-no-split,
 [data-print-no-split='true'] {
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* 声明式分页断点容器 */
@@ -42,11 +81,13 @@
 }
 
 @media print {
-  .at-print-hide-print {
-    display: none !important;
+  .at-print-hide-print,
+  body .at-print-hide-print {
+    display: none;
   }
 
-  .at-print-hide-screen {
-    display: block !important;
+  .at-print-hide-screen,
+  body .at-print-hide-screen {
+    display: block;
   }
 }
