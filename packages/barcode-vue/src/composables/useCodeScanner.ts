@@ -68,11 +68,13 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
   const lastScannedResult = ref<ScanResult | null>(null);
   const totalScannedCount = ref(0);
 
-  // 内部保持的底层实例与状态标记
+  // 内部保持的底层实例、代际序号与卸载标志
   let html5QrcodeInstance: Html5QrcodeInstanceDriver | null = null;
   let currentTargetElementId: string | null = null;
   let activeOptions: StartScanOptions | null = null;
   let autoPausedByVisibility = false;
+  let startToken = 0;
+  let isDisposed = false;
 
   // 滑动窗口连续扫码去重状态记录
   let lastScannedCode: string | null = null;
@@ -198,9 +200,19 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
     elementOrId: string | HTMLElement,
     options?: StartScanOptions,
   ): Promise<void> => {
+    if (isDisposed) {
+      return;
+    }
+
+    const myToken = ++startToken;
+
     // 若当前已有活动扫码，先停止释放
-    if (isScanning.value) {
+    if (isScanning.value || html5QrcodeInstance) {
       await stop();
+    }
+
+    if (myToken !== startToken || isDisposed) {
+      return;
     }
 
     isLoading.value = true;
@@ -223,6 +235,10 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
 
       // 动态按需加载 html5-qrcode
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = await loadHtml5Qrcode();
+
+      if (myToken !== startToken || isDisposed) {
+        return;
+      }
 
       // 解码格式与取景框算法收敛
       const scanMode = options?.scanMode ?? 'all';
@@ -258,11 +274,20 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
       }
 
       // 相机采集与渲染配置
+      const rawFps = options?.fps;
+      const safeFps =
+        typeof rawFps === 'number' && Number.isFinite(rawFps)
+          ? Math.min(60, Math.max(1, Math.round(rawFps)))
+          : 10;
       const scanConfig: Record<string, unknown> = {
-        fps: options?.fps ?? 10,
+        fps: safeFps,
         qrbox: adaptiveQrBox,
       };
-      if (options?.aspectRatio) {
+      if (
+        typeof options?.aspectRatio === 'number' &&
+        Number.isFinite(options.aspectRatio) &&
+        options.aspectRatio > 0
+      ) {
         scanConfig.aspectRatio = options.aspectRatio;
       }
 
@@ -289,12 +314,26 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
             rawResult,
           };
 
-          dispatchScanResult(result);
+          void dispatchScanResult(result);
         },
         (_errorMessage: string) => {
           // 常规未检测到条码的帧轮询错误不向外抛出
         },
       );
+
+      // 若在启动等待期间已取消或卸载，立即停轨释放防止摄像头常亮泄漏
+      if (myToken !== startToken || isDisposed) {
+        try {
+          await createdInstance.stop();
+          createdInstance.clear?.();
+        } catch {
+          // 忽略已停止轨道异常
+        }
+        if (html5QrcodeInstance === createdInstance) {
+          html5QrcodeInstance = null;
+        }
+        return;
+      }
 
       isScanning.value = true;
       isPaused.value = false;
@@ -307,6 +346,9 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
         torchSupported.value = false;
       }
     } catch (err: unknown) {
+      if (myToken !== startToken || isDisposed) {
+        return;
+      }
       const normalizedError =
         err instanceof Error ? err : new Error(String(err ?? '启动扫码器失败'));
       error.value = normalizedError;
@@ -314,7 +356,9 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
       await stop();
       throw normalizedError;
     } finally {
-      isLoading.value = false;
+      if (myToken === startToken) {
+        isLoading.value = false;
+      }
     }
   };
 
@@ -403,9 +447,11 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
             type: fileOrBlob.type || 'image/png',
           });
 
+    let tempContainer: HTMLElement | null = null;
+    let tempInstance: Html5QrcodeInstanceDriver | null = null;
+
     try {
       let instance = html5QrcodeInstance;
-      let tempContainer: HTMLElement | null = null;
 
       // 若当前未初始化实例，构建轻量离线解码实例
       if (!instance) {
@@ -417,9 +463,10 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
           tempContainer.style.display = 'none';
           document.body.appendChild(tempContainer);
         }
-        instance = new Html5Qrcode(tempId, {
+        tempInstance = new Html5Qrcode(tempId, {
           verbose: false,
         }) as unknown as Html5QrcodeInstanceDriver;
+        instance = tempInstance;
       }
 
       let text = '';
@@ -435,10 +482,6 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
         resolvedFormat = formatObj?.formatName ? String(formatObj.formatName) : undefined;
       } else if (typeof instance.scanFile === 'function') {
         text = await instance.scanFile(file, false);
-      }
-
-      if (tempContainer && tempContainer.parentNode) {
-        tempContainer.parentNode.removeChild(tempContainer);
       }
 
       const scanResult: ScanResult = {
@@ -464,6 +507,18 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
       error.value = normalizedError;
       hookOptions?.onError?.(normalizedError);
       throw normalizedError;
+    } finally {
+      // 无论成功或失败均确定性清理临时离线实例与隐藏容器，根除 DOM 泄漏
+      if (tempInstance && typeof tempInstance.clear === 'function') {
+        try {
+          tempInstance.clear();
+        } catch {
+          // 容错吸收临时实例清理异常
+        }
+      }
+      if (tempContainer && tempContainer.parentNode) {
+        tempContainer.parentNode.removeChild(tempContainer);
+      }
     }
   };
 
@@ -495,10 +550,12 @@ export function useCodeScanner(hookOptions?: UseCodeScannerOptions): UseCodeScan
   // 确保在组件/作用域卸载时 100% 销毁清理
   if (getCurrentScope()) {
     onScopeDispose(() => {
+      isDisposed = true;
+      startToken += 1;
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
-      stop();
+      void stop();
     });
   }
 

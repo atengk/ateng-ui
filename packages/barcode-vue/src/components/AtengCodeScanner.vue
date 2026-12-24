@@ -10,9 +10,15 @@
  * @since 2026-11-10
  */
 
-import { ref, onMounted, watch } from 'vue';
-import type { ScanResult, ScannerCameraDevice, AtengCodeScannerProps } from '../types/scanner';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import type {
+  ScanResult,
+  ScannerCameraDevice,
+  ScannerFacingMode,
+  AtengCodeScannerProps,
+} from '../types/scanner';
 import { useCodeScanner } from '../composables/useCodeScanner';
+import ScannerIcon from './ScannerIcon.vue';
 
 export type { AtengCodeScannerProps };
 
@@ -47,6 +53,16 @@ const viewportRef = ref<HTMLDivElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref(false);
 const isPulsing = ref(false);
+const activeFacingMode = ref<ScannerFacingMode>(props.facingMode);
+let dragDepth = 0;
+let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearPulseTimer = (): void => {
+  if (pulseTimer !== null) {
+    clearTimeout(pulseTimer);
+    pulseTimer = null;
+  }
+};
 
 const {
   isScanning,
@@ -70,9 +86,11 @@ const {
   resetDeduplication,
 } = useCodeScanner({
   onScan: result => {
+    clearPulseTimer();
     isPulsing.value = true;
-    setTimeout(() => {
+    pulseTimer = setTimeout(() => {
       isPulsing.value = false;
+      pulseTimer = null;
     }, 600);
     emit('scan', result);
   },
@@ -90,7 +108,7 @@ const start = async (): Promise<void> => {
     duplicateIntervalMs: props.duplicateIntervalMs,
     beepFeedback: props.beepFeedback,
     vibrateFeedback: props.vibrateFeedback,
-    facingMode: props.facingMode,
+    facingMode: activeFacingMode.value,
     cameraId: props.cameraId,
     fps: props.fps,
     aspectRatio: props.aspectRatio,
@@ -98,9 +116,11 @@ const start = async (): Promise<void> => {
   });
 };
 
-/** 翻转摄像头朝向 */
+/** 翻转摄像头朝向（内部状态追踪，确保连续点击可在前后摄间往返切换） */
 const flipCamera = async (): Promise<void> => {
-  const nextFacing = props.facingMode === 'environment' ? 'user' : 'environment';
+  const nextFacing: ScannerFacingMode =
+    activeFacingMode.value === 'environment' ? 'user' : 'environment';
+  activeFacingMode.value = nextFacing;
   await internalSwitchCamera(nextFacing);
 };
 
@@ -127,15 +147,37 @@ const handleFileInputChange = async (event: Event): Promise<void> => {
   }
 };
 
+/** 处理拖拽进入（计数防子元素触发闪烁） */
+const handleDragEnter = (): void => {
+  if (!props.enableDrop) {
+    return;
+  }
+  dragDepth += 1;
+  isDragging.value = true;
+};
+
+/** 处理拖拽离开 */
+const handleDragLeave = (): void => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    isDragging.value = false;
+  }
+};
+
 /** 处理拖拽文件 drop 事件 */
 const handleDrop = async (event: DragEvent): Promise<void> => {
+  dragDepth = 0;
   isDragging.value = false;
   if (!props.enableDrop) {
     return;
   }
   const file = event.dataTransfer?.files?.[0];
   if (file && file.type.startsWith('image/')) {
-    await decodeFile(file);
+    try {
+      await decodeFile(file);
+    } catch {
+      // 错误已由 emit('error') 派发
+    }
   }
 };
 
@@ -153,7 +195,11 @@ const handlePaste = async (event: ClipboardEvent): Promise<void> => {
     if (item && item.type.startsWith('image/')) {
       const file = item.getAsFile();
       if (file) {
-        await decodeFile(file);
+        try {
+          await decodeFile(file);
+        } catch {
+          // 错误已由 emit('error') 派发
+        }
         break;
       }
     }
@@ -173,12 +219,27 @@ onMounted(async () => {
   }
 });
 
+onBeforeUnmount(() => {
+  clearPulseTimer();
+});
+
+watch(
+  () => props.facingMode,
+  next => {
+    activeFacingMode.value = next;
+  },
+);
+
 // 监听 scanMode 等核心属性动态切换
 watch(
-  () => [props.scanMode, props.cameraId, props.facingMode, props.interactionMode],
+  () => [props.scanMode, props.cameraId, props.facingMode, props.interactionMode, props.fps],
   async () => {
     if (isScanning.value && viewportRef.value) {
-      await start();
+      try {
+        await start();
+      } catch {
+        // 错误已由 emit('error') 派发
+      }
     }
   },
 );
@@ -191,6 +252,7 @@ defineExpose({
   torchSupported,
   cameras,
   currentCameraId,
+  activeFacingMode,
   error,
   lastScannedResult,
   totalScannedCount,
@@ -222,8 +284,9 @@ defineExpose({
         'is-pulsing': isPulsing,
       },
     ]"
-    @dragover.prevent="isDragging = true"
-    @dragleave.prevent="isDragging = false"
+    @dragenter.prevent="handleDragEnter"
+    @dragover.prevent
+    @dragleave.prevent="handleDragLeave"
     @drop.prevent="handleDrop"
     @paste="handlePaste"
   >
@@ -233,6 +296,7 @@ defineExpose({
       type="file"
       accept="image/*"
       class="at-code-scanner__file-input"
+      aria-label="选择本地图片文件解码"
       @change="handleFileInputChange"
     />
 
@@ -241,7 +305,7 @@ defineExpose({
 
     <!-- 拖拽提示遮罩 -->
     <div v-if="isDragging" class="at-code-scanner__drop-mask">
-      <span class="at-code-scanner__drop-icon">📥</span>
+      <ScannerIcon name="download" :size="40" class="at-code-scanner__drop-icon" />
       <p class="at-code-scanner__drop-text">释放图片以静默解码条码</p>
     </div>
 
@@ -254,10 +318,10 @@ defineExpose({
     </div>
 
     <!-- 异常降级展示 -->
-    <div v-if="error && !isScanning" class="at-code-scanner__error">
+    <div v-if="error && !isScanning" class="at-code-scanner__error" role="alert">
       <slot name="error" :error="error">
         <div class="at-code-scanner__error-content">
-          <span class="at-code-scanner__error-icon">⚠️</span>
+          <ScannerIcon name="warning" :size="32" class="at-code-scanner__error-icon" />
           <p class="at-code-scanner__error-message">{{ error.message }}</p>
         </div>
       </slot>
@@ -289,39 +353,45 @@ defineExpose({
         type="button"
         class="at-code-scanner__tool-btn"
         :class="{ 'is-active': torchActive }"
+        :aria-pressed="torchActive"
+        aria-label="手电筒补光"
         title="手电筒补光"
         @click="toggleTorch"
       >
-        💡
+        <ScannerIcon name="torch" :size="18" />
       </button>
 
       <button
         v-if="showSwitchCameraButton"
         type="button"
         class="at-code-scanner__tool-btn"
+        aria-label="翻转摄像头"
         title="翻转摄像头"
         @click="flipCamera"
       >
-        🔄
+        <ScannerIcon name="flip" :size="18" />
       </button>
 
       <button
         type="button"
         class="at-code-scanner__tool-btn"
+        aria-label="选择本地图片解码"
         title="选择本地图片解码"
         @click="triggerFileInput"
       >
-        📁
+        <ScannerIcon name="image" :size="18" />
       </button>
 
       <button
         v-if="isScanning"
         type="button"
         class="at-code-scanner__tool-btn"
+        :aria-pressed="isPaused"
+        :aria-label="isPaused ? '恢复扫描' : '暂停扫描'"
         :title="isPaused ? '恢复扫描' : '暂停扫描'"
         @click="isPaused ? resume() : pause()"
       >
-        {{ isPaused ? '▶️' : '⏸️' }}
+        <ScannerIcon :name="isPaused ? 'play' : 'pause'" :size="18" />
       </button>
     </div>
   </div>
@@ -431,7 +501,7 @@ defineExpose({
   top: 10px;
   right: 10px;
   background-color: var(--at-code-scanner-laser-color, #10b981);
-  color: #ffffff;
+  color: var(--at-code-scanner-text-color, #f8fafc);
   font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
@@ -448,14 +518,13 @@ defineExpose({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: rgba(16, 185, 129, 0.85);
-  color: #ffffff;
+  background-color: var(--at-code-scanner-drop-bg, rgba(16, 185, 129, 0.86));
+  color: var(--at-code-scanner-text-color, #f8fafc);
   z-index: 20;
   pointer-events: none;
 }
 
 .at-code-scanner__drop-icon {
-  font-size: 40px;
   margin-bottom: 8px;
 }
 
@@ -474,8 +543,8 @@ defineExpose({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: var(--at-code-scanner-overlay, rgba(0, 0, 0, 0.75));
-  color: #ffffff;
+  background-color: var(--at-code-scanner-overlay, rgba(15, 23, 42, 0.78));
+  color: var(--at-code-scanner-text-color, #f8fafc);
   z-index: 10;
   padding: 16px;
   text-align: center;
@@ -505,17 +574,18 @@ defineExpose({
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 8px;
 }
 
 .at-code-scanner__error-icon {
-  font-size: 32px;
-  margin-bottom: 8px;
+  color: var(--at-code-scanner-error-color, #fca5a5);
 }
 
 .at-code-scanner__error-message {
   font-size: 14px;
-  color: #ff6b6b;
+  color: var(--at-code-scanner-error-color, #fca5a5);
   margin: 0;
+  line-height: 1.5;
 }
 
 /* 浮动操作栏 */
@@ -525,27 +595,39 @@ defineExpose({
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 12px;
-  background-color: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  padding: 6px 14px;
-  border-radius: 20px;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--at-code-scanner-toolbar-bg, rgba(15, 23, 42, 0.72));
+  backdrop-filter: blur(6px);
+  padding: 6px 12px;
+  border-radius: 999px;
   z-index: 15;
 }
 
 .at-code-scanner__tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
   background: transparent;
   border: none;
-  font-size: 18px;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  color: #ffffff;
+  padding: 0;
+  border-radius: 50%;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
+  color: var(--at-code-scanner-text-color, #f8fafc);
+  outline: none;
 }
 
 .at-code-scanner__tool-btn:hover {
-  background-color: rgba(255, 255, 255, 0.15);
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.at-code-scanner__tool-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--at-code-scanner-laser-color, #10b981);
 }
 
 .at-code-scanner__tool-btn.is-active {

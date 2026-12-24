@@ -8,7 +8,7 @@
  * @since 2026-11-10
  */
 
-import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue';
 import type {
   BarcodeFormat,
   BarcodeRenderType,
@@ -146,7 +146,11 @@ const triggerRender = async () => {
 };
 
 onMounted(() => {
-  triggerRender();
+  void triggerRender();
+});
+
+onActivated(() => {
+  void triggerRender();
 });
 
 watch(
@@ -172,9 +176,8 @@ watch(
     props.formatText,
   ],
   () => {
-    triggerRender();
+    void triggerRender();
   },
-  { deep: true },
 );
 
 const exportAsImage = (
@@ -211,15 +214,42 @@ defineExpose({
   >
     <!-- 校验通过态：正常渲染条码 -->
     <template v-if="isValid">
-      <svg v-if="renderType === 'svg'" ref="svgRef" class="at-barcode__svg" aria-label="barcode" />
-      <canvas v-else ref="canvasRef" class="at-barcode__canvas" aria-label="barcode" />
+      <svg
+        v-if="renderType === 'svg'"
+        ref="svgRef"
+        class="at-barcode__svg"
+        role="img"
+        :aria-label="`${format} 条码 ${value}`"
+      />
+      <canvas
+        v-else
+        ref="canvasRef"
+        class="at-barcode__canvas"
+        role="img"
+        :aria-label="`${format} 条码 ${value}`"
+      />
     </template>
 
     <!-- 校验失败态：优雅降级插槽或默认骨架占位 -->
     <template v-else>
       <slot name="error" :message="errorMessage" :value="value">
         <div class="at-barcode__error" role="alert">
-          <span class="at-barcode__error-icon">⚠️</span>
+          <svg
+            class="at-barcode__error-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+          </svg>
           <span class="at-barcode__error-text">{{ errorMessage || fallbackText }}</span>
         </div>
       </slot>
@@ -261,8 +291,8 @@ defineExpose({
 }
 
 .at-barcode__error-icon {
-  font-size: 14px;
-  line-height: 1;
+  flex-shrink: 0;
+  display: inline-block;
 }
 
 .at-barcode__error-text {

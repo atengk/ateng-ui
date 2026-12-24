@@ -57,6 +57,22 @@ export function useQRCode(
   const error = ref<Error | null>(null);
   const logoError = ref<Error | null>(null);
 
+  // 递增代际序号与卸载标志，彻底阻断异步 Logo 预检导致的竞态覆盖与卸载后写 DOM
+  let renderToken = 0;
+  let isDisposed = false;
+  let manualOverrides: Partial<UseQRCodeOptions> = {};
+  let lastRenderType: 'canvas' | 'svg' | null = null;
+
+  const normalizeDimension = (val: unknown, fallback: number, allowZero = false): number => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) {
+      return fallback;
+    }
+    if (allowZero ? val < 0 : val <= 0) {
+      return fallback;
+    }
+    return val;
+  };
+
   /**
    * 规范化并组装 QRCodeStyling 所需的最终配置。
    */
@@ -66,38 +82,48 @@ export function useQRCode(
     logicalHeight: number;
     isCanvas: boolean;
     autoDpr: boolean;
+    renderType: 'canvas' | 'svg';
+    pendingLogoError: Error | null;
   }> {
-    const rawVal = toValue(value) || '';
-    const rawOpts = toValue(options) || {};
+    const rawVal = toValue(value) ?? '';
+    const externalOpts = toValue(options) ?? {};
+    const rawOpts: UseQRCodeOptions = {
+      ...externalOpts,
+      ...manualOverrides,
+    };
     const preset = rawOpts.preset || 'standard';
 
     // 1. 深度解析并合并主题预设
     const merged = resolveQRCodePreset(preset, rawOpts);
 
-    const logicalWidth = merged.width ?? 200;
-    const logicalHeight = merged.height ?? 200;
-    const isCanvas = merged.type !== 'svg';
+    const logicalWidth = normalizeDimension(merged.width, 200);
+    const logicalHeight = normalizeDimension(merged.height, 200);
+    const renderType: 'canvas' | 'svg' = merged.type === 'svg' ? 'svg' : 'canvas';
+    const isCanvas = renderType === 'canvas';
     const autoDpr = merged.autoDpr !== false;
 
-    // 2. 高分屏 Retina 自适应计算
-    const dpr =
+    // 2. 高分屏 Retina 自适应计算（限制 DPR 在 [1, 4] 防异常显存爆炸）
+    const rawDpr =
       isCanvas && autoDpr && typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const dpr = Number.isFinite(rawDpr) ? Math.min(4, Math.max(1, rawDpr)) : 1;
 
-    const renderWidth = Math.round(logicalWidth * dpr);
-    const renderHeight = Math.round(logicalHeight * dpr);
+    const renderWidth = Math.max(1, Math.round(logicalWidth * dpr));
+    const renderHeight = Math.max(1, Math.round(logicalHeight * dpr));
 
     const stylingOptions: RawQRCodeStylingOptions = {
       width: renderWidth,
       height: renderHeight,
       data: rawVal,
-      margin: merged.margin ?? 0,
-      type: merged.type ?? 'canvas',
+      margin: normalizeDimension(merged.margin, 0, true),
+      type: renderType,
       shape: merged.shape ?? 'square',
+      // 显式清空 image，防止先前存在 Logo 后续移除时实例残留旧图
+      image: undefined,
     };
 
     // 3. Logo 与容错自动提升安全护栏
     const rawLogo = merged.logo || merged.image;
-    const hasLogo = !!rawLogo;
+    const hasLogo = Boolean(rawLogo);
     const autoElevate = merged.autoElevateErrorCorrection !== false;
 
     const currentLevel = merged.qrOptions?.errorCorrectionLevel;
@@ -109,12 +135,12 @@ export function useQRCode(
     };
 
     // 4. Logo 安全防干扰保护与跨域预检
-    logoError.value = null;
+    let pendingLogoError: Error | null = null;
     if (hasLogo && rawLogo) {
       const userImageOpts = merged.imageOptions || {};
       const safeImageOpts = {
         hideBackgroundDots: userImageOpts.hideBackgroundDots !== false,
-        margin: userImageOpts.margin ?? 4,
+        margin: normalizeDimension(userImageOpts.margin, 4, true),
         imageSize: clampLogoSize(userImageOpts.imageSize, 0.25, 0.3),
         crossOrigin: userImageOpts.crossOrigin || 'anonymous',
         saveAsBlob: userImageOpts.saveAsBlob,
@@ -122,12 +148,12 @@ export function useQRCode(
 
       stylingOptions.imageOptions = safeImageOpts;
 
-      // CORS 跨域防污损守卫
+      // CORS 跨域防污损与协议白名单守卫
       const checkResult = await loadSafeImage(rawLogo, safeImageOpts.crossOrigin);
       if (checkResult.success && checkResult.src) {
         stylingOptions.image = checkResult.src;
       } else {
-        logoError.value = checkResult.error || new Error('Logo 加载失败');
+        pendingLogoError = checkResult.error || new Error('Logo 加载失败');
       }
     } else if (merged.imageOptions) {
       stylingOptions.imageOptions = merged.imageOptions;
@@ -152,6 +178,8 @@ export function useQRCode(
       logicalHeight,
       isCanvas,
       autoDpr,
+      renderType,
+      pendingLogoError,
     };
   }
 
@@ -167,6 +195,8 @@ export function useQRCode(
     if (canvas) {
       canvas.style.width = `${logicalWidth}px`;
       canvas.style.height = `${logicalHeight}px`;
+      canvas.style.maxWidth = '100%';
+      canvas.style.aspectRatio = `${logicalWidth} / ${logicalHeight}`;
       canvas.style.display = 'block';
     }
   }
@@ -175,35 +205,60 @@ export function useQRCode(
    * 渲染或更新二维码。
    */
   async function render(): Promise<void> {
+    if (isDisposed) {
+      return;
+    }
     const targetEl = toValue(container);
     if (!targetEl) {
       return;
     }
 
+    const currentToken = ++renderToken;
+
     try {
       error.value = null;
-      const { stylingOptions, logicalWidth, logicalHeight, isCanvas } = await compileOptions();
+      const {
+        stylingOptions,
+        logicalWidth,
+        logicalHeight,
+        isCanvas,
+        renderType,
+        pendingLogoError,
+      } = await compileOptions();
 
-      if (!qrCodeInstance.value) {
-        // 首次构建实例并挂载
+      // 竞态丢弃：已有更新的渲染请求或作用域已卸载
+      if (currentToken !== renderToken || isDisposed) {
+        return;
+      }
+
+      logoError.value = pendingLogoError;
+
+      // 若渲染形态在 canvas / svg 间切换，重建实例避免旧 DOM 节点残留
+      const needsRecreate = !qrCodeInstance.value || lastRenderType !== renderType;
+      if (needsRecreate) {
         const instance = new QRCodeStyling(stylingOptions);
         targetEl.innerHTML = '';
         instance.append(targetEl);
         qrCodeInstance.value = instance;
+        lastRenderType = renderType;
       } else {
-        // 存量实例增量更新
-        qrCodeInstance.value.update(stylingOptions);
+        qrCodeInstance.value!.update(stylingOptions);
       }
 
       // 若为 Canvas，应用 Retina CSS 尺寸自适应
       if (isCanvas) {
-        // 微任务等待 DOM 挂载稳定
         await Promise.resolve();
+        if (currentToken !== renderToken || isDisposed) {
+          return;
+        }
         applyRetinaStyle(targetEl, logicalWidth, logicalHeight);
       }
 
       isRendered.value = true;
     } catch (err) {
+      if (currentToken !== renderToken || isDisposed) {
+        return;
+      }
       const e = err instanceof Error ? err : new Error(String(err));
       error.value = e;
       isRendered.value = false;
@@ -219,19 +274,21 @@ export function useQRCode(
       targetEl.innerHTML = '';
     }
     qrCodeInstance.value = null;
+    lastRenderType = null;
     await render();
   }
 
   /**
-   * 动态更新配置。
+   * 动态更新配置并真实合入覆写。
    */
-  async function update(newOptions?: Partial<QRCodeOptions>): Promise<void> {
+  async function update(newOptions?: Partial<UseQRCodeOptions>): Promise<void> {
     if (newOptions) {
-      // 若提供了增量配置，直接触发整体重绘
-      await render();
-    } else {
-      await render();
+      manualOverrides = {
+        ...manualOverrides,
+        ...newOptions,
+      };
     }
+    await render();
   }
 
   /**
@@ -250,10 +307,11 @@ export function useQRCode(
     return downloadQRCodeImage(targetEl || qrCodeInstance.value, downloadOpts);
   }
 
-  // 响应式监听入参变化
+  // 响应式监听外部入参变化（同步清理手动覆写中已被外部重传覆盖的键保持单向流直观）
   watch(
     [() => toValue(container), () => toValue(value), () => toValue(options)],
     () => {
+      manualOverrides = {};
       void render();
     },
     { deep: true },
@@ -273,11 +331,14 @@ export function useQRCode(
   // 严格遵循 ADR-0009 与 ADR-0012 句柄清理
   if (getCurrentScope()) {
     onScopeDispose(() => {
+      isDisposed = true;
+      renderToken += 1;
       const targetEl = toValue(container);
       if (targetEl) {
         targetEl.innerHTML = '';
       }
       qrCodeInstance.value = null;
+      lastRenderType = null;
       isRendered.value = false;
     });
   }

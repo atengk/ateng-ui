@@ -50,7 +50,11 @@ export function loadHtml5Qrcode(): Promise<Html5QrcodeModule> {
   }
 
   if (!enginePromise) {
-    enginePromise = import('html5-qrcode');
+    enginePromise = import('html5-qrcode').catch(err => {
+      // 动态加载失败后重置缓存，允许后续网络恢复时重试
+      enginePromise = null;
+      throw err;
+    });
   }
 
   return enginePromise;
@@ -117,9 +121,11 @@ export function resolveAdaptiveQrBox(mode: ScanMode, customQrBox?: QrBoxConfig):
 
   if (mode === 'barcode') {
     const barcodeCalculator: QrBoxFunction = (viewWidth, viewHeight) => {
-      const width = Math.floor(viewWidth * 0.85);
+      const safeW = Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 300;
+      const safeH = Number.isFinite(viewHeight) && viewHeight > 0 ? viewHeight : 200;
+      const width = Math.max(50, Math.floor(safeW * 0.85));
       // 长宽比约为 2.8:1
-      const height = Math.min(Math.floor(width / 2.8), Math.floor(viewHeight * 0.7));
+      const height = Math.max(50, Math.min(Math.floor(width / 2.8), Math.floor(safeH * 0.7)));
       return { width, height };
     };
     return barcodeCalculator;
@@ -127,16 +133,20 @@ export function resolveAdaptiveQrBox(mode: ScanMode, customQrBox?: QrBoxConfig):
 
   if (mode === 'qr-code') {
     const qrCalculator: QrBoxFunction = (viewWidth, viewHeight) => {
-      const minEdge = Math.min(viewWidth, viewHeight);
-      const size = Math.floor(minEdge * 0.7);
+      const safeW = Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 300;
+      const safeH = Number.isFinite(viewHeight) && viewHeight > 0 ? viewHeight : 300;
+      const minEdge = Math.min(safeW, safeH);
+      const size = Math.max(50, Math.floor(minEdge * 0.7));
       return { width: size, height: size };
     };
     return qrCalculator;
   }
 
   const allCalculator: QrBoxFunction = (viewWidth, viewHeight) => {
-    const minEdge = Math.min(viewWidth, viewHeight);
-    const size = Math.floor(minEdge * 0.75);
+    const safeW = Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 300;
+    const safeH = Number.isFinite(viewHeight) && viewHeight > 0 ? viewHeight : 300;
+    const minEdge = Math.min(safeW, safeH);
+    const size = Math.max(50, Math.floor(minEdge * 0.75));
     return { width: size, height: size };
   };
   return allCalculator;

@@ -9,7 +9,14 @@
  * @since 2026-11-10
  */
 
-import { ref, readonly, onScopeDispose, getCurrentScope } from 'vue';
+import {
+  ref,
+  readonly,
+  onScopeDispose,
+  getCurrentScope,
+  toValue,
+  type MaybeRefOrGetter,
+} from 'vue';
 import type { HardwareScannerOptions, UseHardwareScannerReturn } from '../types/hardware';
 import { playSuccessFeedback } from '../utils/audioFeedback';
 import { isReceiverElement, dispatchCodeToReceivers } from '../directives/vHardwareScannerReceiver';
@@ -34,21 +41,20 @@ const IGNORED_KEYS = new Set([
 
 /**
  * 手持物理扫码枪无头监听 Hook。
+ * 支持静态配置对象或 Vue 响应式 `MaybeRefOrGetter<HardwareScannerOptions>` 动态配置。
  *
- * @param options 硬件扫描与防污染配置项
+ * @param options 硬件扫描与防污染配置项（支持 ref / computed / getter 动态更新）
  * @returns 硬件扫码状态机与控制门面
  */
-export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwareScannerReturn {
+export function useHardwareScanner(
+  options?: MaybeRefOrGetter<HardwareScannerOptions | undefined>,
+): UseHardwareScannerReturn {
   const isListening = ref(false);
   const lastScannedCode = ref<string | null>(null);
   const lastScannedTime = ref<number | null>(null);
   const totalScannedCount = ref(0);
 
-  const maxInterval = options?.maxIntervalMs ?? 30;
-  const minLength = options?.minLength ?? 3;
-  const endKeys = new Set(options?.endKeys ?? ['Enter', 'Tab']);
-  const preventPollution = options?.preventInputPollution ?? true;
-  const duplicateInterval = options?.duplicateIntervalMs ?? 1000;
+  const getOpts = (): HardwareScannerOptions => toValue(options) ?? {};
 
   // 击键缓存队列
   let keyBuffer: Array<{ key: string; time: number }> = [];
@@ -77,20 +83,20 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
   /**
    * 清洗条码前缀与后缀。
    */
-  const sanitizeBarcode = (rawCode: string): string => {
+  const sanitizeBarcode = (rawCode: string, currentOpts: HardwareScannerOptions): string => {
     let result = rawCode;
-    if (options?.prefix) {
-      if (typeof options.prefix === 'string' && result.startsWith(options.prefix)) {
-        result = result.slice(options.prefix.length);
-      } else if (options.prefix instanceof RegExp) {
-        result = result.replace(options.prefix, '');
+    if (currentOpts.prefix) {
+      if (typeof currentOpts.prefix === 'string' && result.startsWith(currentOpts.prefix)) {
+        result = result.slice(currentOpts.prefix.length);
+      } else if (currentOpts.prefix instanceof RegExp) {
+        result = result.replace(currentOpts.prefix, '');
       }
     }
-    if (options?.suffix) {
-      if (typeof options.suffix === 'string' && result.endsWith(options.suffix)) {
-        result = result.slice(0, -options.suffix.length);
-      } else if (options.suffix instanceof RegExp) {
-        result = result.replace(options.suffix, '');
+    if (currentOpts.suffix) {
+      if (typeof currentOpts.suffix === 'string' && result.endsWith(currentOpts.suffix)) {
+        result = result.slice(0, -currentOpts.suffix.length);
+      } else if (currentOpts.suffix instanceof RegExp) {
+        result = result.replace(currentOpts.suffix, '');
       }
     }
     return result.trim();
@@ -107,33 +113,57 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
       return;
     }
 
+    const currentOpts = getOpts();
+    const rawMaxInterval = currentOpts.maxIntervalMs;
+    const maxInterval =
+      typeof rawMaxInterval === 'number' && Number.isFinite(rawMaxInterval) && rawMaxInterval > 0
+        ? rawMaxInterval
+        : 30;
+    const rawMinLength = currentOpts.minLength;
+    const minLength =
+      typeof rawMinLength === 'number' && Number.isFinite(rawMinLength) && rawMinLength > 0
+        ? Math.floor(rawMinLength)
+        : 3;
+    const endKeys = new Set(currentOpts.endKeys ?? ['Enter', 'Tab']);
+    const preventPollution = currentOpts.preventInputPollution ?? true;
+    const rawDuplicateInterval = currentOpts.duplicateIntervalMs;
+    const duplicateInterval =
+      typeof rawDuplicateInterval === 'number' &&
+      Number.isFinite(rawDuplicateInterval) &&
+      rawDuplicateInterval >= 0
+        ? rawDuplicateInterval
+        : 1000;
+
     const now =
       typeof event.timeStamp === 'number' && event.timeStamp > 0 ? event.timeStamp : Date.now();
     const interval = now - lastKeyTimestamp;
 
     // 1. 判定是否为结束符 (Enter / Tab)
     if (endKeys.has(key)) {
-      // 只有缓冲区字符满足最短条码长度时才判定为扫码枪结束
-      if (keyBuffer.length >= minLength) {
+      // 须同时满足最短长度且结束符紧跟高速脉冲序列（防人类停顿许久后按回车误判）
+      const isValidEndTiming =
+        lastKeyTimestamp > 0 && interval >= 0 && interval <= Math.max(maxInterval * 2, 60);
+      if (keyBuffer.length >= minLength && isValidEndTiming) {
         // 100% 判定为物理扫码枪完成，强力拦截默认的回车提交或焦点跳跃
         event.preventDefault();
         event.stopPropagation();
 
         const rawCode = keyBuffer.map(item => item.key).join('');
-        const finalCode = sanitizeBarcode(rawCode);
+        const finalCode = sanitizeBarcode(rawCode, currentOpts);
 
-        // 检查同码滑窗去重
+        // 检查同码滑窗去重（若发生时间戳回退则视为非冷却期）
         const isSameCode = finalCode === lastReportedCode;
-        const isCooldown = now - lastReportedTime < duplicateInterval;
+        const elapsed = now - lastReportedTime;
+        const isCooldown = elapsed >= 0 && elapsed < duplicateInterval;
 
-        if (!(isSameCode && isCooldown)) {
+        if (finalCode && !(isSameCode && isCooldown)) {
           lastReportedCode = finalCode;
           lastReportedTime = now;
 
           // 触发原生声音与震动反馈
           playSuccessFeedback({
-            sound: options?.beepFeedback,
-            vibrate: options?.vibrateFeedback,
+            sound: currentOpts.beepFeedback,
+            vibrate: currentOpts.vibrateFeedback,
           });
 
           // 向已标记的靶向输入框定向填充
@@ -142,24 +172,24 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
           lastScannedCode.value = finalCode;
           lastScannedTime.value = Date.now();
           totalScannedCount.value += 1;
-          options?.onScan?.(finalCode);
+          currentOpts.onScan?.(finalCode);
         }
 
         resetBuffer();
         return;
       }
 
-      // 未达到条码最小长度，视为人类正常按回车，清空缓冲区并不予拦截
+      // 未达到条码最小长度或已超时，视为人类正常按回车，清空缓冲区并不予拦截
       resetBuffer();
       return;
     }
 
     // 2. 判定普通内容字符时序
     if (key.length === 1) {
-      const isHighFrequency = interval <= maxInterval;
+      const isHighFrequency = lastKeyTimestamp > 0 && interval >= 0 && interval <= maxInterval;
 
       if (!isHighFrequency) {
-        // 间隔超时，说明之前击键已中断或属于人类打字，重置缓冲区并存入当前字符
+        // 间隔超时或时钟跳变，说明之前击键已中断或属于人类打字，重置缓冲区并存入当前字符
         keyBuffer = [{ key, time: now }];
       } else {
         // 属于高速连续脉冲字符
@@ -196,6 +226,9 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
     }
   };
 
+  /** 绑定时的监听目标缓存，确保注销对称 */
+  let boundTarget: EventTarget | null = null;
+
   /**
    * 启动物理扫码枪监听器。
    */
@@ -204,12 +237,13 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
       return;
     }
 
-    const targetEl = options?.target ?? (typeof window !== 'undefined' ? window : null);
+    const targetEl = getOpts().target ?? (typeof window !== 'undefined' ? window : null);
     if (targetEl && typeof targetEl.addEventListener === 'function') {
       targetEl.addEventListener('keydown', handleKeyDown as EventListener, {
         capture: true,
         passive: false,
       });
+      boundTarget = targetEl;
       isListening.value = true;
     }
   };
@@ -222,12 +256,14 @@ export function useHardwareScanner(options?: HardwareScannerOptions): UseHardwar
       return;
     }
 
-    const targetEl = options?.target ?? (typeof window !== 'undefined' ? window : null);
+    const targetEl =
+      boundTarget ?? getOpts().target ?? (typeof window !== 'undefined' ? window : null);
     if (targetEl && typeof targetEl.removeEventListener === 'function') {
       targetEl.removeEventListener('keydown', handleKeyDown as EventListener, {
         capture: true,
       });
     }
+    boundTarget = null;
     isListening.value = false;
     resetBuffer();
   };

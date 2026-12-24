@@ -60,12 +60,29 @@ export function isReceiverElement(el: Element | null): boolean {
 
 /**
  * 向当前所有已注册的靶向接收输入框定向派发条码内容。
+ * 自动剔除已断开连接（isConnected === false）的失效节点防止内存泄漏。
  *
  * @param code 识别到的条码内容
  */
 export function dispatchCodeToReceivers(code: string): void {
   receiverElements.forEach(input => {
-    input.value = code;
+    if (!input.isConnected) {
+      receiverElements.delete(input);
+      return;
+    }
+    if (input.disabled || input.readOnly) {
+      return;
+    }
+    const proto =
+      input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (descriptor && typeof descriptor.set === 'function') {
+      descriptor.set.call(input, code);
+    } else {
+      input.value = code;
+    }
     // 派发原生事件，确保 Vue v-model 与各类表单框架能够正常响应更新
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -74,10 +91,20 @@ export function dispatchCodeToReceivers(code: string): void {
 
 /**
  * v-hardware-scanner-receiver 靶向指令导出。
+ * 支持通过布尔值动态启停绑定：`v-hardware-scanner-receiver="enabled"`。
  */
-export const vHardwareScannerReceiver: Directive<HTMLElement> = {
-  mounted(el) {
-    registerReceiver(el);
+export const vHardwareScannerReceiver: Directive<HTMLElement, boolean | undefined> = {
+  mounted(el, binding) {
+    if (binding.value !== false) {
+      registerReceiver(el);
+    }
+  },
+  updated(el, binding) {
+    if (binding.value === false) {
+      unregisterReceiver(el);
+    } else {
+      registerReceiver(el);
+    }
   },
   unmounted(el) {
     unregisterReceiver(el);

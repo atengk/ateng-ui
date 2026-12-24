@@ -6,7 +6,7 @@
  * @since 2026-11-10
  */
 
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onActivated } from 'vue';
 import type QRCodeStyling from 'qr-code-styling';
 import { useQRCode } from '../composables/useQRCode';
 import type {
@@ -202,6 +202,23 @@ watch(
   },
 );
 
+onActivated(() => {
+  if (!isRendered.value && !error.value) {
+    void refresh();
+  }
+});
+
+const safeWidth = computed(() =>
+  typeof props.width === 'number' && Number.isFinite(props.width) && props.width > 0
+    ? props.width
+    : 200,
+);
+const safeHeight = computed(() =>
+  typeof props.height === 'number' && Number.isFinite(props.height) && props.height > 0
+    ? props.height
+    : 200,
+);
+
 defineExpose({
   /**
    * 获取底层 QRCodeStyling 实例。
@@ -233,9 +250,13 @@ defineExpose({
     <div
       ref="qrContainerRef"
       class="at-qrcode__canvas"
+      role="img"
+      :aria-label="`二维码 ${value}`"
       :style="{
-        width: `${width}px`,
-        height: `${height}px`,
+        width: `${safeWidth}px`,
+        height: `${safeHeight}px`,
+        maxWidth: '100%',
+        aspectRatio: `${safeWidth} / ${safeHeight}`,
       }"
     />
 
@@ -269,6 +290,7 @@ defineExpose({
   align-items: center;
   justify-content: center;
   position: relative;
+  max-width: 100%;
   box-sizing: border-box;
 }
 
@@ -277,7 +299,16 @@ defineExpose({
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: var(--at-border-radius-base, 4px);
+  max-width: 100%;
+  background-color: var(--at-qrcode-surface, #ffffff);
+  border-radius: var(--at-qrcode-radius, 6px);
+}
+
+.at-qrcode__canvas :deep(canvas),
+.at-qrcode__canvas :deep(svg) {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
 }
 
 .at-qrcode__loading,
@@ -287,18 +318,20 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--at-bg-color-overlay, rgba(255, 255, 255, 0.85));
-  font-size: var(--at-font-size-small, 12px);
+  background-color: var(--at-qrcode-overlay-bg, rgba(255, 255, 255, 0.88));
+  border-radius: var(--at-qrcode-radius, 6px);
+  font-size: 12px;
 }
 
 .at-qrcode__loading-text {
-  color: var(--at-text-color-secondary, #64748b);
+  color: var(--at-qrcode-text-color, #475569);
 }
 
 .at-qrcode__error-msg {
-  color: var(--at-color-danger, #ef4444);
+  color: var(--at-qrcode-error-color, #dc2626);
   padding: 4px 8px;
   text-align: center;
+  line-height: 1.4;
 }
 
 .at-qrcode__center-overlay {
@@ -309,19 +342,20 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--at-bg-color-overlay, #ffffff);
-  border-radius: var(--at-border-radius-base, 4px);
+  background-color: var(--at-qrcode-badge-bg, #ffffff);
+  border-radius: var(--at-qrcode-radius, 6px);
   padding: 4px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   pointer-events: none;
 }
 
 .at-qrcode__extra {
   margin-top: 8px;
-  font-size: var(--at-font-size-base, 14px);
-  color: var(--at-text-color-primary, #1e293b);
+  font-size: 14px;
+  color: var(--at-qrcode-extra-color, #1e293b);
   display: flex;
   flex-direction: column;
   align-items: center;
+  max-width: 100%;
 }
 </style>

@@ -183,30 +183,38 @@ function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
 }
 
+/** 禁止合并的原型链危险键集合 */
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
- * 递归深度合并对象。
+ * 递归深度合并对象，内置原型链污染防御。
  *
  * @param target 目标对象
  * @param source 源对象
  * @returns 合并后的目标对象
  */
 function deepMerge<T extends Record<string, unknown>>(target: T, source?: Partial<T>): T {
-  if (!source) {
+  if (!source || typeof source !== 'object') {
     return target;
   }
-  for (const key of Object.keys(source) as (keyof T)[]) {
-    const val = source[key];
+  for (const key of Object.keys(source)) {
+    if (DANGEROUS_KEYS.has(key)) {
+      continue;
+    }
+    const typedKey = key as keyof T;
+    const val = source[typedKey];
+    const current = target[typedKey];
     if (
       val &&
       typeof val === 'object' &&
       !Array.isArray(val) &&
-      target[key] &&
-      typeof target[key] === 'object' &&
-      !Array.isArray(target[key])
+      current &&
+      typeof current === 'object' &&
+      !Array.isArray(current)
     ) {
-      deepMerge(target[key] as Record<string, unknown>, val as Record<string, unknown>);
+      deepMerge(current as Record<string, unknown>, val as Record<string, unknown>);
     } else if (val !== undefined) {
-      target[key] = val as T[keyof T];
+      target[typedKey] = val as T[keyof T];
     }
   }
   return target;
@@ -223,7 +231,10 @@ export function resolveQRCodePreset(
   preset: QRCodePreset = 'standard',
   overrides?: Partial<QRCodeOptions>,
 ): QRCodeOptions {
-  const basePreset = QR_CODE_PRESETS[preset] || QR_CODE_PRESETS.standard;
+  const basePreset =
+    typeof preset === 'string' && Object.hasOwn(QR_CODE_PRESETS, preset)
+      ? QR_CODE_PRESETS[preset]
+      : QR_CODE_PRESETS.standard;
   const cloned = deepClone(basePreset);
 
   if (!overrides) {

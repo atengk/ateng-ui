@@ -10,17 +10,18 @@ import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   AtengCodeScanner,
+  playSuccessFeedback,
   type ScanMode,
   type ScannerFacingMode,
   type ScanResult,
   type ScannerCameraDevice,
 } from '@atengk/barcode-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 
 const scanMode = ref<ScanMode>('all');
 const facingMode = ref<ScannerFacingMode>('environment');
 const selectedCameraId = ref<string>('');
 const fps = ref(10);
-const autoStart = ref(true);
 const showLaser = ref(true);
 const showControls = ref(true);
 
@@ -30,7 +31,7 @@ const scannerRef = ref<InstanceType<typeof AtengCodeScanner> | null>(null);
 interface HistoryRecord {
   id: string;
   text: string;
-  format?: string;
+  format: string;
   time: string;
 }
 
@@ -58,7 +59,7 @@ const handleScan = (result: ScanResult) => {
 };
 
 const handleError = (err: Error) => {
-  ElMessage.error(`扫码异常: ${err.message}`);
+  ElMessage.warning(`扫码提示: ${err.message}`);
 };
 
 const clearHistory = () => {
@@ -75,33 +76,47 @@ const copyText = async (text: string) => {
   }
 };
 
-// 离线模拟注入扫码事件（用于在无摄像头的工控机/PC 端体验）
+const handleStartStop = async () => {
+  if (!scannerRef.value) return;
+  try {
+    if (scannerRef.value.isScanning) {
+      await scannerRef.value.stop();
+    } else {
+      await scannerRef.value.start();
+    }
+  } catch {
+    // 错误已通过 @error 提示
+  }
+};
+
+const handleFlipCamera = async () => {
+  if (!scannerRef.value) return;
+  await scannerRef.value.flipCamera();
+  facingMode.value = scannerRef.value.activeFacingMode;
+};
+
 const simulateScan = (sampleText: string, formatName: string) => {
-  handleScan({
-    text: sampleText,
-    format: formatName,
-  });
+  playSuccessFeedback({ sound: true, vibrate: false });
+  handleScan({ text: sampleText, format: formatName });
 };
 </script>
 
 <template>
   <div class="camera-scanner-view">
-    <!-- 头部说明卡片 -->
     <el-card shadow="never" class="overview-card">
       <div class="overview-header">
-        <div>
+        <div class="overview-text">
           <h2 class="title">摄像头扫码器按需懒加载与长宽比构型自适应</h2>
           <p class="subtitle">
-            底层 <code>html5-qrcode</code> 强制通过异步动态
-            <code>import()</code> 按需懒加载，未挂载扫码器时 <code>0 字节</code> 打入主产物；支持
-            <code>barcode</code> 狭长宽屏（2.8:1）构型算法收敛与正方形二维码自适应，
-            切入后台自动暂停释放摄像头硬件轨道，根除发热与指示灯常亮。
+            底层 <code>html5-qrcode</code> 强制通过动态
+            <code>import()</code> 按需懒加载，未启用扫码时 <code>0 字节</code> 打入主产物；支持
+            <code>barcode</code> 2.8:1 狭长取景框与 1:1 二维码自适应，切入后台自动停轨防发热。
           </p>
         </div>
         <div class="overview-tags">
           <el-tag type="success" effect="dark">动态 import 懒加载</el-tag>
-          <el-tag type="primary">2.8:1 狭长构型自适应</el-tag>
-          <el-tag type="warning">硬件生命周期守卫</el-tag>
+          <el-tag type="primary">2.8:1 狭长构型</el-tag>
+          <el-tag type="warning">后台自动释放</el-tag>
         </div>
       </div>
     </el-card>
@@ -111,14 +126,15 @@ const simulateScan = (sampleText: string, formatName: string) => {
       <el-card shadow="never" class="scanner-card">
         <template #header>
           <div class="card-header">
-            <span class="card-title">📷 实时摄像头取景视口</span>
-            <div class="header-actions">
-              <el-radio-group v-model="scanMode" size="small">
-                <el-radio-button value="all">全模式</el-radio-button>
-                <el-radio-button value="barcode">一维条码 (2.8:1 宽屏)</el-radio-button>
-                <el-radio-button value="qr-code">二维码 (1:1 方框)</el-radio-button>
-              </el-radio-group>
-            </div>
+            <span class="title-with-icon card-title">
+              <SampleIcon name="camera" :size="16" />
+              <span>实时摄像头取景视口</span>
+            </span>
+            <el-radio-group v-model="scanMode" size="small" class="wrap-group">
+              <el-radio-button value="all">全模式</el-radio-button>
+              <el-radio-button value="barcode">一维码 (2.8:1)</el-radio-button>
+              <el-radio-button value="qr-code">二维码 (1:1)</el-radio-button>
+            </el-radio-group>
           </div>
         </template>
 
@@ -129,7 +145,7 @@ const simulateScan = (sampleText: string, formatName: string) => {
             :facing-mode="facingMode"
             :camera-id="selectedCameraId || undefined"
             :fps="fps"
-            :auto-start="autoStart"
+            :auto-start="false"
             :show-laser="showLaser"
             :show-controls="showControls"
             @scan="handleScan"
@@ -138,25 +154,32 @@ const simulateScan = (sampleText: string, formatName: string) => {
           >
             <template #error="{ error: err }">
               <div class="custom-error">
-                <span class="error-emoji">📹</span>
+                <SampleIcon name="warning" :size="32" class="error-icon" />
                 <p class="error-title">摄像头启动受阻</p>
                 <p class="error-desc">{{ err.message }}</p>
-                <el-button size="small" type="primary" plain @click="scannerRef?.start()">
+                <el-button size="small" type="primary" plain @click="handleStartStop">
                   重试启动
                 </el-button>
               </div>
             </template>
           </AtengCodeScanner>
+          <div
+            v-if="!scannerRef?.isScanning && !scannerRef?.error && !scannerRef?.isLoading"
+            class="idle-hint"
+          >
+            <SampleIcon name="camera" :size="20" />
+            <span>按需模式已就绪，点击下方「启动采集」申请摄像头，或使用右侧模拟脉冲体验</span>
+          </div>
         </div>
 
-        <!-- 外部扩展控制工具条 -->
         <div class="scanner-quick-tools">
           <el-button
             size="small"
             :type="scannerRef?.isScanning ? 'danger' : 'success'"
-            @click="scannerRef?.isScanning ? scannerRef.stop() : scannerRef?.start()"
+            @click="handleStartStop"
           >
-            {{ scannerRef?.isScanning ? '⏹ 停止采集' : '▶ 启动采集' }}
+            <SampleIcon :name="scannerRef?.isScanning ? 'stop' : 'play'" :size="14" />
+            <span>{{ scannerRef?.isScanning ? '停止采集' : '启动采集' }}</span>
           </el-button>
 
           <el-button
@@ -164,7 +187,8 @@ const simulateScan = (sampleText: string, formatName: string) => {
             :disabled="!scannerRef?.isScanning"
             @click="scannerRef?.isPaused ? scannerRef.resume() : scannerRef?.pause()"
           >
-            {{ scannerRef?.isPaused ? '▶ 恢复扫描' : '⏸ 暂停帧' }}
+            <SampleIcon :name="scannerRef?.isPaused ? 'play' : 'pause'" :size="14" />
+            <span>{{ scannerRef?.isPaused ? '恢复扫描' : '暂停帧' }}</span>
           </el-button>
 
           <el-button
@@ -173,11 +197,13 @@ const simulateScan = (sampleText: string, formatName: string) => {
             :type="scannerRef?.torchActive ? 'warning' : 'default'"
             @click="scannerRef?.toggleTorch()"
           >
-            {{ scannerRef?.torchActive ? '💡 关闭手电筒' : '💡 开启补光灯' }}
+            <SampleIcon name="torch" :size="14" />
+            <span>{{ scannerRef?.torchActive ? '关闭补光灯' : '开启补光灯' }}</span>
           </el-button>
 
-          <el-button size="small" @click="scannerRef?.flipCamera()">
-            🔄 翻转镜头 ({{ facingMode === 'environment' ? '后置' : '前置' }})
+          <el-button size="small" @click="handleFlipCamera">
+            <SampleIcon name="flip" :size="14" />
+            <span>翻转镜头 ({{ facingMode === 'environment' ? '后置' : '前置' }})</span>
           </el-button>
         </div>
       </el-card>
@@ -186,7 +212,10 @@ const simulateScan = (sampleText: string, formatName: string) => {
       <div class="side-panel">
         <el-card shadow="never" class="settings-card">
           <template #header>
-            <span class="card-title">⚙️ 构型参数与硬件控制</span>
+            <span class="title-with-icon card-title">
+              <SampleIcon name="sliders" :size="16" />
+              <span>构型参数与硬件控制</span>
+            </span>
           </template>
 
           <el-form label-position="top" size="small">
@@ -194,7 +223,7 @@ const simulateScan = (sampleText: string, formatName: string) => {
               <el-select
                 v-model="selectedCameraId"
                 placeholder="自动选择主摄"
-                style="width: 100%"
+                class="w-full"
                 :disabled="availableCameras.length === 0"
               >
                 <el-option
@@ -205,46 +234,38 @@ const simulateScan = (sampleText: string, formatName: string) => {
                 />
               </el-select>
               <div class="form-hint">
-                已探测可用摄像头: {{ availableCameras.length }} 个 (无硬件时优雅降级为空列表)
+                已探测可用摄像头: {{ availableCameras.length }} 个（无硬件时优雅降级为空列表）
               </div>
             </el-form-item>
 
-            <el-row :gutter="12">
-              <el-col :span="12">
-                <el-form-item label="默认镜头朝向">
-                  <el-select v-model="facingMode" style="width: 100%">
-                    <el-option label="后置主摄 (environment)" value="environment" />
-                    <el-option label="前置镜头 (user)" value="user" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="采样帧率 (FPS)">
-                  <el-input-number v-model="fps" :min="5" :max="30" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <div class="form-grid">
+              <el-form-item label="默认镜头朝向">
+                <el-select v-model="facingMode" class="w-full">
+                  <el-option label="后置主摄" value="environment" />
+                  <el-option label="前置镜头" value="user" />
+                </el-select>
+              </el-form-item>
 
-            <el-row :gutter="12">
-              <el-col :span="12">
-                <el-form-item label="激光扫描线动画">
-                  <el-switch v-model="showLaser" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="内建悬浮工具栏">
-                  <el-switch v-model="showControls" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+              <el-form-item label="采样帧率 (FPS)">
+                <el-input-number v-model="fps" :min="5" :max="30" class="w-full" />
+              </el-form-item>
 
-            <el-divider content-position="left">模拟扫码脉冲 (无摄像头时验证)</el-divider>
+              <el-form-item label="激光扫描线">
+                <el-switch v-model="showLaser" />
+              </el-form-item>
+
+              <el-form-item label="内建工具栏">
+                <el-switch v-model="showControls" />
+              </el-form-item>
+            </div>
+
+            <el-divider content-position="left">离线模拟扫码脉冲</el-divider>
             <div class="simulation-btns">
               <el-button
                 size="small"
                 plain
                 type="primary"
-                @click="simulateScan('6901234567890', 'EAN_13')"
+                @click="simulateScan('6901234567892', 'EAN_13')"
               >
                 模拟 EAN-13 商品码
               </el-button>
@@ -260,7 +281,7 @@ const simulateScan = (sampleText: string, formatName: string) => {
                 size="small"
                 plain
                 type="warning"
-                @click="simulateScan('ITF-14-1234567890', 'ITF_14')"
+                @click="simulateScan('10012345678902', 'ITF_14')"
               >
                 模拟 ITF-14 箱码
               </el-button>
@@ -268,11 +289,13 @@ const simulateScan = (sampleText: string, formatName: string) => {
           </el-form>
         </el-card>
 
-        <!-- 扫码流水线记录列表 -->
         <el-card shadow="never" class="history-card">
           <template #header>
             <div class="card-header">
-              <span class="card-title">📋 扫码识别流水线 ({{ scanHistory.length }})</span>
+              <span class="title-with-icon card-title">
+                <SampleIcon name="pipeline" :size="16" />
+                <span>识别流水线 ({{ scanHistory.length }})</span>
+              </span>
               <el-button
                 size="small"
                 link
@@ -286,7 +309,7 @@ const simulateScan = (sampleText: string, formatName: string) => {
           </template>
 
           <div v-if="scanHistory.length === 0" class="empty-history">
-            暂无扫码数据，请将条码对准取景框或点击上方模拟扫码按钮
+            暂无扫码数据，请启动采集或点击模拟按钮
           </div>
 
           <div v-else class="history-list">
@@ -316,59 +339,67 @@ const simulateScan = (sampleText: string, formatName: string) => {
   gap: 16px;
 }
 
-.overview-card {
-  border-radius: 8px;
+.overview-card,
+.scanner-card,
+.settings-card,
+.history-card {
+  border-radius: 10px;
+  min-width: 0;
 }
 
 .overview-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
+}
+
+.overview-text {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 .title {
   font-size: 18px;
   font-weight: 600;
-  margin: 0 0 8px 0;
+  margin: 0 0 6px;
   color: var(--el-text-color-primary);
 }
 
 .subtitle {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--el-text-color-secondary);
   margin: 0;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .subtitle code {
   background: var(--el-fill-color);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: monospace;
+  color: var(--el-color-primary);
 }
 
 .overview-tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  flex-shrink: 0;
 }
 
 .main-layout {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
   gap: 16px;
   align-items: start;
 }
 
-.scanner-card {
-  border-radius: 8px;
-}
-
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 
 .card-title {
@@ -376,41 +407,83 @@ const simulateScan = (sampleText: string, formatName: string) => {
   font-size: 15px;
 }
 
-.scanner-container {
+.title-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wrap-group {
   display: flex;
+  flex-wrap: wrap;
+}
+
+.scanner-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   background-color: var(--el-fill-color-darker);
-  border-radius: 8px;
-  min-height: 380px;
+  border-radius: 10px;
+  min-height: 320px;
   padding: 16px;
   overflow: hidden;
+}
+
+.idle-hint {
+  position: absolute;
+  inset: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  pointer-events: none;
 }
 
 .scanner-quick-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 16px;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
   border-top: 1px dashed var(--el-border-color);
+}
+
+.scanner-quick-tools :deep(.el-button) {
+  margin-left: 0;
+}
+
+.scanner-quick-tools :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .side-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
-.settings-card,
-.history-card {
-  border-radius: 8px;
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
 }
 
 .form-hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   margin-top: 4px;
+  line-height: 1.4;
 }
 
 .simulation-btns {
@@ -419,8 +492,12 @@ const simulateScan = (sampleText: string, formatName: string) => {
   gap: 8px;
 }
 
+.simulation-btns :deep(.el-button) {
+  margin-left: 0;
+}
+
 .empty-history {
-  padding: 32px 16px;
+  padding: 28px 14px;
   text-align: center;
   color: var(--el-text-color-placeholder);
   font-size: 13px;
@@ -430,7 +507,7 @@ const simulateScan = (sampleText: string, formatName: string) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 280px;
+  max-height: 260px;
   overflow-y: auto;
 }
 
@@ -459,21 +536,23 @@ const simulateScan = (sampleText: string, formatName: string) => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .item-text {
-  font-family: monospace;
-  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
   word-break: break-all;
 }
 
 .custom-error {
-  padding: 24px;
+  padding: 20px;
   text-align: center;
+  color: #f8fafc;
 }
 
-.error-emoji {
-  font-size: 36px;
+.error-icon {
+  color: #fca5a5;
 }
 
 .error-title {
@@ -483,14 +562,25 @@ const simulateScan = (sampleText: string, formatName: string) => {
 }
 
 .error-desc {
-  font-size: 13px;
-  color: var(--el-color-danger);
-  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: #fca5a5;
+  margin: 0 0 12px;
+  word-break: break-all;
+}
+
+.w-full {
+  width: 100%;
 }
 
 @media (max-width: 992px) {
   .main-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

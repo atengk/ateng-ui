@@ -73,7 +73,7 @@ export {
 } from './directives/vHardwareScannerReceiver';
 
 // 校验工具
-export { validateBarcode } from './utils/validator';
+export { validateBarcode, computeBarcodeCheckDigit } from './utils/validator';
 
 // 格式化管道与图像导出工具
 export { formatEan13, formatItf14, formatCode128Grouped, formatIsbn } from './utils/formatter';

@@ -58,6 +58,30 @@ function resolveQRCodeElement(
 }
 
 /**
+ * 清洗下载文件名，移除路径分隔符与非法控制字符。
+ */
+function sanitizeFileName(rawName: string | undefined, fallback = 'qrcode'): string {
+  const withoutControls = Array.from(rawName ?? '')
+    .filter(ch => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) !== 0x7f)
+    .join('');
+  const cleaned = withoutControls
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * 钳制有限数值至安全区间。
+ */
+function clampFiniteNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
  * 将 SVG 元素转译为离屏 Canvas，便于导出为点阵位图（PNG/JPEG/Blob）。
  *
  * @param svgElement SVG 根节点
@@ -83,10 +107,24 @@ function svgToCanvas(
     const img = new Image();
     img.crossOrigin = 'anonymous';
 
-    img.onload = () => {
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
       URL.revokeObjectURL(url);
-      const width = (svgElement.clientWidth || img.width || 300) * scale;
-      const height = (svgElement.clientHeight || img.height || 300) * scale;
+    };
+
+    img.onload = () => {
+      cleanup();
+      const attrW = Number.parseFloat(svgElement.getAttribute('width') || '');
+      const attrH = Number.parseFloat(svgElement.getAttribute('height') || '');
+      const baseW =
+        svgElement.clientWidth || img.width || (Number.isFinite(attrW) && attrW > 0 ? attrW : 300);
+      const baseH =
+        svgElement.clientHeight ||
+        img.height ||
+        (Number.isFinite(attrH) && attrH > 0 ? attrH : 300);
+      const width = Math.max(1, Math.round(baseW * scale));
+      const height = Math.max(1, Math.round(baseH * scale));
 
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -108,7 +146,7 @@ function svgToCanvas(
     };
 
     img.onerror = () => {
-      URL.revokeObjectURL(url);
+      cleanup();
       reject(new Error('SVG 栅格化转译图像加载失败'));
     };
 
@@ -133,8 +171,8 @@ function scaleCanvas(
     return sourceCanvas;
   }
 
-  const width = sourceCanvas.width * scale;
-  const height = sourceCanvas.height * scale;
+  const width = Math.max(1, Math.round((sourceCanvas.width || 1) * scale));
+  const height = Math.max(1, Math.round((sourceCanvas.height || 1) * scale));
 
   const targetCanvas = document.createElement('canvas');
   targetCanvas.width = width;
@@ -169,15 +207,19 @@ export async function exportQRCodeAsImage(
   }
 
   const format: QRCodeExportFormat = options.format || 'png';
-  const quality = options.quality ?? 0.92;
-  const scale = options.scale ?? 1;
+  const quality = clampFiniteNumber(options.quality, 0.92, 0.1, 1);
+  const scale = clampFiniteNumber(options.scale, 1, 0.5, 8);
   const background = format === 'jpeg' ? options.background || '#ffffff' : options.background;
 
   // 1. 若要求导出 SVG
   if (format === 'svg') {
     if (element instanceof SVGElement) {
+      const svgClone = element.cloneNode(true) as SVGElement;
+      if (!svgClone.getAttribute('xmlns')) {
+        svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      }
       const serializer = new XMLSerializer();
-      const svgText = serializer.serializeToString(element);
+      const svgText = serializer.serializeToString(svgClone);
       return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
     }
     throw new Error('当前二维码为 Canvas 渲染模式，不支持无损导出为矢量 SVG');
@@ -225,7 +267,8 @@ export async function downloadQRCodeImage(
 ): Promise<void> {
   const format = options.format || 'png';
   const ext = format === 'blob' ? 'png' : format;
-  const filename = `${options.filename || 'qrcode'}.${ext}`;
+  const safeBaseName = sanitizeFileName(options.filename, 'qrcode');
+  const filename = `${safeBaseName}.${ext}`;
 
   const result = await exportQRCodeAsImage(target, options);
 
@@ -245,10 +288,9 @@ export async function downloadQRCodeImage(
   document.body.removeChild(anchor);
 
   if (blobUrl) {
+    const urlToRevoke = blobUrl;
     setTimeout(() => {
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-      }
+      URL.revokeObjectURL(urlToRevoke);
     }, 100);
   }
 }

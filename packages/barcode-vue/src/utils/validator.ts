@@ -74,6 +74,42 @@ function validateItf14Checksum(digits: string): boolean {
 }
 
 /**
+ * 计算 GS1 模 10 加权校验位（支持 EAN-13 / EAN-8 / UPC-A / ITF-14）。
+ *
+ * @param digits 不含校验位（或完整）的纯数字字符串
+ * @param format 目标格式
+ * @returns 计算得到的 0-9 校验位数字；输入不合法时返回 null
+ */
+export function computeBarcodeCheckDigit(
+  digits: string,
+  format: 'EAN13' | 'EAN8' | 'UPC' | 'ITF14',
+): number | null {
+  if (typeof digits !== 'string') {
+    return null;
+  }
+  const clean = digits.replace(/\s+/g, '');
+  const expectedBaseLength =
+    format === 'EAN13' ? 12 : format === 'EAN8' ? 7 : format === 'UPC' ? 11 : 13;
+
+  if (
+    !/^\d+$/.test(clean) ||
+    (clean.length !== expectedBaseLength && clean.length !== expectedBaseLength + 1)
+  ) {
+    return null;
+  }
+
+  const body = clean.slice(0, expectedBaseLength);
+  let sum = 0;
+  for (let i = 0; i < body.length; i++) {
+    const n = Number.parseInt(body.charAt(i), 10);
+    // GS1 规则：从右侧校验位相邻位起权重交替为 3, 1, 3, 1...
+    const fromRight = body.length - i;
+    sum += fromRight % 2 === 1 ? n * 3 : n;
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+/**
  * 前置校验条码字符串是否符合指定的一维码格式规则。
  *
  * @param value 条码原始字符
@@ -84,8 +120,8 @@ export function validateBarcode(
   value: string | undefined | null,
   format: BarcodeFormat = 'CODE128',
 ): BarcodeValidationResult {
-  // 1. 空安全保底拦截
-  if (value === undefined || value === null || value.trim() === '') {
+  // 1. 空安全保底拦截（同时防御运行期传入非字符串）
+  if (typeof value !== 'string' || value.trim() === '') {
     return {
       valid: false,
       message: '条码内容不能为空',
@@ -160,7 +196,7 @@ export function validateBarcode(
     }
 
     case 'CODE39': {
-      // CODE39 支持 0-9, A-Z, 常见符号空格, -$%./+
+      // CODE39 支持 0-9, A-Z, 常见符号空格, -$%./+*
       if (!/^[0-9A-Z\s\-.$/+%*]+$/.test(raw)) {
         return {
           valid: false,
@@ -190,6 +226,17 @@ export function validateBarcode(
       return { valid: true, normalizedValue: raw };
     }
 
+    case 'MSI':
+    case 'MSI10':
+    case 'MSI11':
+    case 'MSI1010':
+    case 'MSI1110': {
+      if (!/^\d+$/.test(raw)) {
+        return { valid: false, message: `${format} 格式必须为纯数字` };
+      }
+      return { valid: true, normalizedValue: raw };
+    }
+
     case 'CODE128C': {
       if (!/^\d+$/.test(raw) || raw.length % 2 !== 0) {
         return { valid: false, message: 'CODE128C 必须为偶数位纯数字' };
@@ -198,8 +245,14 @@ export function validateBarcode(
     }
 
     case 'pharmacode': {
+      if (!/^\d+$/.test(raw)) {
+        return {
+          valid: false,
+          message: 'Pharmacode 必须为介于 3 到 131070 之间的正整数',
+        };
+      }
       const num = Number.parseInt(raw, 10);
-      if (Number.isNaN(num) || !/^\d+$/.test(raw) || num < 3 || num > 131070) {
+      if (!Number.isSafeInteger(num) || num < 3 || num > 131070) {
         return {
           valid: false,
           message: 'Pharmacode 必须为介于 3 到 131070 之间的正整数',

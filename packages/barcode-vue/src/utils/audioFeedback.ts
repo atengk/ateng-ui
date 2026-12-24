@@ -115,9 +115,21 @@ export function playScanBeep(options?: BeepOptions): void {
       ctx.resume().catch(() => {});
     }
 
-    const freq = options?.frequency ?? 880;
-    const duration = (options?.durationMs ?? 120) / 1000;
-    const maxGain = options?.gain ?? 0.15;
+    const rawFreq = options?.frequency;
+    const freq =
+      typeof rawFreq === 'number' && Number.isFinite(rawFreq)
+        ? Math.min(4000, Math.max(80, rawFreq))
+        : 880;
+    const rawDurationMs = options?.durationMs;
+    const duration =
+      (typeof rawDurationMs === 'number' && Number.isFinite(rawDurationMs)
+        ? Math.min(1000, Math.max(10, rawDurationMs))
+        : 120) / 1000;
+    const rawGain = options?.gain;
+    const maxGain =
+      typeof rawGain === 'number' && Number.isFinite(rawGain)
+        ? Math.min(1, Math.max(0.002, rawGain))
+        : 0.15;
     const now = ctx.currentTime;
 
     const oscillator = ctx.createOscillator();

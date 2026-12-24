@@ -1,697 +1,479 @@
 # @atengk/barcode-vue 条码、艺术二维码与动态扫码套件
 
-> 面向现代 Web 应用、仓储物流（WMS/TMS）、零售收银、智能制造与标签单据套打的工业级条码、艺术二维码与动态扫码基础设施，纯 Vue 3 驱动，四层洋葱拓扑之 L2 专用能力/领域扩展层。
+> 面向现代 Web 应用、仓储物流（WMS/TMS）、零售收银、智能制造与标签单据套打的工业级条码、艺术二维码与动态扫码基础设施，纯 Vue 3 驱动，归属于四层洋葱拓扑之 L2 专用能力/领域扩展层，并提供零一维码与扫码依赖的轻量纯二维码子路径 `@atengk/barcode-vue/qrcode`。
 
 ---
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| API 分类           | 导出符号 / 名称               | 契约形态   | 核心职责与业务能力                                                                       | 源码位置 / 关键出口                                                                          |
-| :----------------- | :---------------------------- | :--------- | :--------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
-| **表现容器组件**   | `AtengBarcode`                | SFC 组件   | 一维条码表现容器，支持 SVG/Canvas 双模、前置防崩溃校验、文本分组排版与优雅降级插槽       | [`src/components/AtengBarcode.vue`](./src/components/AtengBarcode.vue)                       |
-| **表现容器组件**   | `AtengQRCode`                 | SFC 组件   | 艺术二维码统领容器，内置 6 大企业级主题预设、Logo 自动升阻保护、CORS 预检与高分屏防模糊  | [`src/components/AtengQRCode.vue`](./src/components/AtengQRCode.vue)                         |
-| **表现容器组件**   | `AtengCodeScanner`            | SFC 组件   | 摄像头与本地图像扫码容器，按需动态懒加载底层引擎、2.8:1 狭长取景框自适应、后台防发热释放 | [`src/components/AtengCodeScanner.vue`](./src/components/AtengCodeScanner.vue)               |
-| **表现容器组件**   | `AtengCodeScannerModal`       | SFC 组件   | 轻量级脱壳扫码弹窗，纯原生 CSS 变量 + Vue Teleport 驱动，半透明毛玻璃遮罩、自愈关闭      | [`src/components/AtengCodeScannerModal.vue`](./src/components/AtengCodeScannerModal.vue)     |
-| **无头状态机**     | `useBarcode`                  | Composable | 一维条码纯无状态无头状态机，提供离线校验、SVG/Canvas 渲染上下文提取、格式化与图像导出    | [`src/composables/useBarcode.ts`](./src/composables/useBarcode.ts)                           |
-| **无头状态机**     | `useQRCode`                   | Composable | 艺术二维码无头状态机，提供企业预设合成、Logo 跨域防污损加载、纠错级别自动提升与图像导出  | [`src/composables/useQRCode.ts`](./src/composables/useQRCode.ts)                             |
-| **无头状态机**     | `useCodeScanner`              | Composable | 摄像头与本地文件解码无头状态机，按需动态加载引擎、视频流受管生命周期、连续过机去重冷却   | [`src/composables/useCodeScanner.ts`](./src/composables/useCodeScanner.ts)                   |
-| **无头状态机**     | `useHardwareScanner`          | Composable | 手持物理扫码枪无头状态机，< 30ms 击键时序聚类分析、Form Guard 表单防污染守卫             | [`src/composables/useHardwareScanner.ts`](./src/composables/useHardwareScanner.ts)           |
-| **校验与排版管线** | `validateBarcode`             | Function   | 一维条码前置离线防崩溃校验算法，严格校验 EAN-13、CODE39、ITF-14 格式与校验码             | [`src/utils/validator.ts`](./src/utils/validator.ts)                                         |
-| **校验与排版管线** | `formatEan13`                 | Function   | EAN-13 / GS1 零售条码人眼防错文本分组格式化管道（1-6-6 或 3-4-4-2）                      | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
-| **校验与排版管线** | `formatCustomGrouping`        | Function   | 通用自定义数字分段格式化工具（支持 `[4, 4, 4]` 等分组规则）                              | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
-| **安全与保护守卫** | `clampLogoSize`               | Function   | 二维码 Logo 面积硬限制管道（强制收敛在 10%~25% 安全阈值内）                              | [`src/utils/logoGuard.ts`](./src/utils/logoGuard.ts)                                         |
-| **安全与保护守卫** | `elevateErrorCorrectionLevel` | Function   | 二维码 Logo 容错级别动态智能提升算法（含 Logo 时自动由 L/M 升阶至 Q/H）                  | [`src/utils/logoGuard.ts`](./src/utils/logoGuard.ts)                                         |
-| **安全与保护守卫** | `CorsImageGuard`              | Class      | 外部图片跨域安全预检防污损加载器，注入 `anonymous` 凭证并提供 SVG 优雅占位降级           | [`src/utils/corsGuard.ts`](./src/utils/corsGuard.ts)                                         |
-| **导出与原生反馈** | `exportBarcodeAsImage`        | Function   | 一维码矢量 SVG / Canvas 栅格转 PNG/JPEG/WEBP 图像导出工具                                | [`src/utils/exporter.ts`](./src/utils/exporter.ts)                                           |
-| **导出与原生反馈** | `exportQRCodeAsImage`         | Function   | 艺术二维码高保真图像导出工具（支持 SVG / PNG / WEBP / JPEG）                             | [`src/utils/exporter.ts`](./src/utils/exporter.ts)                                           |
-| **导出与原生反馈** | `ScannerAudioFeedback`        | Object     | 基于原生 Web Audio API 动态合成 880Hz 短促蜂鸣音与设备震动反馈，零静态 MP3 依赖          | [`src/utils/audio.ts`](./src/utils/audio.ts)                                                 |
-| **响应式指令**     | `vHardwareScannerReceiver`    | Directive  | 物理扫码枪定向靶向注入指令，指定唯一有效输入框，隔离页面其他元素焦点                     | [`src/directives/vHardwareScannerReceiver.ts`](./src/directives/vHardwareScannerReceiver.ts) |
-| **核心类型契约**   | `BarcodeFormat`               | Type       | 支持的一维条码格式类型联合（`'CODE128' \| 'EAN13' \| 'CODE39' \| ...`）                  | [`src/types/barcode.ts`](./src/types/barcode.ts)                                             |
-| **核心类型契约**   | `QRCodePreset`                | Type       | 企业级艺术二维码主题预设联合（`'standard' \| 'industrial' \| 'tech-blue' \| ...`）       | [`src/types/qrcode.ts`](./src/types/qrcode.ts)                                               |
-| **核心类型契约**   | `ScannerConfig`               | Interface  | 摄像头运行态配置项（扫码格式过滤、取景框构型、同码去重冷却、音频震动）                   | [`src/types/scanner.ts`](./src/types/scanner.ts)                                             |
-| **核心类型契约**   | `HardwareScannerOptions`      | Interface  | 手持扫码枪监听器选项（击键间隔阈值、前缀后缀、防表单污染守卫、目标容器）                 | [`src/types/hardware.ts`](./src/types/hardware.ts)                                           |
+| API 分类           | 导出符号 / 名称                                                                                                                    | 出口子路径       | 契约形态         | 核心职责与业务能力                                                                       | 源码位置                                                                                     |
+| :----------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :--------------- | :--------------- | :--------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| **表现容器组件**   | `AtengBarcode`                                                                                                                     | `.`              | SFC 组件         | 一维条码表现容器，SVG/Canvas 双模渲染、前置校验防崩溃、文本分组排版与降级 `#error` 插槽  | [`src/components/AtengBarcode.vue`](./src/components/AtengBarcode.vue)                       |
+| **表现容器组件**   | `AtengQRCode`                                                                                                                      | `.` / `./qrcode` | SFC 组件         | 艺术二维码容器，6 大企业主题预设、Logo 自动升阶、协议/CORS 守卫与 Retina DPR 自适应      | [`src/components/AtengQRCode.vue`](./src/components/AtengQRCode.vue)                         |
+| **表现容器组件**   | `AtengCodeScanner`                                                                                                                 | `.`              | SFC 组件         | 摄像头与本地图像扫码容器，动态懒加载引擎、自适应取景框、拖拽/粘贴解码与蜂鸣震动反馈      | [`src/components/AtengCodeScanner.vue`](./src/components/AtengCodeScanner.vue)               |
+| **表现容器组件**   | `AtengCodeScannerModal`                                                                                                            | `.`              | SFC 组件         | 轻量脱壳扫码弹窗，纯原生 CSS 变量 + Teleport，支持 `Esc` 关闭、焦点管理与扫码自愈关闭    | [`src/components/AtengCodeScannerModal.vue`](./src/components/AtengCodeScannerModal.vue)     |
+| **无头状态机**     | `useBarcode`                                                                                                                       | `.`              | Composable       | 一维条码无头状态机，提供离线校验、SVG/Canvas 绘制调度、失效残图清理与数值防卫            | [`src/composables/useBarcode.ts`](./src/composables/useBarcode.ts)                           |
+| **无头状态机**     | `useQRCode`                                                                                                                        | `.` / `./qrcode` | Composable       | 艺术二维码无头状态机，代际序号防异步竞态、`update(newOptions)` 增量合并与作用域自动清理  | [`src/composables/useQRCode.ts`](./src/composables/useQRCode.ts)                             |
+| **无头状态机**     | `useCodeScanner`                                                                                                                   | `.`              | Composable       | 摄像头与文件解码无头状态机，启动竞态防御、后台自动暂停、`decodeFile` 异常 DOM 确定性清理 | [`src/composables/useCodeScanner.ts`](./src/composables/useCodeScanner.ts)                   |
+| **无头状态机**     | `useHardwareScanner`                                                                                                               | `.`              | Composable       | 物理手持扫码枪无头监听器，支持 `MaybeRefOrGetter` 动态配置、脉冲聚类与表单防污染守卫     | [`src/composables/useHardwareScanner.ts`](./src/composables/useHardwareScanner.ts)           |
+| **校验与计算工具** | `validateBarcode`                                                                                                                  | `.`              | Function         | 离线格式前置校验（EAN/UPC/ITF/MSI/CODE128/CODE39/Pharmacode/Codabar）                    | [`src/utils/validator.ts`](./src/utils/validator.ts)                                         |
+| **校验与计算工具** | `computeBarcodeCheckDigit`                                                                                                         | `.`              | Function         | 计算 GS1 模 10 加权校验位（支持 `EAN13` / `EAN8` / `UPC` / `ITF14`）                     | [`src/utils/validator.ts`](./src/utils/validator.ts)                                         |
+| **展示格式化管道** | `formatEan13`                                                                                                                      | `.`              | Function         | 将 EAN-13 格式化为标准 `1-6-6` 展示结构                                                  | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
+| **展示格式化管道** | `formatItf14`                                                                                                                      | `.`              | Function         | 将 ITF-14 外箱码格式化为 `1-2-5-5-1` 展示结构                                            | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
+| **展示格式化管道** | `formatCode128Grouped`                                                                                                             | `.`              | Function         | 将通用一维码按指定步长分块加空格展示                                                     | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
+| **展示格式化管道** | `formatIsbn`                                                                                                                       | `.`              | Function         | 将 13 位图书条码格式化为标准 `ISBN-13` 结构                                              | [`src/utils/formatter.ts`](./src/utils/formatter.ts)                                         |
+| **预设与安全守卫** | `QR_CODE_PRESETS` / `resolveQRCodePreset`                                                                                          | `.` / `./qrcode` | Const / Fn       | 六大企业级预设字典与深拷贝合并管道（内置原型链危险键拦截）                               | [`src/constants/presets.ts`](./src/constants/presets.ts)                                     |
+| **预设与安全守卫** | `elevateErrorCorrectionLevel`                                                                                                      | `.` / `./qrcode` | Function         | 含 Logo 时将容错等级由 `L`/`M` 自动保底提升至 `Q`（非法值兜底防越界）                    | [`src/utils/corsGuard.ts`](./src/utils/corsGuard.ts)                                         |
+| **预设与安全守卫** | `clampLogoSize`                                                                                                                    | `.` / `./qrcode` | Function         | 限制 Logo 比例在安全区间（默认 `0.25`，上限 `0.30`，防御 `NaN`/`Infinity`）              | [`src/utils/corsGuard.ts`](./src/utils/corsGuard.ts)                                         |
+| **预设与安全守卫** | `loadSafeImage`                                                                                                                    | `.` / `./qrcode` | Function         | 图片协议白名单、恶意 SVG 嗅探、加载超时保护与 CORS 跨域预检                              | [`src/utils/corsGuard.ts`](./src/utils/corsGuard.ts)                                         |
+| **图像导出工具链** | `exportBarcodeAsImage` / `downloadBarcodeImage`                                                                                    | `.`              | Function         | 一维条码导出为 PNG/JPEG/SVG/Blob 及安全文件名下载（延迟回收临时 Blob URL）               | [`src/utils/export.ts`](./src/utils/export.ts)                                               |
+| **图像导出工具链** | `exportQRCodeAsImage` / `downloadQRCodeImage`                                                                                      | `.` / `./qrcode` | Function         | 二维码导出为 PNG/JPEG/SVG/Blob 及安全文件名下载（参数越界钳制与句柄清理）                | [`src/utils/exportQRCode.ts`](./src/utils/exportQRCode.ts)                                   |
+| **引擎加载与构型** | `loadHtml5Qrcode` / `resolveFormatsForScanMode` / `resolveAdaptiveQrBox`                                                           | `.`              | Function         | 按需懒加载 `html5-qrcode`（失败清缓存支持重试）、算法集收敛与最小 50px 取景框计算        | [`src/utils/scannerLoader.ts`](./src/utils/scannerLoader.ts)                                 |
+| **引擎测试桩**     | `setScannerEngineMock` / `resetScannerEngineMock`                                                                                  | `.`              | Function         | 供离线 Vitest 单测注入/还原模拟扫码引擎                                                  | [`src/utils/scannerLoader.ts`](./src/utils/scannerLoader.ts)                                 |
+| **原生音震反馈**   | `playScanBeep` / `triggerVibrate` / `playSuccessFeedback`                                                                          | `.`              | Function         | 纯 Web Audio 动态合成 880Hz 蜂鸣（参数钳制）与设备震动回馈                               | [`src/utils/audioFeedback.ts`](./src/utils/audioFeedback.ts)                                 |
+| **音震测试桩**     | `setAudioContextMock` / `resetAudioContextMock`                                                                                    | `.`              | Function         | 供离线 Vitest 单测注入/还原模拟 `AudioContext`                                           | [`src/utils/audioFeedback.ts`](./src/utils/audioFeedback.ts)                                 |
+| **靶向接收指令**   | `vHardwareScannerReceiver`                                                                                                         | `.`              | Directive        | 支持布尔值动态启停的物理扫码枪定向接收指令，自动剔除失效断连节点                         | [`src/directives/vHardwareScannerReceiver.ts`](./src/directives/vHardwareScannerReceiver.ts) |
+| **靶向辅助门面**   | `registerReceiver` / `unregisterReceiver` / `isReceiverElement` / `dispatchCodeToReceivers`                                        | `.`              | Function         | 管理靶向输入框集合并派发原生 `input` / `change` 事件                                     | [`src/directives/vHardwareScannerReceiver.ts`](./src/directives/vHardwareScannerReceiver.ts) |
+| **核心类型契约**   | `BarcodeFormat` / `BarcodeRenderOptions` / `BarcodeValidationResult` / `BarcodeExportFormat`                                       | `.`              | Type / Interface | 一维条码格式、渲染配置、校验结果与导出类型联合                                           | [`src/types.ts`](./src/types.ts)                                                             |
+| **核心类型契约**   | `QRCodePreset` / `QRCodeOptions` / `ExportQRCodeOptions` / `SafeImageResult`                                                       | `.` / `./qrcode` | Type / Interface | 艺术二维码预设、配置、导出与安全加载结果契约                                             | [`src/types/qrcode.ts`](./src/types/qrcode.ts)                                               |
+| **核心类型契约**   | `ScanMode` / `ScannerInteractionMode` / `ScanResult` / `StartScanOptions` / `AtengCodeScannerProps` / `AtengCodeScannerModalProps` | `.`              | Type / Interface | 摄像头扫码与脱壳弹窗强类型契约                                                           | [`src/types/scanner.ts`](./src/types/scanner.ts)                                             |
+| **核心类型契约**   | `HardwareScannerOptions` / `UseHardwareScannerReturn` / `HardwareScannerReceiverDirective`                                         | `.`              | Type / Interface | 物理扫码枪无头配置、返回值与指令契约                                                     | [`src/types/hardware.ts`](./src/types/hardware.ts)                                           |
 
 ---
 
 ## 1. 模块定位与 pnpm 坐标
 
-- **包名分发坐标**：`@atengk/barcode-vue`
-- **当前工程基线**：Vue `^3.5.0`，TypeScript `^5.6.0`（Strict Mode），tsup `8.x` 双模打包（ESM + CJS + DTS）
-- **拓扑归属**：**L2 专用能力/领域扩展层**。向下依赖 L0（`@atengk/core`）与 L1（`@atengk/vue`），**严禁直接反向依赖 L3（`@atengk/element-plus`）**。
+- **包名与子路径出口**：`@atengk/barcode-vue`（全量出口 `.`）、`@atengk/barcode-vue/qrcode`（轻量纯二维码出口，剥离 `jsbarcode` 与 `html5-qrcode`）、`@atengk/barcode-vue/style.css`（双模 Design Tokens 样式）。
+- **构建基线**：Vue `>=3.5.0`，TypeScript `^5.6.3`（Strict Mode），Vite `6.x` 库模式双模输出 ESM + CJS + DTS。
+- **拓扑层级**：**L2 专用能力/领域扩展层**，向下依赖 `@atengk/core` 与 `@atengk/vue`，严禁逆向依赖 `@atengk/element-plus`。
 - **安装命令**：
-  ```bash
-  pnpm add @atengk/barcode-vue
-  ```
-- **Peer Dependencies 契约**：
-  ```json
-  {
-    "peerDependencies": {
-      "vue": "^3.5.0"
-    }
+
+```bash
+# 全量使用（含一维条码与摄像头扫码）
+pnpm add @atengk/barcode-vue jsbarcode html5-qrcode
+
+# 仅使用纯二维码子路径 @atengk/barcode-vue/qrcode（零额外 peer 依赖）
+pnpm add @atengk/barcode-vue
+```
+
+- **Peer Dependencies 契约**（与 `package.json` 一致）：
+
+```json
+{
+  "peerDependencies": {
+    "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.11.6",
+    "vue": ">=3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "html5-qrcode": { "optional": true },
+    "jsbarcode": { "optional": true }
   }
-  ```
+}
+```
 
 ---
 
 ## 2. 核心架构与设计不变量
 
-### 2.1 四层洋葱拓扑与模块依赖关系
-
 ```mermaid
 flowchart TD
-    subgraph L3["L3 表现与高阶组件层 (@atengk/element-plus)"]
-        EP["业务系统表单 / WMS 出入库看板 / 移动出库工作台"]
+    subgraph L3["L3 业务应用与展厅 (sample-barcode-vue)"]
+        APP["WMS 出入库 / 商品零售 / 标签套打看板"]
     end
 
-    subgraph L2["L2 专用能力层 (@atengk/barcode-vue)"]
-        direction TB
-        BAR["AtengBarcode<br/>(一维条码表现容器)"]
-        QR["AtengQRCode<br/>(艺术二维码表现容器)"]
-        SCAN["AtengCodeScanner<br/>(摄像头扫码器)"]
-        MODAL["AtengCodeScannerModal<br/>(脱壳扫码弹窗)"]
-        DIR["vHardwareScannerReceiver<br/>(物理靶向指令)"]
+    subgraph L2["L2 领域扩展层 (@atengk/barcode-vue)"]
+        BAR["AtengBarcode + useBarcode"]
+        QR["AtengQRCode + useQRCode (./qrcode)"]
+        SCAN["AtengCodeScanner + useCodeScanner"]
+        MODAL["AtengCodeScannerModal (Teleport + Esc)"]
+        HW["useHardwareScanner + vHardwareScannerReceiver"]
     end
 
-    subgraph External["外部领域扩展协同"]
-        PRINT["@atengk/print-vue<br/>(AtengLabelSheet 批量标签套打)"]
-    end
-
-    subgraph Engines["下沉核心算力与动态驱动"]
-        JSB["jsbarcode (轻量)"]
-        QRS["qr-code-styling (高精度)"]
+    subgraph Drivers["底层渲染与硬件驱动"]
+        JSB["jsbarcode (optional peer)"]
+        QRS["qr-code-styling (builtin)"]
         H5Q["html5-qrcode (动态 import 懒加载)"]
         WAUDIO["Web Audio API (880Hz 原生合成)"]
     end
 
-    EP --> L2
-    L2 --> Engines
-    PRINT -.->|高精矢量协作| BAR
-    PRINT -.->|高精矢量协作| QR
+    APP --> L2
+    BAR --> JSB
+    QR --> QRS
+    SCAN --> H5Q
+    SCAN --> WAUDIO
+    MODAL --> SCAN
+    HW --> WAUDIO
 ```
 
-### 2.2 核心设计不变量 (Core Invariants)
+### 核心设计不变量
 
-1. **离线防崩溃优先校验 (Fail-Fast Offline Validation)**：一维码渲染前必须经由离线纯算法校验（如 EAN-13 奇偶加权校验和、ITF-14 长度与纯数字约束）。非法输入立即触发优雅降级插槽，严禁因底层库抛出未捕获异常导致前端页面白屏崩溃。
-2. **Logo 安全护栏与 CORS 防污损防线 (Logo Security Guard)**：中心 Logo 自动约束面积比例（$\le 25\%$），纠错级别自动升阶至 Q/H；网络图片由 `CorsImageGuard` 预检注入跨域凭据，彻底杜绝 Canvas 污损（Tainted Canvas）引发的导出阻断。
-3. **按需懒加载与 2.8:1 狭长宽屏构型 (Lazy Loaded Vision Scanner)**：底层解码重型引擎（`html5-qrcode`）采用动态 `import()` 按需加载，初始 Bundle 零负担；针对一维条码提供 2.8:1 狭长黄金构型取景框，大幅收敛边缘噪点并降低移动端计算发热。
-4. **工业流水线连续扫码 1.5s 滑窗去重 (Pipeline Deduping Window)**：提供单次核销与流水线连续扫码双模；连续扫码内置 1.5 秒同码去重冷却滑窗，同时支持异码毫秒级即刻过机响应。
-5. **手持物理扫码枪 < 30ms 击键时序聚类与 Form Guard**：手持扫码枪击键间隔严格聚类分析，精准区分人手打字（通常 $> 50\text{ms}$）与工业扫码枪连续脉冲（$\le 30\text{ms}$）；配合 Form Guard 阻止未授权表单输入框内容被意外污染。
-6. **纯原生脱壳扫码弹窗与打印套打协同 (Headless Modal & Print Synergy)**：`<AtengCodeScannerModal />` 仅依赖纯 CSS 变量与 Vue 3 原生 `<Teleport>`，脱壳运行，零 Element Plus 耦合；与 `@atengk/print-vue` 矢量 SVG 级无缝协同，保障工业扫码枪高阶可读性。
+1. **前置离线防崩溃与残图清理**：一维条码渲染前经 `validateBarcode()` 拦截空值、非字符串、越界字符及错误校验位，并在失败时清理 SVG/Canvas 旧图，杜绝“旧有效条码残留 + 新报错状态”并存。
+2. **协议白名单、超时防挂起与 Canvas 防污损**：`loadSafeImage()` 强制拒绝 `javascript:`、`vbscript:`、非图片 `data:` 及包含 `<script>`/`on*=` 的 SVG DataURL；远程图片预检带 `crossOrigin="anonymous"` 与 `8000ms` 超时保护。
+3. **异步竞态代际丢弃**：`useQRCode` 与 `useCodeScanner` 均通过递增代际序号与卸载标志丢弃过期异步回调，杜绝先发后至覆盖状态或卸载后仍开启摄像头灯。
+4. **物理介质高对比静区保护**：在暗黑模式下组件遮罩与弹窗自动切换深色 Tokens，而条码/二维码物理画布默认维持白底静区 `--at-qrcode-surface` / `--at-barcode-surface`，确保真机扫码枪高识别率。
+5. **确定性资源释放**：临时离线 `decodeFile` 容器置于 `finally` 清理；导出下载的 `Blob URL` 延迟 `100ms` 回收；事件监听、脉冲高亮定时器与 `visibilitychange` 句柄在卸载时 100% 释放。
 
 ---
 
-## 3. 一维条码体系与离线防崩溃校验 (AtengBarcode & useBarcode)
+## 3. 一维条码生成、校验与排版管道
 
-### 3.1 核心 TypeScript 契约与 Props
+### 3.1 契约类型与核心 Props
 
 ```ts
 export type BarcodeFormat =
   | 'CODE128'
-  | 'CODE39'
+  | 'CODE128A'
+  | 'CODE128B'
+  | 'CODE128C'
   | 'EAN13'
   | 'EAN8'
+  | 'EAN5'
+  | 'EAN2'
   | 'UPC'
+  | 'UPCE'
+  | 'CODE39'
   | 'ITF14'
   | 'ITF'
   | 'MSI'
+  | 'MSI10'
+  | 'MSI11'
+  | 'MSI1010'
+  | 'MSI1110'
   | 'pharmacode'
   | 'codabar';
 
-export interface AtengBarcodeProps {
-  /** 条码内容值 */
-  value: string;
-  /** 条码格式编码，默认 'CODE128' */
-  format?: BarcodeFormat;
-  /** 渲染底层形态，默认 'svg' */
-  renderType?: 'svg' | 'canvas';
-  /** 单条条宽倍率（px），默认 2 */
-  width?: number;
-  /** 条码图形高度（px），默认 80 */
-  height?: number;
-  /** 静区（Quiet Zone）内边距（px），默认 10 */
-  margin?: number;
-  /** 是否在条码下方显示可读文本，默认 true */
-  displayValue?: boolean;
-  /** 人眼可读文本格式化管道函数 */
-  formatText?: (text: string) => string;
-  /** 背景色，默认透明 'transparent' */
+export type BarcodeExportFormat = 'png' | 'jpeg' | 'svg' | 'blob';
+
+export interface BarcodeExportOptions {
+  /** 导出图片背景填充色，默认 '#ffffff' */
   background?: string;
-  /** 条码与文字前景色，默认 '#000000' */
-  lineColor?: string;
+  /** 缩放倍率（钳制至 [0.5, 8]），默认 DPR 或 2 */
+  scale?: number;
+  /** JPEG 质量（钳制至 [0.1, 1]），默认 0.95 */
+  quality?: number;
+  /** 默认下载文件名（不含扩展名），默认 'barcode' */
+  fileName?: string;
 }
 ```
 
-### 3.2 离线前置校验与优雅降级容错实战
+### 3.2 离线防崩溃、GS1 校验位修正与分组导出实战
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
-import { AtengBarcode, validateBarcode } from '@atengk/barcode-vue';
+import { ref, computed } from 'vue';
+import {
+  AtengBarcode,
+  computeBarcodeCheckDigit,
+  formatEan13,
+  type BarcodeFormat,
+} from '@atengk/barcode-vue';
 
-// 模拟动态输入的 EAN-13 商品条码
-const barcodeVal = ref('6901234567895');
-
-// 手动校验或在状态机中自动防护
-const validation = validateBarcode(barcodeVal.value, 'EAN13');
-if (!validation.valid) {
-  console.warn(`条码格式不合规: ${validation.message}`);
-}
-</script>
-
-<template>
-  <div class="barcode-card">
-    <!-- 当输入的条码校验不通过时，组件自动展示 fallback 插槽，不中断页面渲染 -->
-    <AtengBarcode
-      :value="barcodeVal"
-      format="EAN13"
-      render-type="svg"
-      :width="2"
-      :height="75"
-      :margin="12"
-      display-value
-    >
-      <template #fallback="{ error }">
-        <div class="custom-error">
-          <span class="warning-icon">⚠️</span>
-          <span>条码无效: {{ error.message }} ({{ barcodeVal }})</span>
-        </div>
-      </template>
-    </AtengBarcode>
-  </div>
-</template>
-
-<style scoped>
-.barcode-card {
-  padding: 16px;
-  background: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e4e7ed);
-  border-radius: 6px;
-}
-.custom-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px;
-  background: #fef0f0;
-  color: #f56c6c;
-  border-radius: 4px;
-}
-</style>
-```
-
-### 3.3 工业排版、文本分组与零依赖图像导出
-
-```vue
-<script setup lang="ts">
-import { ref } from 'vue';
-import { AtengBarcode, formatEan13, exportBarcodeAsImage } from '@atengk/barcode-vue';
-
-const ean13Code = ref('6921357900128');
 const barcodeRef = ref<InstanceType<typeof AtengBarcode> | null>(null);
+const codeValue = ref('6901234567892');
+const codeFormat = ref<BarcodeFormat>('EAN13');
 
-// 导出为高清 PNG 图像供打印或下发
-const handleExport = async () => {
-  if (!barcodeRef.value) return;
-  const result = await exportBarcodeAsImage(barcodeRef.value, {
-    format: 'png',
-    fileName: `EAN13-${ean13Code.value}.png`,
-    scale: 3, // 3倍高分屏抗锯齿导出
-  });
-  console.log(`导出成功: 大小 ${result.blob.size} 字节`);
+const suggestedFixed = computed(() => {
+  const digit = computeBarcodeCheckDigit(codeValue.value, 'EAN13');
+  return digit === null ? null : `${codeValue.value.slice(0, 12)}${digit}`;
+});
+
+const exportPng = async () => {
+  await barcodeRef.value?.download('png', 'ean13-label');
 };
 </script>
 
 <template>
-  <div class="typography-container">
-    <AtengBarcode
-      ref="barcodeRef"
-      :value="ean13Code"
-      format="EAN13"
-      render-type="svg"
-      :format-text="formatEan13"
-      :margin="16"
-    />
-    <button class="export-btn" @click="handleExport">📥 导出 3x 高清条码</button>
-  </div>
+  <AtengBarcode
+    ref="barcodeRef"
+    :value="codeValue"
+    :format="codeFormat"
+    render-type="svg"
+    :width="2"
+    :height="90"
+    :margin="12"
+    :format-text="formatEan13"
+  >
+    <template #error="{ message, value }">
+      <div role="alert">
+        格式拦截：{{ message }}（输入：{{ value }}，建议：{{ suggestedFixed }}）
+      </div>
+    </template>
+  </AtengBarcode>
+  <button type="button" @click="exportPng">下载 PNG</button>
 </template>
 ```
 
+### 3.3 机制与边界说明
+
+- `AtengBarcode` 暴露 `#error="{ message, value }"` 作用域插槽与 `rendered` / `error` 事件，并通过 `defineExpose` 暴露 `render`、`isValid`、`errorMessage`、`getElement`、`exportAsImage`、`download`。
+- `exportBarcodeAsImage(target, format, options)` 返回 `Promise<string | Blob>`；`downloadBarcodeImage` 会自动清洗非法路径字符并延迟 `100ms` 释放临时 `Blob URL`。
+- 组件内置 `onActivated` 钩子，配合 `<KeepAlive>` 往返切换后可自动重绘恢复。
+
 ---
 
-## 4. 艺术二维码体系与跨域安全防污损 (AtengQRCode & useQRCode)
+## 4. 艺术二维码、企业预设与 Logo 安全护栏
 
-### 4.1 核心 TypeScript 契约与 6 大企业预设
+### 4.1 契约类型与核心 Props
 
 ```ts
 export type QRCodePreset =
-  | 'standard' // 标准黑白极简风格
-  | 'industrial' // 工业加粗高对比度风格（适合物流标签）
-  | 'tech-blue' // 科技商务蓝风格（适合企业品牌宣传）
-  | 'elegant-dots' // 优雅柔和圆点风格（适合消费互联网）
-  | 'classy' // 典雅圆角矩形风格
-  | 'minimal-fluid'; // 现代极简流线风格
+  'standard' | 'industrial' | 'tech-blue' | 'elegant-dots' | 'classy' | 'minimal-fluid';
 
 export interface AtengQRCodeProps {
-  /** 二维码文本或跳转 URL 载荷 */
+  /** 二维码内容字符串 */
   value: string;
   /** 企业级主题预设，默认 'standard' */
   preset?: QRCodePreset;
-  /** 尺寸宽度与高度（px），默认 200 */
-  size?: number;
-  /** 纠错等级：'L' (7%), 'M' (15%), 'Q' (25%), 'H' (30%) */
-  errorCorrectionLevel?: 'L' | 'M' | 'Q' | 'H';
-  /** 中心 Logo 图片 URL */
-  logoUrl?: string;
-  /** Logo 占二维码整体尺寸比例，默认 0.2 (20%) */
+  /** 渲染内核：'canvas'（默认）或 'svg' */
+  type?: 'canvas' | 'svg';
+  /** 逻辑宽度（px），默认 200 */
+  width?: number;
+  /** 逻辑高度（px），默认 200 */
+  height?: number;
+  /** 外边距，默认 0 */
+  margin?: number;
+  /** 构型：'square'（默认）或 'circle' */
+  shape?: 'square' | 'circle';
+  /** 高分屏 DPR 自适应（上限 4x），默认 true */
+  autoDpr?: boolean;
+  /** 中心 Logo 地址（与 logo 等价） */
+  image?: string;
+  logo?: string;
+  /** 含 Logo 时是否自动将 L/M 容错提升至 Q，默认 true */
+  autoElevateErrorCorrection?: boolean;
+  /** Logo 保护边距（px），默认 4 */
+  logoMargin?: number;
+  /** Logo 占比（最大钳制至 0.30），默认 0.25 */
   logoSize?: number;
-  /** 是否开启 Logo 面积智能收敛与纠错级别自动提升，默认 true */
-  autoElevateLevel?: boolean;
 }
 ```
 
-### 4.2 艺术二维码与跨域图片防污损实战
+### 4.2 轻量纯二维码子路径与安全 Logo 实战
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { AtengQRCode, exportQRCodeAsImage } from '@atengk/barcode-vue';
+import { AtengQRCode, type QRCodePreset } from '@atengk/barcode-vue/qrcode';
 
-const qrValue = ref('https://ateng-ui.dev/product/SKU-99281');
 const qrRef = ref<InstanceType<typeof AtengQRCode> | null>(null);
+const preset = ref<QRCodePreset>('tech-blue');
+const logoUrl = ref(
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="%232563eb"/></svg>',
+);
 
-const onDownload = async () => {
-  if (!qrRef.value) return;
-  // 经由 CorsImageGuard 安全预检，导出时永不抛出 SecurityError
-  await exportQRCodeAsImage(qrRef.value, {
-    format: 'png',
-    fileName: 'SKU-99281-QR.png',
-  });
+const handleLogoError = (err: Error) => {
+  console.warn('安全守卫已拦截异常 Logo:', err.message);
+};
+
+const handleDownload = async () => {
+  await qrRef.value?.download({ filename: 'sku-qrcode', format: 'png' });
 };
 </script>
 
 <template>
-  <div class="qrcode-wrapper">
-    <!-- 选用 tech-blue 企业科技蓝预设，并嵌入跨域 Logo -->
-    <AtengQRCode
-      ref="qrRef"
-      :value="qrValue"
-      preset="tech-blue"
-      :size="240"
-      logo-url="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe"
-      :logo-size="0.22"
-      auto-elevate-level
-    />
-    <button class="dl-btn" @click="onDownload">💾 保存高清二维码</button>
-  </div>
+  <AtengQRCode
+    ref="qrRef"
+    value="https://github.com/atengk/ateng-ui"
+    :preset="preset"
+    type="canvas"
+    :width="220"
+    :height="220"
+    :margin="4"
+    :logo="logoUrl"
+    :logo-size="0.24"
+    :qr-options="{ errorCorrectionLevel: 'L' }"
+    @logo-error="handleLogoError"
+  />
+  <button type="button" @click="handleDownload">导出 PNG</button>
 </template>
 ```
 
+### 4.3 机制与边界说明
+
+- `resolveQRCodePreset()` 通过 `Object.hasOwn` 查表并在深度合并中跳过 `__proto__`、`constructor`、`prototype`，杜绝原型链污染。
+- `useQRCode` 的 `update(newOptions)` 支持增量覆写配置并即时重绘；若后续清空 `logo`，显式清空底层 `image` 防止旧图残留。
+- `type` 在 `canvas` 与 `svg` 间动态切换时自动重建实例，避免双节点并存。
+
 ---
 
-## 5. 摄像头视觉扫码与 2.8:1 狭长构型 (AtengCodeScanner & useCodeScanner)
+## 5. 摄像头扫码、本地解码与脱壳弹窗
 
-### 5.1 核心 TypeScript 契约与 Props
+### 5.1 契约类型与核心 Props
 
 ```ts
-export interface ScannerConfig {
-  /** 识别格式过滤：'all' | 'barcode' | 'qr-code' */
-  formats?: 'all' | 'barcode' | 'qr-code';
-  /** 取景框构型：'auto' | 'square' | 'wide' 或自定义宽高级别 */
-  qrbox?: 'auto' | 'square' | 'wide' | { width: number; height: number };
-  /** 每秒解码帧率，默认 10 */
-  fps?: number;
-  /** 扫码交互模式：'single' (单次核销) | 'continuous' (流水线连续扫码) */
-  scanMode?: 'single' | 'continuous';
-  /** 连续扫码模式下同码冷却时间（毫秒），默认 1500ms */
-  duplicateIntervalMs?: number;
-  /** 扫码成功时是否播放短促蜂鸣声，默认 true */
-  beepOnSuccess?: boolean;
-  /** 扫码成功时是否触发设备触觉震动，默认 true */
-  vibrateOnSuccess?: boolean;
-  /** 摄像头朝向：'environment' (后置镜头) | 'user' (前置自拍) */
-  facingMode?: 'environment' | 'user';
+export type ScanMode = 'qr-code' | 'barcode' | 'all';
+export type ScannerFacingMode = 'environment' | 'user';
+export type ScannerInteractionMode = 'single' | 'continuous';
+
+export interface ScanResult {
+  text: string;
+  format?: string;
+  rawResult?: unknown;
 }
 
-export interface AtengCodeScannerProps extends ScannerConfig {
-  /** 扫码容器高度（px 或 CSS 单位），默认 '320px' */
-  height?: string | number;
-  /** 是否自动启动摄像头，默认 false */
+export interface AtengCodeScannerModalProps {
+  /** 显隐状态（支持 v-model），默认 false */
+  modelValue?: boolean;
+  /** 标题文案，默认 '扫码识别' */
+  title?: string;
+  /** 识别模式，默认 'all' */
+  scanMode?: ScanMode;
+  /** 交互模式，默认 'single' */
+  interactionMode?: ScannerInteractionMode;
+  /** 扫码成功后是否自动关闭，默认 true */
+  autoCloseOnSuccess?: boolean;
+  /** Teleport 挂载目标，默认 'body' */
+  teleportTo?: string | HTMLElement;
+  /** 是否允许点击遮罩关闭，默认 true */
+  closeOnClickModal?: boolean;
+  /** 是否允许按下 Esc 关闭，默认 true */
+  closeOnPressEscape?: boolean;
+  /** 最大宽度，默认 '540px' */
+  width?: string | number;
+  /** 弹窗打开后是否自动启动摄像头，默认 true */
   autoStart?: boolean;
 }
 ```
 
-### 5.2 2.8:1 狭长宽屏自适应与后台防发热实战
+### 5.2 按需启动摄像头、离线解码与脱壳弹窗实战
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { AtengCodeScanner, type ScannerScanResult } from '@atengk/barcode-vue';
+import { AtengCodeScanner, AtengCodeScannerModal, type ScanResult } from '@atengk/barcode-vue';
 
 const scannerRef = ref<InstanceType<typeof AtengCodeScanner> | null>(null);
+const modalOpen = ref(false);
 const lastCode = ref('');
 
-const onScanSuccess = (result: ScannerScanResult) => {
-  lastCode.value = result.text;
-  console.log(`解码成功: 格式 ${result.format}, 文本: ${result.text}`);
-};
-
-const onScanError = (err: Error) => {
-  console.warn(`解码瞬态异常: ${err.message}`);
+const onScan = (result: ScanResult) => {
+  lastCode.value = `${result.format ?? 'UNKNOWN'}: ${result.text}`;
 };
 </script>
 
 <template>
-  <div class="scanner-box">
-    <!-- 选用 wide 取景框构型（2.8:1 狭长长宽比），专为快递物流一维条码优化 -->
-    <AtengCodeScanner
-      ref="scannerRef"
-      formats="barcode"
-      qrbox="wide"
-      scan-mode="single"
-      height="360px"
-      facing-mode="environment"
-      beep-on-success
-      @scan-success="onScanSuccess"
-      @scan-error="onScanError"
-    />
-    <div class="result-bar">
-      <span>最近扫描结果: </span>
-      <strong>{{ lastCode || '等待对准条码...' }}</strong>
-    </div>
-  </div>
+  <AtengCodeScanner
+    ref="scannerRef"
+    scan-mode="barcode"
+    interaction-mode="continuous"
+    :duplicate-interval-ms="1500"
+    :auto-start="false"
+    @scan="onScan"
+  />
+  <button type="button" @click="scannerRef?.start()">启动采集</button>
+  <button type="button" @click="scannerRef?.flipCamera()">翻转镜头</button>
+  <button type="button" @click="modalOpen = true">打开扫码弹窗</button>
+
+  <AtengCodeScannerModal
+    v-model="modalOpen"
+    title="仓储物料扫码登记"
+    scan-mode="all"
+    auto-close-on-success
+    @scan="onScan"
+  />
 </template>
 ```
 
----
+### 5.3 机制与边界说明
 
-## 6. 工业流水线连续扫码与无依赖蜂鸣反馈
-
-### 6.1 连续过机扫码模式与 1.5s 滑窗同码去重冷却
-
-在仓储流水线过机出库等场景下，需要流水线工人连续刷入包裹。如果每次扫码都立即停止摄像头或产生反复弹窗，将极大降低作业效率。
-
-`@atengk/barcode-vue` 原生支持 `scanMode="continuous"` 模式：
-
-- **同码 1.5 秒冷却滑窗**：同一个条码在 `duplicateIntervalMs`（默认 1500ms）内只触发一次成功回调，杜绝重复入库；
-- **异码毫秒级无缝过机**：一旦视野中切入下一个不同的条码，冷却滑窗立即重置，实现 0 延迟连续采集。
-
-### 6.2 原生 Web Audio 动态音频发生器与设备触觉震动
-
-传统方案往往在静态资产中内嵌 `beep.mp3`，在内网、无网络或跨域限制下极易因资源 404 或 CORS 产生报错。
-本组件库内置纯原生 `ScannerAudioFeedback`：
-
-- **零静态资源依赖**：通过 Web 原生 `AudioContext` 实时产生 $880\text{Hz}$（高 A 音阶）短促正弦波（时长 $120\text{ms}$），带有 $10\text{ms}$ 平滑衰减包络线，清脆悦耳不刺耳；
-- **移动端触觉震动**：调用 `navigator.vibrate([100])` 触发工业手持 PDA 或手机触觉回馈；
-- **全平台自愈保底**：若运行于不支持 AudioContext 或被浏览器安全策略挂起的环境，底层自动静默捕获，绝不中断核心业务主流程。
+- `AtengCodeScanner` 通过内部 `activeFacingMode` 跟踪前后摄朝向，连续调用 `flipCamera()` 可在 `'environment'` 与 `'user'` 间真实往返切换；拖拽使用 `dragDepth` 计数防止经过子元素闪烁。
+- `useCodeScanner.decodeFile()` 在 `finally` 中确定性清理临时离线实例与隐藏 DOM 容器；`start()` 在异步等待期间若被取消或卸载会立即停轨释放。
+- `AtengCodeScannerModal` 使用 Vue 3.5 `useId()` 生成唯一 `aria-labelledby`，补齐 `role="dialog"`、`aria-modal="true"`、`Esc` 关闭、焦点归还与 `overscroll-behavior: contain` 滚动防穿透。
 
 ---
 
-## 7. 手持物理扫码枪与表单防污染守卫 (useHardwareScanner & vHardwareScannerReceiver)
+## 6. 手持物理扫码枪与表单防污染守卫
 
-### 7.1 核心机制与 < 30ms 击键时序聚类算法
+### 6.1 契约接口
 
-工业手持 USB / 蓝牙无线条码扫码枪本质上是标准的 **HID 虚拟键盘输入设备**。
-当扫码枪扫过条码时，会以极高频率（每个字符间隔通常在 $1\text{ms}\sim 25\text{ms}$ 之间）连续触发键盘 `keydown` 事件，并在末尾附加一个回车符（`Enter`）。
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Worker as 仓库员工 / 收银员
-    participant Gun as 手持物理扫码枪 (HID)
-    participant Window as DOM Window (Capture Phase)
-    participant Guard as Form Guard (防污染守卫)
-    participant Receiver as vHardwareScannerReceiver (定向目标)
-
-    Worker->>Gun: 扣动扳机扫描条码
-    Gun->>Window: 高速爆发按键脉冲 (&lt; 30ms / 字符)
-    Window->>Guard: 捕获击键事件序列
-    Guard->>Guard: 时序聚类: 识别为硬件脉冲流!
-    alt 启用了 preventInputPollution
-        Guard->>Window: 拦截 preventDefault / 阻止焦点文本框污染
-    end
-    Gun->>Window: 发送结束符 (Enter)
-    Guard->>Receiver: 结构化回填完整条码值
-    Receiver->>Worker: 触发 @scan 回调并完成定向录入
+```ts
+export interface HardwareScannerOptions {
+  /** 连续击键最大间隔判定阈值 (ms)，默认 30 */
+  maxIntervalMs?: number;
+  /** 条码结束判定按键数组，默认 ['Enter', 'Tab'] */
+  endKeys?: string[];
+  /** 有效条码最短字符长度，默认 3 */
+  minLength?: number;
+  /** 是否开启表单防污染守卫，默认 true */
+  preventInputPollution?: boolean;
+  /** 监听目标元素，默认 window */
+  target?: HTMLElement | Window;
+  /** 蜂鸣与震动反馈，默认 true */
+  beepFeedback?: boolean;
+  vibrateFeedback?: boolean;
+  /** 同码冷却去重窗口 (ms)，默认 1000 */
+  duplicateIntervalMs?: number;
+  prefix?: string | RegExp;
+  suffix?: string | RegExp;
+  onScan?: (code: string) => void;
+}
 ```
 
-### 7.2 物理扫码枪与定向靶向指令实战
+### 6.2 响应式配置与靶向指令实战
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useHardwareScanner, vHardwareScannerReceiver } from '@atengk/barcode-vue';
 
-const targetSkuInput = ref('');
-const scanHistory = ref<string[]>([]);
+const guardEnabled = ref(true);
+const targetBarcode = ref('');
 
-// 使用无头状态机 useHardwareScanner 监听硬件输入
-const { isScanning } = useHardwareScanner({
-  maxIntervalMs: 35, // 击键间隔阈值，超过 35ms 判定为人手慢速敲击
-  preventInputPollution: true, // 开启 Form Guard，防止污染当前可能聚焦的备注输入框
-  onScan: barcode => {
-    targetSkuInput.value = barcode;
-    scanHistory.value.unshift(`[${new Date().toLocaleTimeString()}] ${barcode}`);
+const scannerOpts = computed(() => ({
+  maxIntervalMs: 30,
+  preventInputPollution: guardEnabled.value,
+  onScan: (code: string) => {
+    targetBarcode.value = code;
   },
-});
+}));
+
+const { isListening, totalScannedCount } = useHardwareScanner(scannerOpts);
 </script>
 
 <template>
-  <div class="hardware-station">
-    <div class="status-indicator">
-      <span>扫码枪脉冲状态: </span>
-      <span :class="['pulse-dot', { active: isScanning }]"></span>
-    </div>
-
-    <!-- 使用 v-hardware-scanner-receiver 指令将该输入框标记为扫码专用接收靶向 -->
-    <div class="field-item">
-      <label>商品条码专用框（仅接受扫码枪录入）：</label>
-      <input
-        v-model="targetSkuInput"
-        v-hardware-scanner-receiver
-        type="text"
-        placeholder="请对准条码扣动扫码枪扳机..."
-      />
-    </div>
-
-    <!-- 普通文本框，由于 Form Guard 开启，绝不会被高速扫码字符乱码打扰 -->
-    <div class="field-item">
-      <label>日常备注框（人手键盘输入）：</label>
-      <input type="text" placeholder="随意输入备注文字..." />
-    </div>
-  </div>
+  <p>监听态：{{ isListening }}，累计：{{ totalScannedCount }}</p>
+  <input type="text" placeholder="普通备注框（受防污染保护）" />
+  <input v-model="targetBarcode" v-hardware-scanner-receiver="true" placeholder="扫码专用靶向框" />
 </template>
 ```
 
----
+### 6.3 机制与边界说明
 
-## 8. 轻量脱壳扫码弹窗与打印套打协同 (AtengCodeScannerModal & @atengk/print-vue)
-
-### 8.1 轻量脱壳扫码弹窗 AtengCodeScannerModal
-
-`AtengCodeScannerModal` 是针对移动出库、桌面快速核销打造的**零 UI 库依赖脱壳弹窗**：
-
-- **纯原生驱动**：基于 Vue 3 `<Teleport :to="teleportTo">` 挂载至 `document.body`，样式 100% 绑定 `--at-code-scanner-modal-*` Design Tokens；
-- **全景毛玻璃遮罩**：配备工业四角定位高亮框、激光扫描线动效与半透明暗黑遮罩；
-- **扫码完成自愈关闭**：提供 `autoCloseOnSuccess` 开关，扫码成功后自动触发震动并优雅关闭弹窗。
-
-```vue
-<script setup lang="ts">
-import { ref } from 'vue';
-import { AtengCodeScannerModal, type ScannerScanResult } from '@atengk/barcode-vue';
-
-const isModalVisible = ref(false);
-const scannedItem = ref('');
-
-const handleScanSuccess = (result: ScannerScanResult) => {
-  scannedItem.value = result.text;
-  console.log(`弹窗录入成功: ${result.text}`);
-};
-</script>
-
-<template>
-  <div>
-    <button @click="isModalVisible = true">📷 开启扫码录入弹窗</button>
-
-    <AtengCodeScannerModal
-      v-model:visible="isModalVisible"
-      title="📦 仓储包裹快速扫码核销"
-      scan-mode="single"
-      auto-close-on-success
-      @scan-success="handleScanSuccess"
-    />
-  </div>
-</template>
-```
-
-### 8.2 与 @atengk/print-vue 批量标签单据毫米级排版套打
-
-在智能制造与 WMS 系统中，条码/二维码的生成最终需要打印到不干胶标签纸（如三防热敏纸 70mm × 40mm）上。
-传统方案中 Canvas 生成的栅格图像在打印机 $300\text{DPI}$ 解析度下往往产生严重边缘发虚、锯齿毛边，导致手持工业扫码枪拒读。
-
-`@atengk/barcode-vue` 全面支持 **SVG 矢量无损渲染**，可直接作为子元素嵌入 `@atengk/print-vue` 的 `<AtengLabelSheet />` 标签网格中：
-
-```vue
-<script setup lang="ts">
-import { ref } from 'vue';
-import { AtengBarcode, AtengQRCode } from '@atengk/barcode-vue';
-import { AtengLabelSheet, usePrint } from '@atengk/print-vue';
-
-// 批量物流单据列表
-const packageLabels = ref([
-  { id: '1', code: 'SF1092837465', sku: 'SKU-001-BLU', title: '智能无线降噪耳机' },
-  { id: '2', code: 'SF1092837466', sku: 'SKU-002-RED', title: '机械键盘青轴定制版' },
-]);
-
-const { print } = usePrint();
-const handleBatchPrint = () => {
-  print({ target: '#print-area' });
-};
-</script>
-
-<template>
-  <div class="print-suite-demo">
-    <button @click="handleBatchPrint">🖨️ 批量套打工业不干胶标签</button>
-
-    <div id="print-area">
-      <!-- 采用 AtengLabelSheet 进行毫米级物理网格分页排版 -->
-      <AtengLabelSheet
-        :items="packageLabels"
-        :label-width="80"
-        :label-height="45"
-        :columns="2"
-        :gap-x="3"
-        :gap-y="3"
-      >
-        <template #default="{ item }">
-          <div class="label-sheet-card">
-            <div class="label-header">
-              <span class="sku-tag">{{ item.sku }}</span>
-              <span class="title-text">{{ item.title }}</span>
-            </div>
-            <!-- 采用 render-type="svg" 纯矢量渲染，打印机缩放 0 模糊失真 -->
-            <AtengBarcode
-              :value="item.code"
-              format="CODE128"
-              render-type="svg"
-              :height="36"
-              :width="1.8"
-              :margin="4"
-              display-value
-            />
-          </div>
-        </template>
-      </AtengLabelSheet>
-    </div>
-  </div>
-</template>
-
-<style scoped>
-.label-sheet-card {
-  box-sizing: border-box;
-  padding: 4mm;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.label-header {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-}
-</style>
-```
+- `useHardwareScanner` 入参支持 `MaybeRefOrGetter<HardwareScannerOptions | undefined>`，内部通过 `toValue()` 实时读取最新开关与阈值。
+- 结束键 `Enter`/`Tab` 判定增加尾键时延检验（`interval <= Math.max(maxInterval * 2, 60)`），防止人类高速打字后停顿很久再按回车被误判。
+- `vHardwareScannerReceiver` 支持传入布尔值动态注册/注销，派发前自动跳过并清理已分离（`!input.isConnected`）或只读/禁用节点。
 
 ---
 
-## 9. 生产环境避坑与生命周期/性能治理指南
+## 7. 生产环境避坑与生命周期/性能治理指南
 
-1. **工业打印场景必须严格使用 SVG 矢量渲染**：在热敏不干胶标签打印时，务必设置 `render-type="svg"`。Canvas 生成的位图受屏幕像素比（DPR）影响，在 $300\sim 600\text{DPI}$ 打印头下容易发虚模糊，引发扫码枪拒读。
-2. **大数 ID 严格使用 String 字符串传递**：一维码与二维码数据载荷如果包含 16 位以上数据库雪花 Long ID，在前端必须使用原生 `string` 类型传递，严禁转为 `number` 导致低位精度丢失截断。
-3. **避免底层扫码库初始打包体积膨胀**：摄像头扫码器底层引入了 `html5-qrcode`，该库已由组件库内部 `ScannerEngineLoader` 实现动态 `import()` 懒加载。只有在用户实际挂载扫码组件或调用解码函数时才会异步拉取相关 JS 分包，不影响首页加载速度。
-4. **确定性释放摄像头硬件流与后台防发热**：浏览器调用 `getUserMedia` 占用摄像头时，硬件 ISP 处于持续工作状态，发热和耗电量大。本套件在 `onScopeDispose` 及 `onUnmounted` 中会自动执行 `stop()` 释放硬件；当配合 Vue Router 路由切换或浏览器 Tab 切换至后台（`document.hidden === true`）时，内置防发热机制会自动挂起流捕获。
-5. **外部网络 Logo 跨域策略配置**：在二维码中引入远程图片 Logo 时，宿主 CDN 服务器必须配置 `Access-Control-Allow-Origin: *`。本库内置 `CorsImageGuard` 会自动注入 `anonymous` 凭证；若无法跨域，将自动退化为保底占位符，避免导出图片时抛出 Canvas Tainted 异常。
-6. **物理扫码枪拦截策略阈值调整**：`useHardwareScanner` 默认脉冲阈值为 $30\text{ms}$。个别老旧蓝牙无线扫码枪在电量不足或传输拥塞时，击键延迟可能偶发抖动至 $40\sim 50\text{ms}$，可通过配置 `maxIntervalMs: 50` 提高容错率。
-7. **脱壳弹窗层级（z-index）与 Body 滚动穿透**：`<AtengCodeScannerModal />` 默认 `z-index: 2000`。在复杂后台或嵌套弹窗中，若存在更高的 Modal，可通过 `--at-code-scanner-modal-z-index` CSS 变量覆盖；弹窗打开时会自动添加类名阻止底页滚动。
-8. **批量文件解码与大图内存占用治理**：调用 `decodeFile` 解码手机拍摄的高清原图（如 $4000\times 3000$ 像素）时，大图解码极其消耗内存与 CPU。建议在业务层前置进行 Canvas 缩放，将长边压缩至 $1200\text{px}$ 左右再送入解码器。
+1. **打印场景优先使用 SVG 矢量**：与 `@atengk/print-vue` 协同套打时，请同时为 `<AtengBarcode render-type="svg" />` 与 `<AtengQRCode type="svg" :width="54" :height="54" />` 指定矢量形态，避免位图在热敏头下发虚拒读。
+2. **暗黑模式静区对比度**：暗黑界面下请保持条码/二维码载体处于白底静区（`--at-barcode-surface` / `--at-qrcode-surface`），切勿将深色码点直接压在深色背景上。
+3. **雪花 Long ID 使用 `string` 传输**：16 位以上长整型 ID 务必保持字符串传递，防止 JS 浮点精度截断。
+4. **按需激活摄像头**：多 Tab 或表单页建议设置 `:auto-start="false"` 并结合 `<el-tab-pane lazy>`，避免页面初始化即抢占摄像头权限。
+5. **大图离屏解码预缩放**：调用 `decodeFile` 解码手机高像素原图前建议先压缩长边至 `1200px` 左右，降低解码耗时与内存峰值。
 
 ---
 
-## 10. 完整 TypeScript 接口/Props/CSS 变量速查清单
+## 8. 完整 CSS Design Tokens 速查清单
 
-### 10.1 组件 Props 速查清单
-
-#### `<AtengBarcode />` Props
-
-| 属性名         | 类型                       | 默认值          | 描述说明                     |
-| :------------- | :------------------------- | :-------------- | :--------------------------- |
-| `value`        | `string`                   | **必填**        | 条码数据内容                 |
-| `format`       | `BarcodeFormat`            | `'CODE128'`     | 条码标准格式                 |
-| `renderType`   | `'svg' \| 'canvas'`        | `'svg'`         | 渲染底层载体形态             |
-| `width`        | `number`                   | `2`             | 单条条宽倍率（px）           |
-| `height`       | `number`                   | `80`            | 条码高度（px）               |
-| `margin`       | `number`                   | `10`            | 静区四周留白边距（px）       |
-| `displayValue` | `boolean`                  | `true`          | 是否在条码下方显示可读文字   |
-| `formatText`   | `(text: string) => string` | `undefined`     | 文本分组与人眼友好格式化函数 |
-| `background`   | `string`                   | `'transparent'` | 条码背景色                   |
-| `lineColor`    | `string`                   | `'#000000'`     | 条码与文字前景色             |
-
-#### `<AtengQRCode />` Props
-
-| 属性名                 | 类型                       | 默认值       | 描述说明                         |
-| :--------------------- | :------------------------- | :----------- | :------------------------------- |
-| `value`                | `string`                   | **必填**     | 二维码内容或跳转 URL             |
-| `preset`               | `QRCodePreset`             | `'standard'` | 企业级主题预设风格               |
-| `size`                 | `number`                   | `200`        | 二维码宽高尺寸（px）             |
-| `errorCorrectionLevel` | `'L' \| 'M' \| 'Q' \| 'H'` | `'M'`        | 纠错容错等级                     |
-| `logoUrl`              | `string`                   | `undefined`  | 中心嵌入的 Logo 图像 URL         |
-| `logoSize`             | `number`                   | `0.2`        | Logo 占整体宽度的安全比例        |
-| `autoElevateLevel`     | `boolean`                  | `true`       | 是否在带有 Logo 时自动提升纠错级 |
-
-#### `<AtengCodeScanner />` Props
-
-| 属性名                | 类型                                     | 默认值          | 描述说明                           |
-| :-------------------- | :--------------------------------------- | :-------------- | :--------------------------------- |
-| `formats`             | `'all' \| 'barcode' \| 'qr-code'`        | `'all'`         | 解码识别格式范围过滤               |
-| `qrbox`               | `'auto' \| 'square' \| 'wide' \| object` | `'auto'`        | 取景框几何构型（wide 为 2.8:1）    |
-| `fps`                 | `number`                                 | `10`            | 每秒扫描解码帧率                   |
-| `scanMode`            | `'single' \| 'continuous'`               | `'single'`      | 交互模式：单次核销或流水线连续扫码 |
-| `duplicateIntervalMs` | `number`                                 | `1500`          | 连续扫码模式下同码冷却时间（ms）   |
-| `beepOnSuccess`       | `boolean`                                | `true`          | 扫码成功是否播放短促蜂鸣音         |
-| `vibrateOnSuccess`    | `boolean`                                | `true`          | 扫码成功是否触发设备震动           |
-| `facingMode`          | `'environment' \| 'user'`                | `'environment'` | 摄像头朝向（后置/前置）            |
-| `height`              | `string \| number`                       | `'320px'`       | 扫描器视口高度                     |
-| `autoStart`           | `boolean`                                | `false`         | 组件挂载后是否自动启动镜头         |
-
-#### `<AtengCodeScannerModal />` Props
-
-| 属性名               | 类型                       | 默认值       | 描述说明                               |
-| :------------------- | :------------------------- | :----------- | :------------------------------------- |
-| `visible`            | `boolean`                  | `false`      | 弹窗显隐状态（支持 `v-model:visible`） |
-| `title`              | `string`                   | `'扫码识别'` | 弹窗顶部标题文字                       |
-| `teleportTo`         | `string \| HTMLElement`    | `'body'`     | Vue Teleport 挂载靶向                  |
-| `autoCloseOnSuccess` | `boolean`                  | `true`       | 扫码识别成功后是否自动关闭弹窗         |
-| `scanMode`           | `'single' \| 'continuous'` | `'single'`   | 扫码核销交互模式                       |
-
-### 10.2 CSS 变量 Design Tokens 速查清单
-
-```scss
-/* 一维条码容器变量 */
---at-barcode-bg: transparent;
---at-barcode-color: #000000;
-
-/* 艺术二维码容器变量 */
---at-qrcode-bg: #ffffff;
---at-qrcode-border-color: #e4e7ed;
-
-/* 摄像头取景器变量 */
---at-code-scanner-bg: #000000;
---at-code-scanner-border: #409eff;
---at-code-scanner-laser: #67c23a;
-
-/* 脱壳弹窗变量 */
---at-code-scanner-modal-z-index: 2000;
---at-code-scanner-modal-mask-bg: rgba(0, 0, 0, 0.65);
---at-code-scanner-modal-card-bg: #1f2329;
---at-code-scanner-modal-text-color: #ffffff;
---at-code-scanner-modal-radius: 12px;
-```
+| 变量名                                                  | 亮色默认值                  | 暗色默认值                  | 用途说明                   |
+| :------------------------------------------------------ | :-------------------------- | :-------------------------- | :------------------------- |
+| `--at-barcode-bg`                                       | `transparent`               | 继承                        | 一维条码容器背景           |
+| `--at-barcode-line-color`                               | `#000000`                   | 继承                        | 一维条码默认前景色         |
+| `--at-barcode-surface`                                  | `#ffffff`                   | 继承                        | 一维条码静区衬底色         |
+| `--at-barcode-error-bg` / `-border` / `-color`          | 柔红浅底 / 边框 / `#dc2626` | 暗红半透 / 边框 / `#fca5a5` | 校验失败降级提示配色       |
+| `--at-qrcode-surface` / `--at-qrcode-bg`                | `#ffffff`                   | `#ffffff`                   | 二维码高对比白底静区       |
+| `--at-qrcode-border-color`                              | `#e2e8f0`                   | `#334155`                   | 二维码外框边界色           |
+| `--at-qrcode-overlay-bg`                                | `rgba(255, 255, 255, 0.88)` | `rgba(15, 23, 42, 0.88)`    | 加载/错误遮罩层背景        |
+| `--at-qrcode-text-color` / `-extra-color`               | `#475569` / `#1e293b`       | `#cbd5e1` / `#e2e8f0`       | 加载文案与附加插槽文字色   |
+| `--at-qrcode-error-color`                               | `#dc2626`                   | `#fca5a5`                   | 二维码渲染异常文字色       |
+| `--at-qrcode-badge-bg` / `-radius`                      | `#ffffff` / `6px`           | `#0f172a` / `6px`           | 中心徽章底色与圆角         |
+| `--at-code-scanner-bg` / `-radius`                      | `#0f172a` / `8px`           | 继承                        | 取景器底色与圆角           |
+| `--at-code-scanner-laser-color` / `-corner-color`       | `#10b981`                   | 继承                        | 激光扫描线与定位角标高亮色 |
+| `--at-code-scanner-overlay` / `-toolbar-bg`             | 深蓝半透                    | 继承                        | 遮罩与底部悬浮工具栏底色   |
+| `--at-code-scanner-modal-zindex`                        | `2000`                      | 继承                        | 脱壳扫码弹窗层级           |
+| `--at-code-scanner-modal-mask`                          | `rgba(15, 23, 42, 0.65)`    | `rgba(2, 6, 23, 0.78)`      | 弹窗遮罩背景               |
+| `--at-code-scanner-modal-bg` / `-header-bg` / `-border` | 白 / 浅灰 / `#e2e8f0`       | `#111827` / 半透白 / 半透白 | 弹窗卡片、顶栏与描边       |
+| `--at-code-scanner-modal-title-color` / `-close-color`  | `#0f172a` / `#64748b`       | `#f3f4f6` / `#9ca3af`       | 弹窗标题与关闭按钮图标色   |

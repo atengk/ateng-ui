@@ -2,13 +2,16 @@
 /**
  * 看板 7: 手持物理扫码枪 (HID) 无头监听与表单防污染守卫展厅。
  *
+ * 采用响应式配置绑定，使右侧开关与阈值即时生效，并在卸载时清理全部模拟脉冲定时器。
+ *
  * @author Ateng
  * @since 2026-11-10
  */
 
-import { ref } from 'vue';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useHardwareScanner, vHardwareScannerReceiver } from '@atengk/barcode-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 
 const preventInputPollution = ref(true);
 const maxIntervalMs = ref(30);
@@ -16,7 +19,6 @@ const duplicateIntervalMs = ref(1000);
 const beepFeedback = ref(true);
 const vibrateFeedback = ref(true);
 
-// 表单输入框字段
 const normalOperatorInput = ref('');
 const normalRemarkInput = ref('');
 const targetBarcodeInput = ref('');
@@ -29,49 +31,63 @@ interface HardwareScanLog {
 }
 
 const hardwareLogs = ref<HardwareScanLog[]>([]);
+const submitTriggerCount = ref(0);
+const activeTimers: ReturnType<typeof setTimeout>[] = [];
 
-const scanner = useHardwareScanner({
+const clearPendingTimers = () => {
+  while (activeTimers.length > 0) {
+    const id = activeTimers.pop();
+    if (id !== undefined) {
+      clearTimeout(id);
+    }
+  }
+};
+
+const scannerOptions = computed(() => ({
   preventInputPollution: preventInputPollution.value,
   maxIntervalMs: maxIntervalMs.value,
   duplicateIntervalMs: duplicateIntervalMs.value,
   beepFeedback: beepFeedback.value,
   vibrateFeedback: vibrateFeedback.value,
-  onScan: code => {
-    const log: HardwareScanLog = {
+  onScan: (code: string) => {
+    hardwareLogs.value.unshift({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       code,
       time: new Date().toLocaleTimeString(),
       count: scanner.totalScannedCount.value,
-    };
-    hardwareLogs.value.unshift(log);
+    });
     if (hardwareLogs.value.length > 20) {
       hardwareLogs.value.pop();
     }
-    ElMessage.success(`物理扫码枪成功捕获: ${code}`);
+    ElMessage.success(`物理扫码枪已捕获: ${code}`);
   },
+}));
+
+const scanner = useHardwareScanner(scannerOptions);
+
+onBeforeUnmount(() => {
+  clearPendingTimers();
 });
 
 const clearLogs = () => {
   hardwareLogs.value = [];
+  submitTriggerCount.value = 0;
   scanner.resetDeduplication();
   ElMessage.info('已清空硬件扫码记录');
 };
 
 const handleFormSubmit = () => {
-  ElMessage.warning(
-    '警告：表单触发了同步 Submit 提交！若非主动回车，说明被扫码枪意外污染触发表单提交。',
-  );
+  submitTriggerCount.value += 1;
+  ElMessage.warning('表单触发了 Submit 提交！若非主动回车，说明被扫码脉冲意外污染。');
 };
 
-/**
- * 模拟工业物理扫码枪以高频时序脉冲 (12ms 间隔) 发送按键序列。
- */
 const simulateGunPulse = (code: string) => {
-  let time = 1000;
+  clearPendingTimers();
+  let time = performance.now() + 200;
   const chars = [...code, 'Enter'];
 
   chars.forEach((key, idx) => {
-    setTimeout(() => {
+    const timerId = setTimeout(() => {
       time += 12;
       const event = new KeyboardEvent('keydown', {
         key,
@@ -85,18 +101,17 @@ const simulateGunPulse = (code: string) => {
       const activeEl = document.activeElement || window;
       activeEl.dispatchEvent(event);
     }, idx * 12);
+    activeTimers.push(timerId);
   });
 };
 
-/**
- * 模拟人类正常慢速打字 (120ms 间隔) 发送按键序列。
- */
 const simulateHumanTyping = (text: string) => {
-  let time = 2000;
+  clearPendingTimers();
+  let time = performance.now() + 500;
   const chars = [...text];
 
   chars.forEach((key, idx) => {
-    setTimeout(() => {
+    const timerId = setTimeout(() => {
       time += 120;
       const event = new KeyboardEvent('keydown', {
         key,
@@ -110,29 +125,28 @@ const simulateHumanTyping = (text: string) => {
       const activeEl = document.activeElement || window;
       activeEl.dispatchEvent(event);
     }, idx * 120);
+    activeTimers.push(timerId);
   });
+  ElMessage.info(`已发送人类慢速打字脉冲 (120ms/键): ${text}`);
 };
 </script>
 
 <template>
   <div class="hardware-scanner-view">
-    <!-- 头部说明卡片 -->
     <el-card shadow="never" class="overview-card">
       <div class="overview-header">
-        <div>
+        <div class="overview-text">
           <h2 class="title">手持物理扫码枪 (HID) 无头监听与表单防污染守卫</h2>
           <p class="subtitle">
-            针对车间与仓库现场 80% 以上的 USB/蓝牙工业扫码枪（本质模拟高速键盘敲击），通过
-            <code>&lt; 30ms</code> 击键时延聚类分析精准区分人类打字（&gt; 80ms）； 开启
-            <strong>Form Guard 表单防污染守卫</strong>
-            后，自动在事件捕获阶段拦截条码字符打入普通文本框， 配合
-            <code>v-hardware-scanner-receiver</code> 靶向指令实现扫码结果全局定向注入指定输入框。
+            通过 <code>&lt; 30ms</code> 击键时延聚类区分工业扫码枪与人类慢速输入；开启
+            <strong>Form Guard</strong> 后在捕获阶段拦截脉冲污染普通输入框，配合
+            <code>v-hardware-scanner-receiver</code> 将结果定向注入指定输入框。
           </p>
         </div>
         <div class="overview-tags">
-          <el-tag type="success" effect="dark">&lt; 30ms 时序聚类捕获</el-tag>
-          <el-tag type="primary">Form Guard 防污染守卫</el-tag>
-          <el-tag type="warning">v-hardware-scanner-receiver 靶向注入</el-tag>
+          <el-tag type="success" effect="dark">&lt; 30ms 时序聚类</el-tag>
+          <el-tag type="primary">Form Guard</el-tag>
+          <el-tag type="warning">靶向注入指令</el-tag>
         </div>
       </div>
     </el-card>
@@ -143,157 +157,147 @@ const simulateHumanTyping = (text: string) => {
         <el-card shadow="never" class="form-card">
           <template #header>
             <div class="card-header">
-              <span class="card-title">📝 生产入库单录入实景对照测试</span>
+              <span class="title-with-icon card-title">
+                <SampleIcon name="scanner-gun" :size="16" />
+                <span>生产入库单录入实景对照</span>
+              </span>
               <el-tag :type="preventInputPollution ? 'success' : 'danger'" size="small">
-                防污染守卫: {{ preventInputPollution ? '已开启 (安全)' : '未开启 (易被污染)' }}
+                防污染守卫: {{ preventInputPollution ? '已开启' : '未开启' }}
               </el-tag>
             </div>
           </template>
 
           <el-form label-position="top" @submit.prevent="handleFormSubmit">
-            <!-- 普通未受保护的表单输入框 1 -->
-            <el-form-item
-              label="普通输入框 1: 经办人姓名 (未标记指令，光标在此处扫码将受到防污染保护)"
-            >
+            <el-form-item label="普通输入框 1：经办人姓名（未标记指令，受防污染保护）">
               <el-input
                 v-model="normalOperatorInput"
-                placeholder="请点击此处聚焦光标，然后点击右侧模拟扫码或物理扫码"
+                placeholder="可先聚焦此处，再点击下方模拟脉冲验证隔离"
                 clearable
-              >
-                <template #prefix>👤</template>
-              </el-input>
-              <div class="form-tip">
-                开启防污染守卫时：物理扫码枪高速字符<strong>绝不会打入此框</strong>，且回车<strong>不会触发表单提交</strong>。
-              </div>
+              />
+              <div class="form-tip">开启守卫时，高速脉冲字符会被拦截且回车不会触发表单提交。</div>
             </el-form-item>
 
-            <!-- 普通未受保护的表单输入框 2 -->
-            <el-form-item label="普通输入框 2: 单据业务备注 (长文本 TextArea，未标记指令)">
+            <el-form-item label="普通输入框 2：单据业务备注（TextArea，未标记指令）">
               <el-input
                 v-model="normalRemarkInput"
                 type="textarea"
                 :rows="2"
-                placeholder="测试普通多行文本输入框防污染..."
+                placeholder="测试普通多行文本框防污染..."
               />
             </el-form-item>
 
-            <el-divider content-position="left"
-              >靶向接收输入框 (v-hardware-scanner-receiver)</el-divider
-            >
+            <el-divider content-position="left">靶向接收输入框</el-divider>
 
-            <!-- 标记了靶向指令的专用输入框 -->
-            <el-form-item
-              label="🎯 靶向接收输入框: 物料/商品唯一条码 (已绑定 v-hardware-scanner-receiver)"
-            >
+            <el-form-item label="物料唯一条码（已绑定 v-hardware-scanner-receiver）">
               <el-input
                 v-model="targetBarcodeInput"
                 v-hardware-scanner-receiver
-                placeholder="无论光标在页面何处，扫码枪识别后均自动定向注入此处..."
+                placeholder="无论光标在何处，扫码后均自动定向注入此处"
                 clearable
                 class="target-barcode-input"
               >
-                <template #prefix>🏷️</template>
                 <template #append>
-                  <el-tag size="small" type="success" effect="dark">靶向注入点</el-tag>
+                  <el-tag size="small" type="success" effect="dark">靶向点</el-tag>
                 </template>
               </el-input>
               <div class="form-tip-success">
-                当前无论光标处于经办人输入框、备注框或空白处，物理扫码枪扫码均会<strong>精准定向填入此处</strong>。
+                当前误触 Submit 次数：<strong>{{ submitTriggerCount }}</strong>
               </div>
             </el-form-item>
           </el-form>
         </el-card>
 
-        <!-- 模拟脉冲测试控制台 -->
         <el-card shadow="never" class="pulse-simulator-card">
           <template #header>
-            <span class="card-title">🧪 模拟击键时序发生器 (无物理扫码枪时体验)</span>
+            <span class="title-with-icon card-title">
+              <SampleIcon name="keyboard" :size="16" />
+              <span>模拟击键时序发生器</span>
+            </span>
           </template>
 
-          <div class="pulse-actions">
-            <el-alert
-              type="info"
-              :closable="false"
-              show-icon
-              title="测试指引：请先用鼠标点击上方任一普通输入框使之聚焦，然后点击下方按钮观察字符是否被隔离"
-              style="margin-bottom: 12px"
-            />
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="点击按钮即可向当前焦点派发模拟按键序列（无需外接物理扫码枪）"
+            class="sim-alert"
+          />
 
-            <div class="btn-group">
-              <el-button type="primary" @click="simulateGunPulse('6901234567890')">
-                🔫 模拟扫码枪高速脉冲 (12ms/键: 6901234567890)
-              </el-button>
-
-              <el-button type="success" @click="simulateGunPulse('SN-2026-X8890')">
-                🔫 模拟扫码枪高速脉冲 (12ms/键: SN-2026-X8890)
-              </el-button>
-
-              <el-button type="warning" plain @click="simulateHumanTyping('AtengTyping')">
-                ⌨️ 模拟人类正常慢速打字 (120ms/键: AtengTyping)
-              </el-button>
-            </div>
+          <div class="btn-group">
+            <el-button type="primary" size="small" @click="simulateGunPulse('6901234567892')">
+              <SampleIcon name="scanner-gun" :size="14" />
+              <span>模拟脉冲 6901234567892 (12ms)</span>
+            </el-button>
+            <el-button type="success" size="small" @click="simulateGunPulse('SN-2026-X8890')">
+              <SampleIcon name="scanner-gun" :size="14" />
+              <span>模拟脉冲 SN-2026-X8890 (12ms)</span>
+            </el-button>
+            <el-button
+              type="warning"
+              size="small"
+              plain
+              @click="simulateHumanTyping('AtengTyping')"
+            >
+              <SampleIcon name="keyboard" :size="14" />
+              <span>模拟慢速打字 (120ms/键)</span>
+            </el-button>
           </div>
         </el-card>
       </div>
 
-      <!-- 右侧：硬件状态机与扫码流水明细 -->
+      <!-- 右侧：实时参数与明细 -->
       <div class="side-column">
-        <!-- 参数配置卡片 -->
         <el-card shadow="never" class="config-card">
           <template #header>
-            <span class="card-title">⚙️ 时序分析与守卫配置</span>
+            <span class="title-with-icon card-title">
+              <SampleIcon name="sliders" :size="16" />
+              <span>时序分析与守卫配置（实时生效）</span>
+            </span>
           </template>
 
           <el-form label-position="top" size="small">
             <el-form-item label="Form Guard 表单防污染守卫">
-              <el-switch v-model="preventInputPollution" />
-              <div class="form-tip">开启后拦截普通输入框的扫码枪脉冲字符打入与意外回车提交。</div>
+              <el-switch v-model="preventInputPollution" active-text="开启" inactive-text="关闭" />
             </el-form-item>
 
-            <el-form-item label="连续击键判定最大阈值 (ms)">
+            <el-form-item :label="`连续击键最大阈值 (${maxIntervalMs}ms)`">
               <el-slider
                 v-model="maxIntervalMs"
                 :min="10"
                 :max="80"
                 :step="5"
-                show-input
-                :format-tooltip="(v: number) => `${v} 毫秒`"
+                :format-tooltip="(v: number) => `${v} ms`"
               />
-              <div class="form-tip">
-                字符间隔低于 {{ maxIntervalMs }}ms 判定为扫码枪；高于则判定为人类打字。
-              </div>
             </el-form-item>
 
-            <el-form-item label="同码防重复扫描冷却 (ms)">
+            <el-form-item label="同码冷却窗口 (ms)">
               <el-input-number
                 v-model="duplicateIntervalMs"
                 :min="200"
                 :max="5000"
                 :step="200"
-                style="width: 100%"
+                class="w-full"
               />
             </el-form-item>
 
-            <el-row :gutter="12">
-              <el-col :span="12">
-                <el-form-item label="Web Audio 蜂鸣音">
-                  <el-switch v-model="beepFeedback" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="触觉震动反馈">
-                  <el-switch v-model="vibrateFeedback" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <div class="switch-grid">
+              <el-form-item label="蜂鸣音">
+                <el-switch v-model="beepFeedback" />
+              </el-form-item>
+              <el-form-item label="震动反馈">
+                <el-switch v-model="vibrateFeedback" />
+              </el-form-item>
+            </div>
           </el-form>
         </el-card>
 
-        <!-- 硬件扫码流水明细 -->
         <el-card shadow="never" class="logs-card">
           <template #header>
             <div class="card-header">
-              <span class="card-title">📋 扫码枪捕获明细 ({{ hardwareLogs.length }})</span>
+              <span class="title-with-icon card-title">
+                <SampleIcon name="pipeline" :size="16" />
+                <span>捕获明细 ({{ hardwareLogs.length }})</span>
+              </span>
               <el-button
                 size="small"
                 link
@@ -307,7 +311,7 @@ const simulateHumanTyping = (text: string) => {
           </template>
 
           <div v-if="hardwareLogs.length === 0" class="empty-logs">
-            尚未捕获硬件扫码数据。请连接 USB/蓝牙扫码枪扫码，或点击模拟发生器
+            尚未捕获硬件扫码数据，请点击模拟发生器或使用物理扫码枪
           </div>
 
           <div v-else class="logs-list">
@@ -340,59 +344,55 @@ const simulateHumanTyping = (text: string) => {
 .pulse-simulator-card,
 .config-card,
 .logs-card {
-  border-radius: 8px;
+  border-radius: 10px;
+  min-width: 0;
 }
 
 .overview-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
+}
+
+.overview-text {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 .title {
   font-size: 18px;
   font-weight: 600;
-  margin: 0 0 8px 0;
+  margin: 0 0 6px;
   color: var(--el-text-color-primary);
 }
 
 .subtitle {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--el-text-color-secondary);
   margin: 0;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .subtitle code {
   background: var(--el-fill-color);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: monospace;
+  color: var(--el-color-primary);
 }
 
 .overview-tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  flex-shrink: 0;
 }
 
 .main-layout {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
   gap: 16px;
   align-items: start;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.card-title {
-  font-weight: 600;
-  font-size: 15px;
 }
 
 .form-column,
@@ -400,6 +400,26 @@ const simulateHumanTyping = (text: string) => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.title-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .form-tip {
@@ -419,14 +439,34 @@ const simulateHumanTyping = (text: string) => {
   background-color: var(--el-color-success-light-9);
 }
 
+.sim-alert {
+  margin-bottom: 12px;
+}
+
 .btn-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+}
+
+.btn-group :deep(.el-button) {
+  margin-left: 0;
+}
+
+.btn-group :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
 }
 
 .empty-logs {
-  padding: 36px 16px;
+  padding: 28px 14px;
   text-align: center;
   color: var(--el-text-color-placeholder);
   font-size: 13px;
@@ -436,7 +476,7 @@ const simulateHumanTyping = (text: string) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 280px;
+  max-height: 260px;
   overflow-y: auto;
 }
 
@@ -450,38 +490,34 @@ const simulateHumanTyping = (text: string) => {
   border-left: 3px solid var(--el-color-primary);
 }
 
-.log-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.log-time {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
+.log-top,
 .log-bottom {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+
+.log-time,
+.log-index {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .log-code {
-  font-family: monospace;
-  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
   font-weight: 600;
   word-break: break-all;
 }
 
-.log-index {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
+.w-full {
+  width: 100%;
 }
 
 @media (max-width: 992px) {
   .main-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -21,6 +21,30 @@ export interface BarcodeExportOptions {
 }
 
 /**
+ * 清洗下载文件名，移除路径分隔符与非法控制字符。
+ */
+function sanitizeFileName(rawName: string | undefined, fallback = 'barcode'): string {
+  const withoutControls = Array.from(rawName ?? '')
+    .filter(ch => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) !== 0x7f)
+    .join('');
+  const cleaned = withoutControls
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * 钳制有限数值至安全区间。
+ */
+function clampFiniteNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
  * 将指定 SVG 或 Canvas 节点导出为对应格式的 Data URL 字符串或 Blob 对象。
  *
  * @param target DOM 容器节点（SVGSVGElement、HTMLCanvasElement 或外层 HTMLElement）
@@ -50,9 +74,9 @@ export function exportBarcodeAsImage(
       return;
     }
 
-    const scale =
-      options?.scale ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2);
-    const quality = options?.quality ?? 0.95;
+    const defaultScale = typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2;
+    const scale = clampFiniteNumber(options?.scale, defaultScale, 0.5, 8);
+    const quality = clampFiniteNumber(options?.quality, 0.95, 0.1, 1);
     const background = options?.background ?? '#ffffff';
     const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
 
@@ -72,7 +96,9 @@ export function exportBarcodeAsImage(
       if (format === 'svg') {
         // 将 Canvas 位图包装为 SVG 数据流
         const dataUrl = actualEl.toDataURL('image/png');
-        const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${actualEl.width}" height="${actualEl.height}"><image href="${dataUrl}" width="${actualEl.width}" height="${actualEl.height}" /></svg>`;
+        const w = Math.max(1, Number.isFinite(actualEl.width) ? actualEl.width : 300);
+        const h = Math.max(1, Number.isFinite(actualEl.height) ? actualEl.height : 100);
+        const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image href="${dataUrl}" width="${w}" height="${h}" /></svg>`;
         resolve(new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' }));
         return;
       }
@@ -98,14 +124,21 @@ export function exportBarcodeAsImage(
 
       // 需要将 SVG 矢量栅格化为 Canvas 位图
       const rect = actualEl.getBoundingClientRect();
-      const width =
-        rect.width > 0 ? rect.width : Number.parseFloat(actualEl.getAttribute('width') || '300');
+      const attrW = Number.parseFloat(actualEl.getAttribute('width') || '');
+      const attrH = Number.parseFloat(actualEl.getAttribute('height') || '');
+      const width = rect.width > 0 ? rect.width : Number.isFinite(attrW) && attrW > 0 ? attrW : 300;
       const height =
-        rect.height > 0 ? rect.height : Number.parseFloat(actualEl.getAttribute('height') || '100');
+        rect.height > 0 ? rect.height : Number.isFinite(attrH) && attrH > 0 ? attrH : 100;
 
       const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
       const blobUrl = URL.createObjectURL(svgBlob);
       const img = new Image();
+
+      const cleanup = () => {
+        img.onload = null;
+        img.onerror = null;
+        URL.revokeObjectURL(blobUrl);
+      };
 
       img.onload = () => {
         try {
@@ -121,7 +154,7 @@ export function exportBarcodeAsImage(
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           }
 
-          URL.revokeObjectURL(blobUrl);
+          cleanup();
 
           if (format === 'blob') {
             canvas.toBlob(
@@ -136,13 +169,13 @@ export function exportBarcodeAsImage(
             resolve(canvas.toDataURL(mimeType, quality));
           }
         } catch (err) {
-          URL.revokeObjectURL(blobUrl);
+          cleanup();
           reject(err);
         }
       };
 
       img.onerror = () => {
-        URL.revokeObjectURL(blobUrl);
+        cleanup();
         reject(new Error('SVG 图片解析失败，无法栅格化为位图'));
       };
 
@@ -163,9 +196,10 @@ export async function downloadBarcodeImage(
   format: BarcodeExportFormat = 'png',
   fileName = 'barcode',
 ): Promise<void> {
-  const result = await exportBarcodeAsImage(target, format, { fileName });
+  const safeBaseName = sanitizeFileName(fileName, 'barcode');
+  const result = await exportBarcodeAsImage(target, format, { fileName: safeBaseName });
   const ext = format === 'jpeg' ? 'jpg' : format === 'svg' ? 'svg' : 'png';
-  const fullFileName = `${fileName}.${ext}`;
+  const fullFileName = `${safeBaseName}.${ext}`;
 
   let downloadUrl = '';
   let shouldRevoke = false;
@@ -185,7 +219,10 @@ export async function downloadBarcodeImage(
   link.click();
   document.body.removeChild(link);
 
+  // 延迟释放临时 Blob URL，避免部分浏览器下载队列尚未读取即失效
   if (shouldRevoke) {
-    URL.revokeObjectURL(downloadUrl);
+    setTimeout(() => {
+      URL.revokeObjectURL(downloadUrl);
+    }, 100);
   }
 }

@@ -2,11 +2,14 @@
 /**
  * 看板 8: 扫码弹窗 (<AtengCodeScannerModal />) 与 @atengk/print-vue 标签套打生态协同展厅。
  *
+ * 使用真实的纯矢量 <AtengBarcode render-type="svg" /> 与 <AtengQRCode type="svg" />
+ * 组成 2 列批量标签套打网格，并支持通过 v-print 与脱壳扫码弹窗形成入库打印闭环。
+ *
  * @author Ateng
  * @since 2026-11-10
  */
 
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   AtengBarcode,
@@ -14,7 +17,8 @@ import {
   AtengCodeScannerModal,
   type ScanResult,
 } from '@atengk/barcode-vue';
-import { AtengLabelSheet, vPrint } from '@atengk/print-vue';
+import { vPrint } from '@atengk/print-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 
 interface MaterialLabel {
   id: string;
@@ -58,19 +62,35 @@ const materialList = ref<MaterialLabel[]>([
   },
 ]);
 
-const handleModalScan = (result: ScanResult) => {
+const sheetRows = computed(() => Math.max(1, Math.ceil(materialList.value.length / 2)));
+
+const appendMaterial = (rawCode: string, sourceLabel: string) => {
   const newIndex = materialList.value.length + 1;
-  const newCode = result.text.toUpperCase();
+  const padded = String(newIndex).padStart(3, '0');
+  const newCode =
+    rawCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^0-9A-Z\-_./]/g, '') || `SKU-${padded}`;
 
   materialList.value.push({
-    id: `M-00${newIndex}`,
+    id: `M-${padded}`,
     code: newCode,
     title: `扫码入库新物料 #${newIndex}`,
-    spec: `AUTO-BATCH-${Date.now().toString().slice(-4)}`,
-    qrPayload: `https://atengk.com/scan/${newCode}`,
+    spec: `AUTO-${Date.now().toString().slice(-4)}`,
+    qrPayload: `https://atengk.com/scan/${encodeURIComponent(newCode)}`,
   });
 
-  ElMessage.success(`已通过脱壳扫码弹窗捕获 [${result.format ?? 'CODE'}] 并加入标签打印队列`);
+  ElMessage.success(`已通过${sourceLabel}新增物料 ${newCode} 并加入套打队列`);
+};
+
+const handleModalScan = (result: ScanResult) => {
+  appendMaterial(result.text, `脱壳扫码弹窗 [${result.format ?? 'CODE'}]`);
+};
+
+const simulateModalEnqueue = () => {
+  const seq = 500 + materialList.value.length * 7;
+  appendMaterial(`SKU-6901234${seq}`, '离线模拟扫码');
 };
 
 const handleRemoveItem = (id: string) => {
@@ -81,145 +101,158 @@ const handleRemoveItem = (id: string) => {
 
 <template>
   <div class="print-synergy-modal-view">
-    <!-- 头部说明卡片 -->
     <el-card shadow="never" class="overview-card">
       <div class="overview-header">
-        <div>
+        <div class="overview-text">
           <h2 class="title">
-            扫码弹窗 (<AtengCodeScannerModal />) 与 @atengk/print-vue 批量套打协同
+            扫码弹窗 (<code>&lt;AtengCodeScannerModal /&gt;</code>) 与 @atengk/print-vue
+            批量套打协同
           </h2>
           <p class="subtitle">
-            交付开箱即用的轻量脱壳扫码弹窗 <code>&lt;AtengCodeScannerModal /&gt;</code>，基于纯原生
-            CSS 变量 + Vue Teleport 驱动， 彻底解耦具体 UI 库；与
-            <code>@atengk/print-vue</code> 标签纸套打组件（<code>&lt;AtengLabelSheet /&gt;</code>）
-            形成<strong>“扫码识别入库 ➔ 矢量条码/二维码高保真毫米级批量套打”</strong>的工业级闭环。
+            交付轻量脱壳扫码弹窗，基于纯原生 CSS 变量 + Vue Teleport 驱动，支持
+            <code>Esc</code> 关闭与无障碍焦点管理；结合 <code>v-print</code> 指令将纯矢量
+            <code>AtengBarcode</code> 与 <code>AtengQRCode</code> 标签网格一键送打，形成「扫码入库 →
+            毫米级矢量套打」闭环。
           </p>
         </div>
         <div class="overview-tags">
-          <el-tag type="success" effect="dark">脱壳扫码弹窗 (Teleport)</el-tag>
-          <el-tag type="primary">@atengk/print-vue 协同</el-tag>
-          <el-tag type="warning">毫米级矢量单据套打</el-tag>
+          <el-tag type="success" effect="dark">脱壳弹窗 (Teleport)</el-tag>
+          <el-tag type="primary">print-vue v-print</el-tag>
+          <el-tag type="warning">纯矢量套打</el-tag>
         </div>
       </div>
     </el-card>
 
     <div class="synergy-layout">
-      <!-- 控制与操作栏 -->
       <el-card shadow="never" class="toolbar-card">
         <div class="toolbar-content">
           <div class="left-actions">
-            <el-button type="primary" @click="showScannerModal = true">
-              📷 弹出扫码弹窗扫入物料 (&lt;AtengCodeScannerModal /&gt;)
+            <el-button type="primary" size="small" @click="showScannerModal = true">
+              <SampleIcon name="camera" :size="14" />
+              <span>打开扫码弹窗</span>
             </el-button>
-            <el-button v-print="'#material-label-sheet'" type="success" plain>
-              🖨️ 触发全页标签纸批量打印 (v-print)
+            <el-button type="warning" size="small" plain @click="simulateModalEnqueue">
+              <SampleIcon name="target" :size="14" />
+              <span>模拟扫码入队</span>
+            </el-button>
+            <el-button v-print="'#material-label-sheet'" type="success" size="small" plain>
+              <SampleIcon name="printer" :size="14" />
+              <span>批量打印标签 (v-print)</span>
             </el-button>
           </div>
 
           <div class="right-options">
-            <el-checkbox v-model="autoClose">扫码成功后自动关闭弹窗</el-checkbox>
-            <el-tag size="small" type="info">当前待打印物料: {{ materialList.length }} 贴</el-tag>
+            <el-checkbox v-model="autoClose" class="wrap-checkbox">
+              扫码成功后自动关闭弹窗
+            </el-checkbox>
+            <el-tag size="small" type="info">当前待打印: {{ materialList.length }} 贴</el-tag>
           </div>
         </div>
       </el-card>
 
-      <!-- 批量物料标签套打画板展示区 -->
       <el-card shadow="never" class="sheet-preview-card">
         <template #header>
           <div class="preview-header">
-            <span class="preview-title">📑 仓储物料标签纸批量套打预览 (A4 规格 2x2 格局)</span>
-            <span class="preview-tip">SVG 纯矢量输出，单据打印物理放大 0 模糊失真</span>
+            <span class="title-with-icon preview-title">
+              <SampleIcon name="printer" :size="16" />
+              <span>仓储物料标签套打预览（2 列 × {{ sheetRows }} 行）</span>
+            </span>
+            <span class="preview-tip">SVG 纯矢量条码与二维码，打印缩放零失真</span>
           </div>
         </template>
 
         <div id="material-label-sheet" class="label-sheet-wrapper">
-          <AtengLabelSheet
-            :label-width="95"
-            :label-height="65"
-            :cols="2"
-            :rows="2"
-            :row-gap="6"
-            :col-gap="6"
-          >
-            <template #default>
-              <div
-                v-for="mat in materialList.slice(0, 4)"
-                :key="mat.id"
-                class="material-label-card"
-              >
-                <div class="label-header">
-                  <span class="label-brand">ATENG-WMS</span>
-                  <span class="label-id">{{ mat.id }}</span>
+          <div class="label-sheet-grid">
+            <div v-for="mat in materialList" :key="mat.id" class="material-label-card">
+              <div class="label-header">
+                <span class="label-brand">ATENG-WMS</span>
+                <span class="label-id">{{ mat.id }}</span>
+              </div>
+
+              <div class="label-title">{{ mat.title }}</div>
+              <div class="label-spec">规格: {{ mat.spec }}</div>
+
+              <div class="label-codes-row">
+                <div class="barcode-wrapper">
+                  <AtengBarcode
+                    :value="mat.code"
+                    format="CODE128"
+                    render-type="svg"
+                    :width="1.35"
+                    :height="38"
+                    :font-size="11"
+                    :margin="2"
+                  />
                 </div>
 
-                <div class="label-title">{{ mat.title }}</div>
-                <div class="label-spec">规格: {{ mat.spec }}</div>
-
-                <div class="label-codes-row">
-                  <!-- 纯矢量一维条码 -->
-                  <div class="barcode-wrapper">
-                    <AtengBarcode
-                      :value="mat.code"
-                      format="CODE128"
-                      render-type="svg"
-                      :width="1.3"
-                      :height="36"
-                      :font-size="11"
-                      :margin="2"
-                    />
-                  </div>
-
-                  <!-- 打印专用高对比度二维码 -->
-                  <div class="qrcode-wrapper">
-                    <AtengQRCode
-                      :value="mat.qrPayload"
-                      preset="standard"
-                      render-type="svg"
-                      :size="54"
-                      :margin="1"
-                    />
-                  </div>
+                <div class="qrcode-wrapper">
+                  <AtengQRCode
+                    :value="mat.qrPayload"
+                    preset="standard"
+                    type="svg"
+                    :width="56"
+                    :height="56"
+                    :margin="1"
+                  />
                 </div>
               </div>
-            </template>
-          </AtengLabelSheet>
+            </div>
+          </div>
         </div>
       </el-card>
 
-      <!-- 队列物料清单列表卡片 -->
       <el-card shadow="never" class="queue-card">
         <template #header>
-          <span class="card-title">📋 待套打标签物料明细</span>
+          <span class="title-with-icon card-title">
+            <SampleIcon name="barcode" :size="16" />
+            <span>待套打标签物料明细</span>
+          </span>
         </template>
 
-        <el-table :data="materialList" size="small" border stripe>
-          <el-table-column prop="id" label="物料编号" width="90" />
-          <el-table-column prop="code" label="条码编码 (Code128)" width="180">
-            <template #default="{ row }">
-              <code>{{ row.code }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column prop="title" label="物料名称" min-width="160" />
-          <el-table-column prop="spec" label="规格型号" width="160" />
-          <el-table-column label="操作" width="90" align="center">
-            <template #default="{ row }">
-              <el-button link type="danger" size="small" @click="handleRemoveItem(row.id)">
-                移除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="table-wrap">
+          <el-table :data="materialList" size="small" border stripe>
+            <el-table-column prop="id" label="物料编号" width="90" />
+            <el-table-column prop="code" label="条码编码 (Code128)" min-width="160">
+              <template #default="{ row }">
+                <code>{{ row.code }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column prop="title" label="物料名称" min-width="160" />
+            <el-table-column prop="spec" label="规格型号" min-width="140" />
+            <el-table-column label="操作" width="80" align="center">
+              <template #default="{ row }">
+                <el-button link type="danger" size="small" @click="handleRemoveItem(row.id)">
+                  移除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </el-card>
     </div>
 
-    <!-- 挂载轻量脱壳扫码弹窗组件 -->
     <AtengCodeScannerModal
       v-model="showScannerModal"
       title="仓储物料出入库扫码登记"
       :auto-close-on-success="autoClose"
+      :auto-start="false"
       scan-mode="all"
       @scan="handleModalScan"
-    />
+    >
+      <template #footer>
+        <el-button size="small" @click="showScannerModal = false">取消</el-button>
+        <el-button
+          size="small"
+          type="primary"
+          @click="
+            simulateModalEnqueue();
+            showScannerModal = false;
+          "
+        >
+          模拟扫描并入队
+        </el-button>
+      </template>
+    </AtengCodeScannerModal>
   </div>
 </template>
 
@@ -234,73 +267,109 @@ const handleRemoveItem = (id: string) => {
 .toolbar-card,
 .sheet-preview-card,
 .queue-card {
-  border-radius: 8px;
+  border-radius: 10px;
+  min-width: 0;
 }
 
 .overview-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
+}
+
+.overview-text {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 .title {
   font-size: 18px;
   font-weight: 600;
-  margin: 0 0 8px 0;
+  margin: 0 0 6px;
   color: var(--el-text-color-primary);
+  line-height: 1.4;
 }
 
-.subtitle {
-  font-size: 14px;
-  color: var(--el-text-color-secondary);
-  margin: 0;
-  line-height: 1.6;
-}
-
+.title code,
 .subtitle code {
   background: var(--el-fill-color);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: monospace;
+  color: var(--el-color-primary);
+  font-size: 0.9em;
+}
+
+.subtitle {
+  font-size: 13.5px;
+  color: var(--el-text-color-secondary);
+  margin: 0;
+  line-height: 1.65;
 }
 
 .overview-tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  flex-shrink: 0;
 }
 
 .synergy-layout {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .toolbar-content {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
 }
 
 .left-actions,
 .right-options {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.left-actions :deep(.el-button) {
+  margin-left: 0;
+}
+
+.left-actions :deep(.el-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wrap-checkbox :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.4;
 }
 
 .preview-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
-.preview-title {
+.preview-title,
+.card-title {
   font-weight: 600;
   font-size: 15px;
+}
+
+.title-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .preview-tip {
@@ -309,24 +378,32 @@ const handleRemoveItem = (id: string) => {
 }
 
 .label-sheet-wrapper {
-  display: flex;
-  justify-content: center;
   background-color: var(--el-fill-color-darker);
-  padding: 24px;
-  border-radius: 8px;
-  overflow: auto;
+  padding: 20px;
+  border-radius: 10px;
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
-/* 标签卡片样式 */
+.label-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+/* 物理标签介质层维持高对比白底黑字，确保暗黑模式下打印与真机扫码可读 */
 .material-label-card {
   width: 100%;
-  height: 100%;
-  border: 1px dashed #cbd5e1;
-  padding: 6px 10px;
+  min-height: 152px;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  padding: 10px 12px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 4px;
   background-color: #ffffff;
   color: #0f172a;
 }
@@ -336,7 +413,7 @@ const handleRemoveItem = (id: string) => {
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid #e2e8f0;
-  padding-bottom: 2px;
+  padding-bottom: 3px;
 }
 
 .label-brand {
@@ -348,34 +425,35 @@ const handleRemoveItem = (id: string) => {
 
 .label-id {
   font-size: 11px;
-  font-family: monospace;
-  font-weight: bold;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
 }
 
 .label-title {
-  font-size: 12px;
-  font-weight: bold;
-  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .label-spec {
-  font-size: 10px;
-  color: #64748b;
-  margin-bottom: 2px;
+  font-size: 11px;
+  color: #475569;
 }
 
 .label-codes-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 4px;
 }
 
 .barcode-wrapper {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   display: flex;
   justify-content: flex-start;
@@ -385,5 +463,20 @@ const handleRemoveItem = (id: string) => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 720px) {
+  .label-sheet-wrapper {
+    padding: 12px;
+  }
+
+  .label-sheet-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

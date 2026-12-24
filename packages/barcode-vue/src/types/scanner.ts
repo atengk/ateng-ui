@@ -244,12 +244,16 @@ export interface AtengCodeScannerModalProps {
   title?: string;
   /** 扫码识别模式，默认 'all' */
   scanMode?: ScanMode;
+  /** 交互模式：'single' (单次核销) 或 'continuous' (连续过机)，默认 'single' */
+  interactionMode?: ScannerInteractionMode;
   /** 扫码成功后是否自动自愈关闭弹窗，默认 true */
   autoCloseOnSuccess?: boolean;
   /** 挂载的 Teleport 宿主目标，默认 'body' */
   teleportTo?: string | HTMLElement;
   /** 是否允许点击半透明遮罩背景关闭弹窗，默认 true */
   closeOnClickModal?: boolean;
+  /** 是否允许按下 Esc 键关闭弹窗，默认 true */
+  closeOnPressEscape?: boolean;
   /** 弹窗最大宽度 (例如 '540px' 或 540)，默认 '540px' */
   width?: string | number;
   /** 镜头朝向，默认 'environment' */
@@ -268,4 +272,10 @@ export interface AtengCodeScannerModalProps {
   enableDrop?: boolean;
   /** 是否监听剪贴板粘贴截图解码，默认 true */
   enablePaste?: boolean;
+  /** 是否展示内建控制工具栏，默认 true */
+  showControls?: boolean;
+  /** 是否展示激光扫描线动画，默认 true */
+  showLaser?: boolean;
+  /** 弹窗打开后是否自动启动摄像头，默认 true */
+  autoStart?: boolean;
 }
