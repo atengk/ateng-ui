@@ -100,13 +100,24 @@ const resolvedLayout = computed<GridLayoutItem<T>[]>(() => {
 
   const placed: GridLayoutItem<T>[] = [];
   for (const item of rawList) {
-    if (!item || item.id === undefined || item.id === null || item.id === '') {
+    const isValidId =
+      item &&
+      ((typeof item.id === 'string' && item.id.trim() !== '') ||
+        (typeof item.id === 'number' && Number.isFinite(item.id)));
+    if (!isValidId) {
       continue;
     }
-    const w = Math.max(1, Math.min(Math.floor(item.w ?? 1), currentColumn.value));
-    const h = Math.max(1, Math.floor(item.h ?? 1));
-    let x = item.x;
-    let y = item.y;
+    const rawW = Number(item.w);
+    const rawH = Number(item.h);
+    const w = Math.max(
+      1,
+      Math.min(Number.isFinite(rawW) && rawW > 0 ? Math.floor(rawW) : 1, currentColumn.value),
+    );
+    const h = Math.max(1, Number.isFinite(rawH) && rawH > 0 ? Math.floor(rawH) : 1);
+    const rawX = Number(item.x);
+    const rawY = Number(item.y);
+    let x = Number.isFinite(rawX) ? Math.floor(rawX) : undefined;
+    let y = Number.isFinite(rawY) ? Math.floor(rawY) : undefined;
     if (x === undefined || y === undefined || x < 0 || y < 0 || item.autoPosition) {
       const slot = findFirstAvailableSlot(placed, w, h, currentColumn.value);
       x = slot.x;
@@ -204,7 +215,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="containerRef" class="at-grid-readonly" :style="gridStyle">
+  <div ref="containerRef" class="at-grid-readonly" role="region" :style="gridStyle">
     <slot v-if="resolvedLayout.length === 0" name="empty" />
     <template v-else>
       <ReadonlyGridCell

@@ -29,6 +29,7 @@ export {
 
 // 导出指令
 export { vGridDragIn };
+export type { GridDragInBindingValue } from './directives/vGridDragIn';
 
 // 导出算法工具函数
 export { findFirstAvailableSlot } from './utils/autoPosition';

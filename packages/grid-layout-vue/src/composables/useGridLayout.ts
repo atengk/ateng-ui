@@ -11,6 +11,7 @@ import { computed, ref, shallowRef, toRaw } from 'vue';
 import type { GridStack } from 'gridstack';
 import type { GridLayoutItem, UseGridLayoutOptions, UseGridLayoutReturn } from '../types';
 import { findFirstAvailableSlot } from '../utils/autoPosition';
+import { queryGridItemEl } from '../utils/gridDom';
 import { sanitizeLayout } from '../utils/sanitizer';
 
 /**
@@ -75,11 +76,64 @@ export function useGridLayout<T = Record<string, unknown>>(
     } catch {
       // 容灾降级
     }
-    return JSON.parse(JSON.stringify(toRaw(data)));
+    try {
+      return JSON.parse(JSON.stringify(toRaw(data)));
+    } catch {
+      return Array.isArray(data) ? data.map(item => ({ ...toRaw(item) })) : [];
+    }
+  };
+
+  const notifyMutate = (): void => {
+    if (typeof options.onLayoutMutate === 'function') {
+      options.onLayoutMutate(cloneData(layout.value));
+    }
+  };
+
+  const clearTransientCardStates = (): void => {
+    maximizedId.value = null;
+    collapsedIds.value = new Set();
+    originalRects.clear();
+    originalHeights.clear();
+  };
+
+  const syncGridCompaction = (shouldNotify: boolean): void => {
+    if (!gridInstance.value) {
+      return;
+    }
+    gridInstance.value.compact();
+    const nodes = gridInstance.value.save(false) as unknown as Array<{
+      id: string | number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>;
+    if (Array.isArray(nodes) && nodes.length > 0) {
+      isInternalUpdating.value = true;
+      layout.value = layout.value.map(item => {
+        const matched = nodes.find(n => String(n.id) === String(item.id));
+        if (matched) {
+          return {
+            ...item,
+            x: matched.x,
+            y: matched.y,
+            w: matched.w,
+            h: matched.h,
+          };
+        }
+        return item;
+      });
+      isInternalUpdating.value = false;
+    }
+    if (shouldNotify) {
+      notifyMutate();
+    }
   };
 
   const basePreset = cloneData(layout.value);
-  const maxHistory = options.maxHistory ?? 20;
+  const rawMaxHistory = Number(options.maxHistory);
+  const maxHistory =
+    Number.isFinite(rawMaxHistory) && rawMaxHistory >= 1 ? Math.floor(rawMaxHistory) : 20;
 
   const historyStack = shallowRef<GridLayoutItem<T>[][]>([cloneData(layout.value)]);
   const historyIndex = ref(0);
@@ -110,8 +164,12 @@ export function useGridLayout<T = Record<string, unknown>>(
     historyIndex.value--;
     const snapshot = historyStack.value[historyIndex.value];
     if (snapshot) {
+      clearTransientCardStates();
       layout.value = cloneData(snapshot);
-      tidyLayout();
+      if (!float.value) {
+        syncGridCompaction(false);
+      }
+      notifyMutate();
     }
   };
 
@@ -125,8 +183,12 @@ export function useGridLayout<T = Record<string, unknown>>(
     historyIndex.value++;
     const snapshot = historyStack.value[historyIndex.value];
     if (snapshot) {
+      clearTransientCardStates();
       layout.value = cloneData(snapshot);
-      tidyLayout();
+      if (!float.value) {
+        syncGridCompaction(false);
+      }
+      notifyMutate();
     }
   };
 
@@ -169,9 +231,13 @@ export function useGridLayout<T = Record<string, unknown>>(
       const parsed = JSON.parse(val);
       const clean = sanitizeLayout<T>(parsed, currentColumn.value);
       if (clean.length > 0) {
+        clearTransientCardStates();
         layout.value = clean;
         recordSnapshot();
-        tidyLayout();
+        if (!float.value) {
+          syncGridCompaction(false);
+        }
+        notifyMutate();
         return true;
       }
       return false;
@@ -184,13 +250,17 @@ export function useGridLayout<T = Record<string, unknown>>(
    * 一键恢复出厂初始预设布局。
    */
   const resetLayout = (): void => {
+    clearTransientCardStates();
     layout.value = cloneData(basePreset);
     recordSnapshot();
-    tidyLayout();
+    if (!float.value) {
+      syncGridCompaction(false);
+    }
+    notifyMutate();
   };
 
   /**
-   * 批量替换布局数据。
+   * 批量替换布局数据（外部受控回灌入口，不触发主动变更回调）。
    */
   const setLayout = (newLayout: GridLayoutItem<T>[]): void => {
     layout.value = Array.isArray(newLayout) ? [...newLayout] : [];
@@ -200,7 +270,7 @@ export function useGridLayout<T = Record<string, unknown>>(
    * 向网格中添加新项。
    */
   const addItem = (item: GridLayoutItem<T>): void => {
-    if (!item || item.id === undefined || item.id === null) {
+    if (!item || item.id === undefined || item.id === null || item.id === '') {
       return;
     }
     const exists = layout.value.some(existing => String(existing.id) === String(item.id));
@@ -218,6 +288,7 @@ export function useGridLayout<T = Record<string, unknown>>(
         cloned.autoPosition = false;
       }
       layout.value.push(cloned);
+      notifyMutate();
     }
   };
 
@@ -240,6 +311,7 @@ export function useGridLayout<T = Record<string, unknown>>(
     const index = layout.value.findIndex(item => String(item.id) === strId);
     if (index !== -1) {
       layout.value.splice(index, 1);
+      notifyMutate();
     }
   };
 
@@ -294,7 +366,7 @@ export function useGridLayout<T = Record<string, unknown>>(
 
     // 若底层 GridStack 驱动实例存在，同步底层 DOM 节点
     if (gridInstance.value?.el) {
-      const el = gridInstance.value.el.querySelector(`[gs-id="${strId}"]`) as HTMLElement | null;
+      const el = queryGridItemEl(gridInstance.value.el, strId);
       if (el) {
         gridInstance.value.update(el, {
           x: 0,
@@ -302,9 +374,10 @@ export function useGridLayout<T = Record<string, unknown>>(
           w: currentColumn.value,
           h: target.h,
         });
-        tidyLayout();
+        syncGridCompaction(false);
       }
     }
+    notifyMutate();
   };
 
   /**
@@ -329,7 +402,7 @@ export function useGridLayout<T = Record<string, unknown>>(
       target.noMove = snap.noMove;
 
       if (gridInstance.value?.el) {
-        const el = gridInstance.value.el.querySelector(`[gs-id="${strId}"]`) as HTMLElement | null;
+        const el = queryGridItemEl(gridInstance.value.el, strId);
         if (el) {
           gridInstance.value.update(el, {
             x: snap.x,
@@ -339,7 +412,7 @@ export function useGridLayout<T = Record<string, unknown>>(
             noResize: snap.noResize,
             noMove: snap.noMove,
           });
-          tidyLayout();
+          syncGridCompaction(false);
         }
       }
     }
@@ -348,6 +421,7 @@ export function useGridLayout<T = Record<string, unknown>>(
     if (String(maximizedId.value) === strId) {
       maximizedId.value = null;
     }
+    notifyMutate();
   };
 
   /**
@@ -385,15 +459,16 @@ export function useGridLayout<T = Record<string, unknown>>(
     collapsedIds.value = nextSet;
 
     if (gridInstance.value?.el) {
-      const el = gridInstance.value.el.querySelector(`[gs-id="${strId}"]`) as HTMLElement | null;
+      const el = queryGridItemEl(gridInstance.value.el, strId);
       if (el) {
         gridInstance.value.update(el, {
           h: 1,
           noResize: true,
         });
-        tidyLayout();
+        syncGridCompaction(false);
       }
     }
+    notifyMutate();
   };
 
   /**
@@ -418,15 +493,16 @@ export function useGridLayout<T = Record<string, unknown>>(
     collapsedIds.value = nextSet;
 
     if (gridInstance.value?.el) {
-      const el = gridInstance.value.el.querySelector(`[gs-id="${strId}"]`) as HTMLElement | null;
+      const el = queryGridItemEl(gridInstance.value.el, strId);
       if (el) {
         gridInstance.value.update(el, {
           h: target.h,
           noResize: target.noResize,
         });
-        tidyLayout();
+        syncGridCompaction(false);
       }
     }
+    notifyMutate();
   };
 
   /**
@@ -447,6 +523,7 @@ export function useGridLayout<T = Record<string, unknown>>(
     const target = layout.value.find(item => String(item.id) === String(id));
     if (target) {
       Object.assign(target, partial);
+      notifyMutate();
     }
   };
 
@@ -503,34 +580,7 @@ export function useGridLayout<T = Record<string, unknown>>(
    * 一键垂直紧凑规整。
    */
   const tidyLayout = (): void => {
-    if (gridInstance.value) {
-      gridInstance.value.compact();
-      // 同步最新紧凑排版后的坐标数据
-      const nodes = gridInstance.value.save(false) as unknown as Array<{
-        id: string | number;
-        x: number;
-        y: number;
-        w: number;
-        h: number;
-      }>;
-      if (Array.isArray(nodes) && nodes.length > 0) {
-        isInternalUpdating.value = true;
-        layout.value = layout.value.map(item => {
-          const matched = nodes.find(n => String(n.id) === String(item.id));
-          if (matched) {
-            return {
-              ...item,
-              x: matched.x,
-              y: matched.y,
-              w: matched.w,
-              h: matched.h,
-            };
-          }
-          return item;
-        });
-        isInternalUpdating.value = false;
-      }
-    }
+    syncGridCompaction(true);
   };
 
   /**

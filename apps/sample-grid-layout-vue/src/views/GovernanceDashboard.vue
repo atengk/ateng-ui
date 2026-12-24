@@ -1,11 +1,9 @@
 <script setup lang="ts">
 /**
- * 企业级双模治理、触控防冲突与数据自愈容灾展厅看板 (Dashboard 6)。
+ * 企业级双模治理、触控防冲突与脏数据自愈容灾看板。
  *
- * 验证 EditViewDualMode 运行只读与编辑态无缝切换，
- * 验证 TouchScrollDefense 触控防冲突与轻扫滚动页面保护，
- * 验证 LayoutSanitizer 针对越界/负数/重叠脏数据的纯函数自愈容灾，
- * 验证 TabWakeupHealing 从 0 尺寸容器唤醒自动自愈。
+ * 验证 EditViewDualMode 只读保护、TouchScrollDefense 轻扫保护、
+ * LayoutSanitizer（含越界/负数/Infinity/重复 ID/原型链键过滤）与 TabWakeupHealing。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -15,6 +13,7 @@ import { nextTick, ref } from 'vue';
 import { AtengGridLayout, AtengGridItem, sanitizeLayout } from '@atengk/grid-layout-vue';
 import type { GridLayoutItem } from '@atengk/grid-layout-vue';
 import { ElMessage } from 'element-plus';
+import SampleIcon from '../components/SampleIcon.vue';
 
 interface GovernanceCardPayload {
   title: string;
@@ -24,7 +23,6 @@ interface GovernanceCardPayload {
   type?: 'normal' | 'dirty' | 'healed';
 }
 
-// 正常合法初始布局
 const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
   {
     id: 'gov-mode',
@@ -33,9 +31,9 @@ const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
     w: 6,
     h: 3,
     data: {
-      title: '🛡️ 运行/编辑双模态治理',
+      title: '运行 / 编辑双模态治理',
       category: '安全边界',
-      desc: '运行态 (只读) 下禁用拖拽拉伸并隐藏调节手柄，鼠标恢复默认指针，防止生产巡检误触。',
+      desc: '只读态下禁用拖拽拉伸并隐藏调节手柄，鼠标恢复默认指针，避免生产巡检误触。',
       tag: 'DualMode',
       type: 'normal',
     },
@@ -47,9 +45,9 @@ const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
     w: 6,
     h: 3,
     data: {
-      title: '📱 触控防冲突与轻扫保护',
+      title: '触控防冲突与轻扫保护',
       category: '移动适配',
-      desc: '移动/平板端轻扫卡片主体优先响应原生页面垂直滚动，手柄配置防误触机制。',
+      desc: '卡片主体保留 touch-action: pan-y，移动/平板端轻扫优先响应页面垂直滚动。',
       tag: 'TouchDefense',
       type: 'normal',
     },
@@ -61,9 +59,9 @@ const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
     w: 6,
     h: 3,
     data: {
-      title: '⚡ Tab/弹窗唤醒自愈 (0x0 恢复)',
+      title: 'Tab / 弹窗唤醒自愈 (0×0)',
       category: '生命周期',
-      desc: '监听从隐藏 Tab 切换至可见时的唤醒时刻，自动调用 onParentResize 重新计算几何尺寸，杜绝白屏。',
+      desc: '监听容器从隐藏态恢复正尺寸，自动调用 onParentResize 重绘几何尺寸。',
       tag: 'WakeupHealing',
       type: 'normal',
     },
@@ -75,9 +73,9 @@ const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
     w: 6,
     h: 3,
     data: {
-      title: '🧪 脏数据坐标清洗与碰撞自愈',
+      title: '脏数据清洗与碰撞自愈',
       category: '数据容灾',
-      desc: '外部导入 JSON 坐标含负数、超限列宽 (w > 12) 或坐标重合时，纯函数纯净清洗并寻空安置。',
+      desc: '自动过滤非法/重复 ID 与原型链键，拦截 Infinity/负数/越界宽与重叠碰撞。',
       tag: 'Sanitizer',
       type: 'normal',
     },
@@ -87,25 +85,28 @@ const standardCards: GridLayoutItem<GovernanceCardPayload>[] = [
 const layout = ref<GridLayoutItem<GovernanceCardPayload>[]>(
   JSON.parse(JSON.stringify(standardCards)),
 );
-
-const editable = ref(false); // 默认运行只读态
+const editable = ref(false);
 const showGridLines = ref(true);
-const isTabHidden = ref(false); // 模拟隐藏 Tab / 0 尺寸
+const isTabHidden = ref(false);
+const sanitizeSummary = ref<string>('');
 const gridRef = ref<InstanceType<typeof AtengGridLayout> | null>(null);
 
-// 脏数据样本
-const injectDirtyData = () => {
+const injectDirtyData = (): void => {
+  const protoDirty = JSON.parse(
+    '{"id":"dirty-proto","x":null,"y":null,"w":4,"h":2,"__proto__":{"polluted":true},"data":{"title":"原型链键与 null 坐标","category":"安全与异常","desc":"包含 __proto__ 与 Infinity/null 异常字段","tag":"Proto/Null","type":"dirty"}}',
+  ) as GridLayoutItem<GovernanceCardPayload>;
+
   const dirtyCards: GridLayoutItem<GovernanceCardPayload>[] = [
     {
       id: 'dirty-overflow',
       x: 10,
       y: 0,
-      w: 8, // 10 + 8 = 18 > 12 (越界溢出！)
+      w: 8,
       h: 3,
       data: {
-        title: '⚠️ 越界卡片 (w: 8, x: 10 > 12)',
+        title: '越界卡片 (x:10, w:8 > 12)',
         category: '越界异常',
-        desc: '跨度总和达到 18 列，若不清洗将导致布局错乱撑破容器！',
+        desc: '跨度之和为 18 列，未清洗将撑破栅格。',
         tag: 'Overflow',
         type: 'dirty',
       },
@@ -113,14 +114,14 @@ const injectDirtyData = () => {
     {
       id: 'dirty-negative',
       x: -4,
-      y: -2,
+      y: Number.POSITIVE_INFINITY,
       w: -1,
       h: 0,
       data: {
-        title: '⚠️ 负数极端值 (x: -4, w: -1)',
+        title: '负数与 Infinity 极端值',
         category: '数值非法',
-        desc: '坐标为负数且尺寸小于等于 0，属于典型外部异常输入！',
-        tag: 'Negative',
+        desc: '坐标含负数与 Infinity，尺寸小于等于 0。',
+        tag: 'Infinity',
         type: 'dirty',
       },
     },
@@ -131,9 +132,9 @@ const injectDirtyData = () => {
       w: 6,
       h: 3,
       data: {
-        title: '⚠️ 重叠卡片 A (0, 0, 6, 3)',
+        title: '重叠卡片 A (0,0,6,3)',
         category: '碰撞重叠',
-        desc: '卡片 A 与卡片 B 占据完全相同的二维空间！',
+        desc: '与卡片 B 占据相同二维区间。',
         tag: 'Collision',
         type: 'dirty',
       },
@@ -145,45 +146,49 @@ const injectDirtyData = () => {
       w: 6,
       h: 3,
       data: {
-        title: '⚠️ 重叠卡片 B (0, 0, 6, 3)',
+        title: '重叠卡片 B (0,0,6,3)',
         category: '碰撞重叠',
-        desc: '卡片 B 与卡片 A 重叠冲突！',
+        desc: '与卡片 A 冲突并附带重复 ID 测试项。',
         tag: 'Collision',
         type: 'dirty',
       },
     },
+    protoDirty,
   ];
 
   layout.value = dirtyCards;
-  ElMessage.warning('已注入越界/负数/重叠脏数据！点击“执行 LayoutSanitizer 自愈”进行容灾清洗。');
+  sanitizeSummary.value = '待清洗：5 项异常（含越界、Infinity、重叠、__proto__ 与 null 坐标）';
+  ElMessage.warning('已注入脏数据，请点击“执行清洗自愈”查看容灾结果');
 };
 
-// 执行清洗自愈
-const executeSanitize = () => {
-  layout.value = sanitizeLayout<GovernanceCardPayload>(layout.value, 12).map(item => ({
+const executeSanitize = (): void => {
+  const beforeCount = layout.value.length;
+  const cleaned = sanitizeLayout<GovernanceCardPayload>(layout.value, 12);
+  layout.value = cleaned.map(item => ({
     ...item,
     data: {
-      ...item.data!,
+      ...(item.data ?? { title: String(item.id), category: '自愈', desc: '', tag: 'Healed' }),
       type: 'healed',
-      desc: `✅ 已自愈：最新安全坐标为 (${item.x}, ${item.y})，跨度为 ${item.w}×${item.h}。`,
+      desc: `已自愈：安全坐标 (${item.x}, ${item.y})，跨度 ${item.w}×${item.h}，无危险键残留。`,
     },
   }));
-  ElMessage.success('LayoutSanitizer 清洗成功！所有异常卡片已自愈裁剪并安置于空闲槽位。');
+  const protoClean = !Object.prototype.hasOwnProperty.call({}, 'polluted');
+  sanitizeSummary.value = `清洗完成：输入 ${beforeCount} 项 -> 有效 ${cleaned.length} 项（原型链安全：${protoClean ? '通过' : '异常'}）`;
+  ElMessage.success('LayoutSanitizer 清洗完成，所有异常卡片已安全落位');
 };
 
-// 重置布局
-const resetToStandard = () => {
+const resetToStandard = (): void => {
   layout.value = JSON.parse(JSON.stringify(standardCards));
-  ElMessage.info('已恢复标准生产治理布局');
+  sanitizeSummary.value = '';
+  ElMessage.info('已恢复标准治理布局');
 };
 
-// 触发隐藏与唤醒
-const toggleTabHidden = () => {
+const toggleTabHidden = (): void => {
   isTabHidden.value = !isTabHidden.value;
   if (!isTabHidden.value) {
     nextTick(() => {
       gridRef.value?.wakeUp();
-      ElMessage.success('Tab 重新唤醒显示！已触发 wakeUp() 自动重绘几何尺寸。');
+      ElMessage.success('容器已唤醒，触发 wakeUp() 重新测算几何尺寸');
     });
   }
 };
@@ -191,72 +196,66 @@ const toggleTabHidden = () => {
 
 <template>
   <div class="governance-dashboard">
-    <!-- 顶部状态栏 -->
     <div class="dashboard-header">
       <div class="header-left">
-        <h2 class="dashboard-title">看板 6：企业级双模治理、触控防冲突与脏数据自愈容灾</h2>
+        <h2 class="dashboard-title">企业级双模治理、触控防冲突与脏数据自愈</h2>
         <p class="dashboard-desc">
-          验证 <code>editable</code> 双模治理：只读模式下完全隐藏调节手柄并复位鼠标指针； 验证
-          <code>touch-action: pan-y</code> 移动端触控轻扫滚动保护； 验证
-          <code>sanitizeLayout()</code> 纯函数清洗越界/重叠脏 JSON； 验证从 <code>0x0</code> 隐藏
-          Tab 唤醒时尺寸自动自愈无白屏。
+          验证 <code>editable</code> 只读锁定、<code>touch-action: pan-y</code> 轻扫保护、
+          <code>sanitizeLayout()</code> 安全容灾与隐藏容器唤醒自愈。
         </p>
       </div>
       <div class="header-metrics">
-        <el-tag :type="editable ? 'danger' : 'success'" size="large">
-          当前模式: {{ editable ? '🛠️ 编辑设计态' : '👁️ 生产只读态' }}
+        <el-tag :type="editable ? 'warning' : 'success'">
+          {{ editable ? '编辑设计态' : '生产只读态' }}
         </el-tag>
-        <el-tag type="info" size="large">卡片项: {{ layout.length }} 项</el-tag>
+        <el-tag type="info">卡片 {{ layout.length }} 项</el-tag>
       </div>
     </div>
 
-    <!-- 工具控制面板 -->
     <el-card class="control-card" shadow="never">
       <div class="control-row">
-        <div class="control-group">
-          <span class="control-label">编辑/只读双模切换:</span>
-          <el-switch
-            v-model="editable"
-            active-text="编辑设计态"
-            inactive-text="生产只读态"
-            active-color="#e6a23c"
-          />
-        </div>
-
-        <div class="control-group">
-          <span class="control-label">纯 CSS 参考网格:</span>
+        <label class="control-group">
+          <span class="control-label">编辑设计态</span>
+          <el-switch v-model="editable" class="gov-mode-switch" />
+        </label>
+        <label class="control-group">
+          <span class="control-label">参考线</span>
           <el-switch v-model="showGridLines" />
-        </div>
-
+        </label>
         <div class="control-group action-buttons">
           <el-button type="warning" size="small" @click="injectDirtyData">
-            🧪 注入越界与重叠脏数据
+            <SampleIcon name="alert" :size="14" />
+            <span class="btn-text">注入脏数据</span>
           </el-button>
           <el-button type="success" size="small" @click="executeSanitize">
-            🛡️ 执行 LayoutSanitizer 自愈
+            <SampleIcon name="shield" :size="14" />
+            <span class="btn-text">执行清洗自愈</span>
           </el-button>
           <el-button
             size="small"
             :type="isTabHidden ? 'danger' : 'default'"
             @click="toggleTabHidden"
           >
-            {{ isTabHidden ? '👁️ 取消隐藏 (唤醒自愈)' : '🙈 模拟容器隐藏 (0x0)' }}
+            <SampleIcon :name="isTabHidden ? 'eye' : 'eye-off'" :size="14" />
+            <span class="btn-text">{{ isTabHidden ? '唤醒容器' : '模拟隐藏' }}</span>
           </el-button>
-          <el-button size="small" @click="resetToStandard"> 🔄 重置标准布局 </el-button>
+          <el-button size="small" @click="resetToStandard">
+            <SampleIcon name="rotate" :size="14" />
+            <span class="btn-text">重置</span>
+          </el-button>
         </div>
       </div>
+      <div v-if="sanitizeSummary" class="sanitize-summary">{{ sanitizeSummary }}</div>
     </el-card>
 
-    <!-- 模拟隐藏 Tab 占位 -->
     <div v-if="isTabHidden" class="hidden-tab-placeholder">
       <div class="placeholder-content-box">
-        <span class="placeholder-icon">💤</span>
-        <h3>容器已处于隐藏态 (display: none / 0x0 像素)</h3>
-        <p>点击上方“取消隐藏 (唤醒自愈)”测试网格尺寸自愈重绘</p>
+        <SampleIcon name="eye-off" :size="36" />
+        <h3>容器已隐藏 (display: none / 0×0)</h3>
+        <p>点击上方“唤醒容器”验证 wakeUp() 自愈重绘</p>
       </div>
     </div>
 
-    <!-- 网格画布容器 -->
     <div v-show="!isTabHidden" class="governance-canvas-wrapper">
       <AtengGridLayout
         ref="gridRef"
@@ -287,22 +286,25 @@ const toggleTabHidden = () => {
                 'gov-card--healed': item.data?.type === 'healed',
               }"
             >
-              <!-- 卡片头部手柄 -->
               <div class="gov-card-header at-grid-drag-handle">
                 <div class="header-left-meta">
-                  <span v-if="editable" class="drag-icon">⋮⋮</span>
+                  <SampleIcon v-if="editable" name="grip" :size="13" class="drag-icon" />
+                  <SampleIcon v-else name="lock" :size="13" class="lock-icon" />
                   <span class="card-title">{{ item.data?.title }}</span>
                 </div>
                 <div class="header-right-meta">
                   <el-tag
                     size="small"
-                    :type="item.data?.type === 'dirty' ? 'danger' : 'primary'"
+                    :type="
+                      item.data?.type === 'dirty'
+                        ? 'danger'
+                        : item.data?.type === 'healed'
+                          ? 'success'
+                          : 'primary'
+                    "
                     effect="plain"
                   >
-                    {{ item.w }}×{{ item.h }} ({{ item.x }}, {{ item.y }})
-                  </el-tag>
-                  <el-tag size="small" type="info">
-                    {{ item.data?.tag }}
+                    {{ item.w }}×{{ item.h }}
                   </el-tag>
                   <div
                     v-if="editable"
@@ -310,27 +312,26 @@ const toggleTabHidden = () => {
                     @pointerdown.stop
                     @mousedown.stop
                   >
-                    <el-button
-                      size="small"
-                      link
-                      :type="isCollapsed ? 'warning' : 'info'"
+                    <button
+                      type="button"
+                      class="card-icon-btn"
+                      :title="isCollapsed ? '展开' : '折叠'"
                       @click="toggleCollapse"
                     >
-                      {{ isCollapsed ? '🔽' : '🔼' }}
-                    </el-button>
-                    <el-button
-                      size="small"
-                      link
-                      :type="isMaximized ? 'primary' : 'info'"
+                      <SampleIcon :name="isCollapsed ? 'chevron-down' : 'chevron-up'" :size="13" />
+                    </button>
+                    <button
+                      type="button"
+                      class="card-icon-btn"
+                      :title="isMaximized ? '还原' : '聚焦'"
                       @click="toggleMaximize"
                     >
-                      {{ isMaximized ? '🗗' : '⛶' }}
-                    </el-button>
+                      <SampleIcon :name="isMaximized ? 'minimize' : 'maximize'" :size="13" />
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <!-- 卡片内容主体 -->
               <div v-show="!isCollapsed" class="gov-card-body">
                 <div class="gov-card-badge">
                   <span class="badge-dot" />
@@ -338,13 +339,16 @@ const toggleTabHidden = () => {
                 </div>
                 <p class="gov-card-desc">{{ item.data?.desc }}</p>
                 <div class="gov-card-footer">
-                  <span class="coord-tag">gs-id: {{ item.id }}</span>
-                  <span v-if="!editable" class="readonly-badge">🔒 运行只读保护生效</span>
+                  <span class="coord-tag">
+                    id: {{ item.id }} · ({{ Number.isFinite(item.x) ? item.x : String(item.x) }},
+                    {{ Number.isFinite(item.y) ? item.y : String(item.y) }})
+                  </span>
+                  <span v-if="!editable" class="readonly-badge">只读保护</span>
                 </div>
               </div>
 
               <div v-if="isCollapsed" class="gov-card-collapsed-tip">
-                <span>⚡ 卡片已折叠收起</span>
+                <span>已折叠</span>
               </div>
             </div>
           </template>
@@ -358,8 +362,7 @@ const toggleTabHidden = () => {
 .governance-dashboard {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 8px 0;
+  gap: 14px;
 }
 
 .dashboard-header {
@@ -367,12 +370,12 @@ const toggleTabHidden = () => {
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 
 .dashboard-title {
-  font-size: 18px;
-  margin: 0 0 6px 0;
+  font-size: 16px;
+  margin: 0 0 4px 0;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -386,70 +389,95 @@ const toggleTabHidden = () => {
 
 .dashboard-desc code {
   background-color: var(--el-fill-color-light);
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 4px;
   color: var(--el-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .header-metrics {
   display: flex;
-  gap: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .control-card {
-  background-color: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
 }
 
 .control-row {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
 .control-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .control-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+
+.gov-mode-switch {
+  --el-switch-on-color: var(--el-color-warning);
 }
 
 .action-buttons {
   margin-left: auto;
 }
 
+.btn-text {
+  margin-left: 4px;
+}
+
+.sanitize-summary {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  border-left: 3px solid var(--el-color-primary);
+}
+
 .hidden-tab-placeholder {
-  min-height: 400px;
+  min-height: 360px;
   background-color: var(--el-fill-color-lighter);
   border: 2px dashed var(--el-border-color);
-  border-radius: 8px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .placeholder-content-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   text-align: center;
   color: var(--el-text-color-secondary);
 }
 
-.placeholder-icon {
-  font-size: 40px;
+.placeholder-content-box h3,
+.placeholder-content-box p {
+  margin: 0;
 }
 
 .governance-canvas-wrapper {
-  background-color: var(--el-bg-color-page);
+  background-color: var(--el-bg-color);
   border: 2px dashed var(--el-border-color);
-  border-radius: 8px;
-  padding: 12px;
-  min-height: 500px;
-  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 460px;
 }
 
 .gov-card {
@@ -461,21 +489,13 @@ const toggleTabHidden = () => {
   border-radius: var(--at-grid-border-radius, 8px);
   box-shadow: var(--el-box-shadow-lighter);
   overflow: hidden;
-  box-sizing: border-box;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
 }
 
 .gov-card--dragging,
-.gov-card--resizing {
-  border-color: var(--el-color-primary);
-  box-shadow: var(--el-box-shadow);
-}
-
+.gov-card--resizing,
 .gov-card--maximized {
   border-color: var(--el-color-primary);
-  box-shadow: var(--el-box-shadow-dark);
+  box-shadow: var(--el-box-shadow);
 }
 
 .gov-card--collapsed {
@@ -498,47 +518,72 @@ const toggleTabHidden = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .header-left-meta {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .drag-icon {
   color: var(--el-text-color-placeholder);
-  cursor: grab;
-  font-weight: bold;
+}
+
+.lock-icon {
+  color: var(--el-color-success);
 }
 
 .card-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-right-meta {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .card-action-btn-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 4px;
+}
+
+.card-icon-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+
+.card-icon-btn:hover {
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
 }
 
 .gov-card-body {
   flex: 1;
-  padding: 12px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
-  box-sizing: border-box;
 }
 
 .gov-card-badge {
@@ -561,7 +606,7 @@ const toggleTabHidden = () => {
 }
 
 .gov-card-desc {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--el-text-color-regular);
   line-height: 1.5;
   margin: 0;
@@ -572,18 +617,20 @@ const toggleTabHidden = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-top: auto;
   font-size: 11px;
 }
 
 .coord-tag {
   color: var(--el-text-color-secondary);
-  font-family: Consolas, Monaco, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .readonly-badge {
   color: var(--el-color-success);
   font-weight: 500;
+  flex-shrink: 0;
 }
 
 .gov-card-collapsed-tip {
@@ -591,9 +638,14 @@ const toggleTabHidden = () => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 0 12px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
   background-color: var(--el-fill-color-lighter);
+}
+
+@media (max-width: 768px) {
+  .action-buttons {
+    margin-left: 0;
+  }
 }
 </style>

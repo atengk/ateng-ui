@@ -14,6 +14,18 @@
 
 import type { GridLayoutItem } from '../types';
 import { findFirstAvailableSlot } from './autoPosition';
+import { stripDangerousKeys } from './gridDom';
+
+/**
+ * 将未知输入解析为有限数值，否则返回 undefined（规避 Number(null)=0、Number('')=0 与 Infinity）。
+ */
+function toFiniteNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return undefined;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
 
 /**
  * 检验两个网格卡片是否在二维平面发生矩形几何重叠。
@@ -40,49 +52,81 @@ export function sanitizeLayout<T = Record<string, unknown>>(
     return [];
   }
 
-  const effectiveCol = Math.max(1, Math.floor(column));
+  const effectiveCol =
+    Number.isFinite(column) && column >= 1 ? Math.max(1, Math.floor(column)) : 12;
   const sanitizedList: GridLayoutItem<T>[] = [];
+  const seenIds = new Set<string>();
 
   for (const item of raw) {
-    if (!item || typeof item !== 'object') {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
       continue;
     }
 
-    const candidate = item as Record<string, unknown>;
+    const candidate = stripDangerousKeys(item as Record<string, unknown>);
     const id = candidate.id;
-    if (id === undefined || id === null || id === '') {
+    const isValidId =
+      (typeof id === 'string' && id.trim() !== '') ||
+      (typeof id === 'number' && Number.isFinite(id));
+    if (!isValidId) {
       continue;
     }
+    const idKey = String(id);
+    if (seenIds.has(idKey)) {
+      continue;
+    }
+    seenIds.add(idKey);
 
-    // 1. 宽高修正 (保底 1，最大不超过列宽)
-    const rawW = Number(candidate.w);
-    const rawH = Number(candidate.h);
-    const w = Math.max(1, Math.min(isNaN(rawW) || rawW <= 0 ? 1 : Math.floor(rawW), effectiveCol));
-    const h = Math.max(1, isNaN(rawH) || rawH <= 0 ? 1 : Math.floor(rawH));
+    // 1. 极值约束修正（保障 min <= max 且不超出总列宽）
+    const parsedMinW = toFiniteNumber(candidate.minW);
+    const parsedMaxW = toFiniteNumber(candidate.maxW);
+    const parsedMinH = toFiniteNumber(candidate.minH);
+    const parsedMaxH = toFiniteNumber(candidate.maxH);
 
-    // 2. 极值约束修正
     const minW =
-      candidate.minW !== undefined && !isNaN(Number(candidate.minW))
-        ? Math.max(1, Math.min(Math.floor(Number(candidate.minW)), effectiveCol))
+      parsedMinW !== undefined
+        ? Math.max(1, Math.min(Math.floor(parsedMinW), effectiveCol))
         : undefined;
-    const maxW =
-      candidate.maxW !== undefined && !isNaN(Number(candidate.maxW))
-        ? Math.max(1, Math.min(Math.floor(Number(candidate.maxW)), effectiveCol))
+    let maxW =
+      parsedMaxW !== undefined
+        ? Math.max(1, Math.min(Math.floor(parsedMaxW), effectiveCol))
         : undefined;
-    const minH =
-      candidate.minH !== undefined && !isNaN(Number(candidate.minH))
-        ? Math.max(1, Math.floor(Number(candidate.minH)))
-        : undefined;
-    const maxH =
-      candidate.maxH !== undefined && !isNaN(Number(candidate.maxH))
-        ? Math.max(1, Math.floor(Number(candidate.maxH)))
-        : undefined;
+    if (minW !== undefined && maxW !== undefined && maxW < minW) {
+      maxW = minW;
+    }
+
+    const minH = parsedMinH !== undefined ? Math.max(1, Math.floor(parsedMinH)) : undefined;
+    let maxH = parsedMaxH !== undefined ? Math.max(1, Math.floor(parsedMaxH)) : undefined;
+    if (minH !== undefined && maxH !== undefined && maxH < minH) {
+      maxH = minH;
+    }
+
+    // 2. 宽高修正（保底 1，最大不超过列宽并服从极值区间）
+    const parsedW = toFiniteNumber(candidate.w);
+    const parsedH = toFiniteNumber(candidate.h);
+    let w = Math.max(
+      1,
+      Math.min(parsedW === undefined || parsedW <= 0 ? 1 : Math.floor(parsedW), effectiveCol),
+    );
+    if (minW !== undefined) {
+      w = Math.max(w, minW);
+    }
+    if (maxW !== undefined) {
+      w = Math.min(w, maxW);
+    }
+
+    let h = Math.max(1, parsedH === undefined || parsedH <= 0 ? 1 : Math.floor(parsedH));
+    if (minH !== undefined) {
+      h = Math.max(h, minH);
+    }
+    if (maxH !== undefined) {
+      h = Math.min(h, maxH);
+    }
 
     // 3. 坐标修正与越界自愈
-    const rawX = Number(candidate.x);
-    const rawY = Number(candidate.y);
-    let x = isNaN(rawX) || rawX < 0 ? undefined : Math.floor(rawX);
-    let y = isNaN(rawY) || rawY < 0 ? undefined : Math.floor(rawY);
+    const parsedX = toFiniteNumber(candidate.x);
+    const parsedY = toFiniteNumber(candidate.y);
+    let x = parsedX === undefined || parsedX < 0 ? undefined : Math.floor(parsedX);
+    let y = parsedY === undefined || parsedY < 0 ? undefined : Math.floor(parsedY);
 
     if (x === undefined || y === undefined || candidate.autoPosition) {
       const slot = findFirstAvailableSlot(sanitizedList, w, h, effectiveCol);

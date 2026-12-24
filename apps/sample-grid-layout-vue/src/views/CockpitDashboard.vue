@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
- * 千人千面数据驾驶舱与下游专业引擎协同展厅看板 (Dashboard 5)。
+ * 千人千面数据驾驶舱与下游专业引擎协同看板。
  *
- * 验证 useGridItem() 尺寸感知总线，
- * 验证与 @atengk/echarts-vue (趋势图、环形图、仪表盘) 深度协同无白屏重绘，
- * 验证卡片尺寸拖拽缩放时防抖广播触发图表自愈自适应。
+ * 验证 useGridItem() 尺寸感知总线与 @atengk/echarts-vue 图表协同重绘，
+ * 并修复图表包装器缺少 height: 100% 导致的零尺寸空白问题。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -20,6 +19,7 @@ import {
   type TrendMetric,
 } from '@atengk/echarts-vue';
 import { ElMessage } from 'element-plus';
+import SampleIcon from '../components/SampleIcon.vue';
 
 interface CockpitCardPayload {
   title: string;
@@ -27,7 +27,6 @@ interface CockpitCardPayload {
   category: string;
 }
 
-// 1. 营收与走势图数据集
 const trendData = ref([
   { month: '1月', revenue: 4200, profit: 1200 },
   { month: '2月', revenue: 3800, profit: 1100 },
@@ -44,7 +43,6 @@ const trendMetrics: TrendMetric[] = [
   { key: 'profit', name: '净利润 (万元)', type: 'line', smooth: true },
 ];
 
-// 2. 算力支出多维环形数据集
 const donutData = ref([
   { name: 'GPU 智能算力集群', value: 4500000 },
   { name: '微服务网格中台', value: 2800000 },
@@ -53,10 +51,8 @@ const donutData = ref([
   { name: '安全合规与审计', value: 950000 },
 ]);
 
-// 3. 服务可用性 SLA 仪表盘数据
 const gaugeValue = ref(99.98);
 
-// 4. 驾驶舱栅格初始布局
 const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
   {
     id: 'chart-trend',
@@ -67,7 +63,7 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
     minW: 4,
     minH: 3,
     data: {
-      title: '📈 业务营收与利润趋势 (双轴柱线)',
+      title: '业务营收与利润趋势',
       type: 'trend',
       category: '经营指标',
     },
@@ -81,7 +77,7 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
     minW: 3,
     minH: 3,
     data: {
-      title: '🍩 云基础设施算力分布',
+      title: '云基础设施算力分布',
       type: 'donut',
       category: '成本管控',
     },
@@ -91,11 +87,11 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
     x: 0,
     y: 4,
     w: 4,
-    h: 3,
+    h: 4,
     minW: 3,
-    minH: 2,
+    minH: 3,
     data: {
-      title: '⚡ 核心链路 SLA 达成率',
+      title: '核心链路 SLA 达成率',
       type: 'gauge',
       category: '服务质量',
     },
@@ -105,11 +101,11 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
     x: 4,
     y: 4,
     w: 4,
-    h: 3,
+    h: 4,
     minW: 3,
-    minH: 2,
+    minH: 3,
     data: {
-      title: '📊 实时运营指标总览',
+      title: '实时运营指标总览',
       type: 'metric',
       category: '业务总览',
     },
@@ -119,11 +115,11 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
     x: 8,
     y: 4,
     w: 4,
-    h: 3,
+    h: 4,
     minW: 3,
-    minH: 2,
+    minH: 3,
     data: {
-      title: '💻 动态编排规则配置 (JSON)',
+      title: '动态编排规则 (JSON)',
       type: 'editor',
       category: '配置中心',
     },
@@ -131,78 +127,71 @@ const initialCards: GridLayoutItem<CockpitCardPayload>[] = [
 ];
 
 const layout = ref<GridLayoutItem<CockpitCardPayload>[]>(JSON.parse(JSON.stringify(initialCards)));
-
 const showGridLines = ref(true);
 const editable = ref(true);
 const gridRef = ref<InstanceType<typeof AtengGridLayout> | null>(null);
 
-const randomizeData = () => {
-  // 随机刷新趋势图
+const randomizeData = (): void => {
   trendData.value = trendData.value.map(item => ({
     ...item,
     revenue: Math.floor(Math.random() * 6000) + 3000,
     profit: Math.floor(Math.random() * 2500) + 1000,
   }));
-  // 随机刷新环形图
   donutData.value = donutData.value.map(item => ({
     ...item,
     value: Math.floor(Math.random() * 4000000) + 800000,
   }));
-  // 随机刷新仪表盘
   gaugeValue.value = Number((99.5 + Math.random() * 0.49).toFixed(2));
-  ElMessage.success('已随机刷新驾驶舱图表数据集，触发下游引擎平滑过渡动画！');
+  ElMessage.success('已刷新驾驶舱图表数据集');
 };
 
-const resetLayout = () => {
-  layout.value = JSON.parse(JSON.stringify(initialCards));
+const resetLayout = (): void => {
+  gridRef.value?.resetLayout();
 };
 </script>
 
 <template>
   <div class="cockpit-dashboard">
-    <!-- 顶部状态栏 -->
     <div class="dashboard-header">
       <div class="header-left">
-        <h2 class="dashboard-title">看板 5：千人千面数据驾驶舱与下游专业引擎协同</h2>
+        <h2 class="dashboard-title">千人千面数据驾驶舱与 ECharts 联动</h2>
         <p class="dashboard-desc">
-          验证 <code>useGridItem()</code> 依赖注入总线向子树暴露
-          <code>pixelWidth / pixelHeight / onResize</code>； 真实集成
-          <code>@atengk/echarts-vue</code> 柱线趋势图、多维环形图与 SLA 仪表盘，
-          实测卡片缩放拉伸时图表自适应重绘自愈，无白屏、无模糊变形。
+          真实集成 <code>@atengk/echarts-vue</code> 柱线趋势图、环形图与 SLA 仪表盘；支持单卡聚焦
+          （按 <code>Esc</code> 退出）与手风琴折叠自适应重绘。
         </p>
       </div>
       <div class="header-metrics">
-        <el-tag v-if="gridRef?.maximizedId" type="warning" size="large">
-          🔍 聚焦审查中: ID {{ gridRef.maximizedId }}
+        <el-tag v-if="gridRef?.maximizedId" type="warning">
+          聚焦中：{{ gridRef.maximizedId }}
         </el-tag>
-        <el-tag type="success" size="large">协同引擎: @atengk/echarts-vue 5.x</el-tag>
-        <el-tag type="info" size="large">驾驶舱卡片: {{ layout.length }} 项</el-tag>
+        <el-tag type="success">协同：@atengk/echarts-vue</el-tag>
+        <el-tag type="info">卡片 {{ layout.length }} 项</el-tag>
       </div>
     </div>
 
-    <!-- 工具控制面板 -->
     <el-card class="control-card" shadow="never">
       <div class="control-row">
-        <div class="control-group">
-          <span class="control-label">编辑态 (拖拽/拉伸):</span>
-          <el-switch v-model="editable" active-text="编辑中" inactive-text="只读预览" />
-        </div>
-
-        <div class="control-group">
-          <span class="control-label">纯 CSS 辅助参考网格:</span>
+        <label class="control-group">
+          <span class="control-label">编辑态</span>
+          <el-switch v-model="editable" />
+        </label>
+        <label class="control-group">
+          <span class="control-label">参考线</span>
           <el-switch v-model="showGridLines" />
-        </div>
-
+        </label>
         <div class="control-group action-buttons">
           <el-button type="primary" size="small" @click="randomizeData">
-            🎲 随机刷新驾驶舱数据
+            <SampleIcon name="refresh" :size="14" />
+            <span class="btn-text">随机刷新数据</span>
           </el-button>
-          <el-button size="small" @click="resetLayout"> 🔄 重置驾驶舱布局 </el-button>
+          <el-button size="small" @click="resetLayout">
+            <SampleIcon name="rotate" :size="14" />
+            <span class="btn-text">重置布局</span>
+          </el-button>
         </div>
       </div>
     </el-card>
 
-    <!-- 网格画布大盘 -->
     <div class="cockpit-canvas-wrapper">
       <AtengGridLayout
         ref="gridRef"
@@ -231,45 +220,40 @@ const resetLayout = () => {
                 'cockpit-card--collapsed': isCollapsed,
               }"
             >
-              <!-- 卡片头部手柄 -->
               <div class="cockpit-card-header at-grid-drag-handle">
                 <div class="header-left-meta">
-                  <span class="drag-icon">⋮⋮</span>
+                  <SampleIcon name="grip" :size="13" class="drag-icon" />
                   <span class="card-title">{{ item.data?.title }}</span>
                 </div>
                 <div class="header-right-meta">
-                  <el-tag size="small" type="primary" effect="plain">
+                  <el-tag size="small" type="primary" effect="plain" class="span-tag">
                     {{ item.w }}×{{ item.h }}
                   </el-tag>
-                  <el-tag size="small" type="info">
-                    {{ item.data?.category }}
-                  </el-tag>
                   <div class="card-action-btn-group" @pointerdown.stop @mousedown.stop>
-                    <el-button
-                      size="small"
-                      link
-                      :type="isCollapsed ? 'warning' : 'info'"
+                    <button
+                      type="button"
+                      class="card-icon-btn"
                       :title="isCollapsed ? '展开卡片' : '折叠卡片'"
+                      :aria-label="isCollapsed ? '展开卡片' : '折叠卡片'"
                       @click="toggleCollapse"
                     >
-                      {{ isCollapsed ? '🔽 展开' : '🔼 折叠' }}
-                    </el-button>
-                    <el-button
-                      size="small"
-                      link
-                      :type="isMaximized ? 'primary' : 'info'"
-                      :title="isMaximized ? '还原卡片' : '全屏最大化聚焦'"
+                      <SampleIcon :name="isCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
+                    </button>
+                    <button
+                      type="button"
+                      class="card-icon-btn"
+                      :class="{ 'is-active': isMaximized }"
+                      :title="isMaximized ? '还原卡片' : '全视口聚焦'"
+                      :aria-label="isMaximized ? '还原卡片' : '全视口聚焦'"
                       @click="toggleMaximize"
                     >
-                      {{ isMaximized ? '🗗 还原' : '⛶ 聚焦' }}
-                    </el-button>
+                      <SampleIcon :name="isMaximized ? 'minimize' : 'maximize'" :size="14" />
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <!-- 卡片内容主体：真实嵌入专业图表 -->
               <div v-show="!isCollapsed" class="cockpit-card-body">
-                <!-- 1. 营业收入趋势柱线混合图 -->
                 <div v-if="item.data?.type === 'trend'" class="chart-container">
                   <AtengTrendChart
                     :data="trendData"
@@ -280,7 +264,6 @@ const resetLayout = () => {
                   />
                 </div>
 
-                <!-- 2. 算力支出多维环形图 -->
                 <div v-else-if="item.data?.type === 'donut'" class="chart-container">
                   <AtengDonutChart
                     :data="donutData"
@@ -291,20 +274,18 @@ const resetLayout = () => {
                   />
                 </div>
 
-                <!-- 3. SLA 可用性仪表盘 -->
                 <div v-else-if="item.data?.type === 'gauge'" class="chart-container">
                   <AtengGaugeChart
                     :value="gaugeValue"
                     :min="98"
                     :max="100"
                     unit="%"
-                    title="核心 SLA 达成率"
+                    title="SLA 达成率"
                     theme="auto"
                     height="100%"
                   />
                 </div>
 
-                <!-- 4. 实时关键指标 -->
                 <div v-else-if="item.data?.type === 'metric'" class="metric-grid-container">
                   <div class="metric-stat-box">
                     <span class="stat-num stat-num--primary">¥1,894.2万</span>
@@ -324,19 +305,16 @@ const resetLayout = () => {
                   </div>
                 </div>
 
-                <!-- 5. 编排规则配置编辑器 -->
                 <div v-else class="config-editor-container">
                   <div class="config-tip">
-                    ⚙️ 布局坐标流感知：卡片实时坐标为 ({{ item.x }}, {{ item.y }})，跨度为
-                    {{ item.w }}×{{ item.h }}。
+                    实时坐标：({{ item.x }}, {{ item.y }}) · 跨度：{{ item.w }}×{{ item.h }}
                   </div>
                   <pre class="json-code"><code>{{ JSON.stringify(item, null, 2) }}</code></pre>
                 </div>
               </div>
 
-              <!-- 卡片折叠态占位提示 -->
               <div v-if="isCollapsed" class="cockpit-card-collapsed-tip">
-                <span>⚡ 卡片已收缩折叠为 1 行（点击右上角展开恢复）</span>
+                <span>已折叠为 1 行，点击右上角按钮展开</span>
               </div>
             </div>
           </template>
@@ -350,8 +328,7 @@ const resetLayout = () => {
 .cockpit-dashboard {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 8px 0;
+  gap: 14px;
 }
 
 .dashboard-header {
@@ -359,12 +336,12 @@ const resetLayout = () => {
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 
 .dashboard-title {
-  font-size: 18px;
-  margin: 0 0 6px 0;
+  font-size: 16px;
+  margin: 0 0 4px 0;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -378,32 +355,34 @@ const resetLayout = () => {
 
 .dashboard-desc code {
   background-color: var(--el-fill-color-light);
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 4px;
   color: var(--el-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .header-metrics {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .control-card {
-  background-color: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
 }
 
 .control-row {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
 .control-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .control-label {
@@ -416,13 +395,16 @@ const resetLayout = () => {
   margin-left: auto;
 }
 
+.btn-text {
+  margin-left: 4px;
+}
+
 .cockpit-canvas-wrapper {
-  background-color: var(--el-bg-color-page);
+  background-color: var(--el-bg-color);
   border: 2px dashed var(--el-border-color);
-  border-radius: 8px;
-  padding: 12px;
-  min-height: 600px;
-  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 560px;
 }
 
 .cockpit-card {
@@ -434,43 +416,20 @@ const resetLayout = () => {
   border-radius: var(--at-grid-border-radius, 8px);
   box-shadow: var(--el-box-shadow-lighter);
   overflow: hidden;
-  box-sizing: border-box;
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 
 .cockpit-card--dragging,
-.cockpit-card--resizing {
+.cockpit-card--resizing,
+.cockpit-card--maximized {
   border-color: var(--el-color-primary);
   box-shadow: var(--el-box-shadow);
 }
 
-.cockpit-card--maximized {
-  border-color: var(--el-color-primary);
-  box-shadow: var(--el-box-shadow-dark);
-}
-
 .cockpit-card--collapsed {
   border-style: dashed;
-}
-
-.card-action-btn-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 6px;
-}
-
-.cockpit-card-collapsed-tip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 0 12px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  background-color: var(--el-fill-color-lighter);
 }
 
 .cockpit-card-header {
@@ -480,30 +439,61 @@ const resetLayout = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .header-left-meta {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .drag-icon {
   color: var(--el-text-color-placeholder);
-  cursor: grab;
-  font-weight: bold;
 }
 
 .card-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-right-meta {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-action-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.card-icon-btn:hover,
+.card-icon-btn.is-active {
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
 }
 
 .cockpit-card-body {
@@ -511,43 +501,51 @@ const resetLayout = () => {
   position: relative;
   overflow: hidden;
   padding: 8px;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .chart-container {
+  flex: 1;
   width: 100%;
   height: 100%;
   min-height: 120px;
   position: relative;
 }
 
+.chart-container :deep(.at-trend-chart),
+.chart-container :deep(.at-donut-chart),
+.chart-container :deep(.at-gauge-chart) {
+  width: 100%;
+  height: 100%;
+}
+
 .metric-grid-container {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   height: 100%;
-  padding: 8px;
-  box-sizing: border-box;
+  padding: 4px;
 }
 
 .metric-stat-box {
   background-color: var(--el-fill-color-light);
   border-radius: 6px;
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .stat-num {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
-  font-family: Consolas, Monaco, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .stat-num--primary {
@@ -567,22 +565,24 @@ const resetLayout = () => {
 }
 
 .stat-lbl {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--el-text-color-secondary);
+  text-align: center;
 }
 
 .config-editor-container {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  min-height: 0;
 }
 
 .config-tip {
   font-size: 11px;
   color: var(--el-text-color-secondary);
   background-color: var(--el-fill-color-lighter);
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 4px;
 }
 
@@ -592,9 +592,34 @@ const resetLayout = () => {
   overflow-y: auto;
   background-color: var(--el-fill-color-darker);
   color: var(--el-text-color-primary);
-  font-family: Consolas, Monaco, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   padding: 8px;
   border-radius: 4px;
+}
+
+.cockpit-card-collapsed-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color-lighter);
+}
+
+@media (max-width: 768px) {
+  .action-buttons {
+    margin-left: 0;
+  }
+
+  .span-tag {
+    display: none;
+  }
+
+  .stat-num {
+    font-size: 15px;
+  }
 }
 </style>

@@ -29,6 +29,7 @@ import type {
   UseGridLayoutReturn,
 } from '../types';
 import { ensureGridColumnStyles } from '../utils/columnStyles';
+import { generateGridItemId, parseDropPayload, queryGridItemEl } from '../utils/gridDom';
 import {
   buildLayoutSyncSignature,
   patchGridScaleTransform,
@@ -111,6 +112,93 @@ const emit = defineEmits<{
 }>();
 
 const containerRef = ref<HTMLElement | null>(null);
+let isPointerInside = false;
+let lastSyncedSignature = buildLayoutSyncSignature(props.layout);
+
+const syncGridNodes = async (incomingList: GridLayoutItem<T>[]): Promise<void> => {
+  const activeIds = new Set(incomingList.map(item => String(item.id)));
+  isInternalUpdating.value = true;
+  try {
+    await nextTick();
+    const grid = gridInstance.value;
+    const containerEl = containerRef.value;
+    if (!grid || !containerEl) {
+      return;
+    }
+
+    grid.batchUpdate(true);
+    try {
+      for (const existingNode of [...grid.engine.nodes]) {
+        const nodeId = existingNode.id;
+        if (nodeId !== undefined && !activeIds.has(String(nodeId)) && existingNode.el) {
+          grid.removeWidget(existingNode.el, false, false);
+        }
+      }
+
+      for (const item of incomingList) {
+        const el = queryGridItemEl(containerEl, item.id);
+        if (!el) {
+          continue;
+        }
+
+        const node = (el as unknown as { gridstackNode?: GridStackNode }).gridstackNode;
+        if (!node) {
+          grid.makeWidget(el);
+        }
+
+        const isLocked = Boolean(item.locked || item.static);
+        const safeW =
+          typeof item.w === 'number' && Number.isFinite(item.w) && item.w > 0
+            ? Math.min(Math.floor(item.w), Math.max(1, currentColumn.value))
+            : 1;
+        const safeH =
+          typeof item.h === 'number' && Number.isFinite(item.h) && item.h > 0
+            ? Math.min(Math.floor(item.h), 1000)
+            : 1;
+        const safeX =
+          typeof item.x === 'number' && Number.isFinite(item.x) && item.x >= 0
+            ? Math.min(Math.floor(item.x), Math.max(0, currentColumn.value - safeW))
+            : undefined;
+        const safeY =
+          typeof item.y === 'number' && Number.isFinite(item.y) && item.y >= 0
+            ? Math.min(Math.floor(item.y), 1000)
+            : undefined;
+
+        grid.update(el, {
+          x: safeX,
+          y: safeY,
+          w: safeW,
+          h: safeH,
+          minW: item.minW,
+          minH: item.minH,
+          maxW: item.maxW,
+          maxH: item.maxH,
+          locked: isLocked,
+          noResize: Boolean(item.noResize || isLocked),
+          noMove: Boolean(item.noMove || isLocked),
+        });
+        patchWidgetScaleTransform(el, getEffectiveScale);
+      }
+    } finally {
+      grid.batchUpdate(false);
+    }
+  } finally {
+    await nextTick();
+    isInternalUpdating.value = false;
+  }
+};
+
+const handleControllerMutate = (nextLayout: GridLayoutItem<T>[]): void => {
+  const nextSignature = buildLayoutSyncSignature(nextLayout);
+  if (nextSignature === lastSyncedSignature) {
+    return;
+  }
+  lastSyncedSignature = nextSignature;
+  emit('update:layout', nextLayout);
+  emit('change', nextLayout);
+  void syncGridNodes(nextLayout);
+};
+
 const internalController =
   props.controller ??
   useGridLayout<T>({
@@ -122,6 +210,7 @@ const internalController =
     showGridLines: props.showGridLines,
     handle: props.handle,
     gridOptions: props.gridOptions,
+    onLayoutMutate: handleControllerMutate,
   });
 
 const gridInstance = internalController.gridInstance;
@@ -135,7 +224,6 @@ const getEffectiveScale = () => effectiveScale.value;
 
 let resizeObserver: ResizeObserver | null = null;
 let lastContainerWidth = 0;
-let lastSyncedSignature = buildLayoutSyncSignature(props.layout);
 let attachedPointerContainer: HTMLElement | null = null;
 
 /**
@@ -143,7 +231,13 @@ let attachedPointerContainer: HTMLElement | null = null;
  */
 const wakeUp = (): void => {
   if (gridInstance.value) {
-    const grid = gridInstance.value as unknown as { onParentResize?: () => void };
+    const grid = gridInstance.value as unknown as {
+      onParentResize?: () => void;
+      _updateStyles?: (force?: boolean) => void;
+    };
+    if (typeof grid._updateStyles === 'function') {
+      grid._updateStyles(false);
+    }
     if (typeof grid.onParentResize === 'function') {
       grid.onParentResize();
     }
@@ -227,6 +321,10 @@ const handleGridChange = (_event: Event, nodes: GridStackNode[]): void => {
     return item;
   });
 
+  lastSyncedSignature = buildLayoutSyncSignature(nextLayout);
+  if (!props.controller) {
+    internalController.setLayout(nextLayout);
+  }
   emit('update:layout', nextLayout);
   emit('change', nextLayout);
 
@@ -250,6 +348,8 @@ onMounted(() => {
     staticGrid: !props.editable,
     handle: effectiveHandle,
     animate: true,
+    // 默认将动态样式表挂载至 document.head，避免 KeepAlive 失活/重激活丢失 CSS 规则导致卡片高度塌陷
+    styleInHead: true,
     ...props.gridOptions,
   };
 
@@ -283,22 +383,9 @@ onMounted(() => {
       return;
     }
 
-    let parsedData: unknown = undefined;
-    if (newNode.el) {
-      const payloadStr =
-        newNode.el.getAttribute('data-payload') ||
-        newNode.el.querySelector('[data-payload]')?.getAttribute('data-payload');
-      if (payloadStr) {
-        try {
-          parsedData = JSON.parse(payloadStr);
-        } catch {
-          parsedData = undefined;
-        }
-      }
-    }
+    const parsedData = newNode.el ? parseDropPayload(newNode.el) : undefined;
 
-    const newId =
-      newNode.id || 'grid-item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    const newId = newNode.id || generateGridItemId();
 
     const newItem: GridLayoutItem<T> = {
       id: newId,
@@ -319,6 +406,11 @@ onMounted(() => {
 
     const currentList = Array.isArray(props.layout) ? [...props.layout] : [];
     const nextList = [...currentList, newItem];
+    lastSyncedSignature = buildLayoutSyncSignature(nextList);
+    if (!props.controller) {
+      internalController.setLayout(nextList);
+      internalController.recordSnapshot();
+    }
     emit('update:layout', nextList);
     emit('change', nextList);
     emit('dropItem', newItem);
@@ -363,24 +455,71 @@ onMounted(() => {
   }
   attachedPointerContainer = containerRef.value;
   attachedPointerContainer.addEventListener('mousedown', handleContainerPointerDown, true);
+  attachedPointerContainer.addEventListener('pointerenter', handlePointerEnter);
+  attachedPointerContainer.addEventListener('pointerleave', handlePointerLeave);
 });
 
+const handlePointerEnter = (): void => {
+  isPointerInside = true;
+};
+
+const handlePointerLeave = (): void => {
+  isPointerInside = false;
+};
+
 const handleContainerPointerDown = (): void => {
+  isPointerInside = true;
   if (gridInstance.value) {
     patchGridScaleTransform(gridInstance.value, getEffectiveScale);
   }
 };
 
+const isEditableShortcutTarget = (): boolean => {
+  const el = containerRef.value;
+  if (!el || el.getClientRects().length === 0) {
+    return false;
+  }
+  const active = document.activeElement;
+  if (active && el.contains(active)) {
+    return true;
+  }
+  if (isPointerInside) {
+    return true;
+  }
+  // 无明确聚焦或悬停时，仅在页面内唯一可见可编辑网格时响应全局快捷键，杜绝多实例串扰
+  if (!active || active === document.body || active === document.documentElement) {
+    const visibleEditableGrids = Array.from(
+      document.querySelectorAll('.at-grid-layout--editable'),
+    ).filter(node => node.getClientRects().length > 0);
+    return visibleEditableGrids.length === 1 && visibleEditableGrids[0] === el;
+  }
+  return false;
+};
+
 const handleKeyDown = (e: KeyboardEvent): void => {
-  if (!props.editable) {
+  if (e.isComposing) {
     return;
   }
-  const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+  const targetEl = e.target as HTMLElement | null;
+  const targetTag = targetEl?.tagName?.toLowerCase();
   if (
     targetTag === 'input' ||
     targetTag === 'textarea' ||
-    (e.target as HTMLElement)?.isContentEditable
+    targetTag === 'select' ||
+    targetEl?.isContentEditable
   ) {
+    return;
+  }
+
+  if (e.key === 'Escape' && internalController.maximizedId.value !== null) {
+    if (isEditableShortcutTarget()) {
+      e.preventDefault();
+      internalController.restore();
+    }
+    return;
+  }
+
+  if (!props.editable || !isEditableShortcutTarget()) {
     return;
   }
 
@@ -389,10 +528,11 @@ const handleKeyDown = (e: KeyboardEvent): void => {
     return;
   }
 
-  if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+  const key = e.key.toLowerCase();
+  if (key === 'z' && !e.shiftKey) {
     e.preventDefault();
     internalController.undo();
-  } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+  } else if ((key === 'z' && e.shiftKey) || key === 'y') {
     e.preventDefault();
     internalController.redo();
   }
@@ -400,6 +540,8 @@ const handleKeyDown = (e: KeyboardEvent): void => {
 
 onUnmounted(() => {
   attachedPointerContainer?.removeEventListener('mousedown', handleContainerPointerDown, true);
+  attachedPointerContainer?.removeEventListener('pointerenter', handlePointerEnter);
+  attachedPointerContainer?.removeEventListener('pointerleave', handlePointerLeave);
   attachedPointerContainer = null;
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleKeyDown);
@@ -419,8 +561,7 @@ onUnmounted(() => {
 watch(
   () => buildLayoutSyncSignature(props.layout),
   async newSignature => {
-    if (isInternalUpdating.value || newSignature === lastSyncedSignature) {
-      lastSyncedSignature = newSignature;
+    if (newSignature === lastSyncedSignature) {
       return;
     }
     lastSyncedSignature = newSignature;
@@ -451,62 +592,7 @@ watch(
       }
     }
 
-    isInternalUpdating.value = true;
-    try {
-      await nextTick();
-      const grid = gridInstance.value;
-      const containerEl = containerRef.value;
-      if (!grid || !containerEl) {
-        return;
-      }
-
-      grid.batchUpdate(true);
-      try {
-        for (const existingNode of [...grid.engine.nodes]) {
-          const nodeId = existingNode.id;
-          if (nodeId !== undefined && !activeIds.has(String(nodeId)) && existingNode.el) {
-            grid.removeWidget(existingNode.el, false, false);
-          }
-        }
-
-        for (const item of incomingList) {
-          const strId = String(item.id);
-          const escapedId =
-            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-              ? CSS.escape(strId)
-              : strId.replace(/"/g, '\\"');
-          const el = containerEl.querySelector(`[gs-id="${escapedId}"]`) as HTMLElement | null;
-          if (!el) {
-            continue;
-          }
-
-          const node = (el as unknown as { gridstackNode?: GridStackNode }).gridstackNode;
-          if (!node) {
-            grid.makeWidget(el);
-          }
-
-          grid.update(el, {
-            x: item.x,
-            y: item.y,
-            w: item.w ?? 1,
-            h: item.h ?? 1,
-            minW: item.minW,
-            minH: item.minH,
-            maxW: item.maxW,
-            maxH: item.maxH,
-            locked: Boolean(item.locked || item.static),
-            noResize: Boolean(item.noResize),
-            noMove: Boolean(item.noMove),
-          });
-          patchWidgetScaleTransform(el, getEffectiveScale);
-        }
-      } finally {
-        grid.batchUpdate(false);
-      }
-    } finally {
-      await nextTick();
-      isInternalUpdating.value = false;
-    }
+    await syncGridNodes(incomingList);
   },
 );
 
@@ -638,6 +724,10 @@ defineExpose({
   clearHistory: internalController.clearHistory,
   saveToStorage: internalController.saveToStorage,
   loadFromStorage: internalController.loadFromStorage,
+  setLayout: internalController.setLayout,
+  addItem: internalController.addItem,
+  removeItem: internalController.removeItem,
+  updateItem: internalController.updateItem,
   resetLayout: internalController.resetLayout,
 });
 </script>
@@ -651,6 +741,8 @@ defineExpose({
       'at-grid-layout--editable': editable,
     }"
     :style="gridStyle"
+    role="region"
+    tabindex="-1"
   >
     <slot />
   </div>

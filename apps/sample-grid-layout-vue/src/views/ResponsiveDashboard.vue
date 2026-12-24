@@ -1,23 +1,23 @@
 <script setup lang="ts">
 /**
- * 容器尺寸断点、纯 CSS 网格参考线与 CSS Tokens 体系展厅看板 (Dashboard 3)。
+ * 容器尺寸断点、纯 CSS 网格参考线与 CSS Tokens 体系看板。
  *
- * 验证基于容器自身 ResizeObserver 驱动的多列响应式断点 (12/6/2/1 列平滑切换)，
- * 验证纯 CSS 辅助参考线 (showGridLines) 显隐与行高 (cellHeight) 热更新，
- * 验证 Element Plus 暗黑模式 CSS Tokens 动态联动。
+ * 验证基于容器自身 ResizeObserver 驱动的多列响应式断点（12/6/2/1 列平滑切换），
+ * 验证辅助参考线与动态行高热更新。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { AtengGridLayout, AtengGridItem } from '@atengk/grid-layout-vue';
 import type { GridLayoutItem } from '@atengk/grid-layout-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 
 interface ResponsiveCardPayload {
   title: string;
   category: string;
-  color: string;
+  color: 'primary' | 'success' | 'warning' | 'info' | 'danger';
   description: string;
 }
 
@@ -31,7 +31,7 @@ const initialCards: GridLayoutItem<ResponsiveCardPayload>[] = [
     minW: 2,
     minH: 2,
     data: {
-      title: '📊 核心指标大盘 (KPI Overview)',
+      title: '核心指标大盘 (KPI Overview)',
       category: '汇总分析',
       color: 'primary',
       description: '大屏占据 6 列，在中屏收缩时自动排满 6 列，小屏自动顺延折叠。',
@@ -46,10 +46,10 @@ const initialCards: GridLayoutItem<ResponsiveCardPayload>[] = [
     minW: 2,
     minH: 2,
     data: {
-      title: '📈 实时流量拓扑 (Network Flow)',
+      title: '实时流量拓扑 (Network Flow)',
       category: '网络监控',
       color: 'success',
-      description: '容器收缩时自动根据当前剩余栅格自适应流转，保持高内聚视觉平衡。',
+      description: '容器收缩时依据剩余栅格自适应流转，保持布局均衡。',
     },
   },
   {
@@ -61,7 +61,7 @@ const initialCards: GridLayoutItem<ResponsiveCardPayload>[] = [
     minW: 2,
     minH: 2,
     data: {
-      title: '⚡ 异步任务流水线 (Task Queue)',
+      title: '异步任务流水线 (Task Queue)',
       category: '作业调度',
       color: 'warning',
       description: '占据 4 列，在 6 列中屏与 2 列小屏状态下平滑重排。',
@@ -76,10 +76,10 @@ const initialCards: GridLayoutItem<ResponsiveCardPayload>[] = [
     minW: 2,
     minH: 2,
     data: {
-      title: '🖥️ 计算集群负载 (Cluster Load)',
+      title: '计算集群负载 (Cluster Load)',
       category: '基础设施',
       color: 'info',
-      description: '监控节点 CPU/内存/IO 吞吐，随着容器宽度自适应紧凑避让。',
+      description: '监控节点资源吞吐，随容器宽度自适应紧凑避让。',
     },
   },
   {
@@ -91,10 +91,10 @@ const initialCards: GridLayoutItem<ResponsiveCardPayload>[] = [
     minW: 2,
     minH: 2,
     data: {
-      title: '🛡️ 安全审计审计日志 (Audit Log)',
+      title: '安全审计日志 (Audit Log)',
       category: '风控安全',
       color: 'danger',
-      description: '支持纯 CSS 网格线对齐，暗黑模式自动感知切换主题色。',
+      description: '纯 CSS 渐变参考线零 DOM 开销，自动跟随明暗主题 Tokens。',
     },
   },
 ];
@@ -103,22 +103,26 @@ const layout = ref<GridLayoutItem<ResponsiveCardPayload>[]>(
   JSON.parse(JSON.stringify(initialCards)),
 );
 
+const wrapperRef = ref<HTMLElement | null>(null);
+const gridRef = ref<InstanceType<typeof AtengGridLayout> | null>(null);
 const showGridLines = ref(true);
 const editable = ref(true);
 const cellHeight = ref<string>('80px');
-const containerWidthPercent = ref(100);
 const customPixelWidth = ref<number | null>(null);
-
-// 记录实时容器宽度与断点数据
 const currentObservedWidth = ref(1200);
 const activeColumns = ref(12);
 
-const onBreakpointChange = (payload: { width: number; column: number }) => {
+let widthObserver: ResizeObserver | null = null;
+
+const onBreakpointChange = (payload: { width: number; column: number }): void => {
   currentObservedWidth.value = Math.round(payload.width);
   activeColumns.value = payload.column;
 };
 
-const currentBreakpointTag = computed(() => {
+const currentBreakpointTag = computed<{
+  name: string;
+  tag: 'danger' | 'warning' | 'primary' | 'success';
+}>(() => {
   const w = currentObservedWidth.value;
   if (w < 576) {
     return { name: 'xs (超小屏)', tag: 'danger' };
@@ -129,7 +133,7 @@ const currentBreakpointTag = computed(() => {
   if (w < 992) {
     return { name: 'md (中屏)', tag: 'primary' };
   }
-  return { name: 'lg (大屏/超大屏)', tag: 'success' };
+  return { name: 'lg (大屏)', tag: 'success' };
 });
 
 const containerStyle = computed(() => {
@@ -140,15 +144,14 @@ const containerStyle = computed(() => {
     };
   }
   return {
-    width: `${containerWidthPercent.value}%`,
+    width: '100%',
   };
 });
 
-const setPresetWidth = (widthType: 'full' | 'lg' | 'md' | 'sm' | 'xs') => {
+const setPresetWidth = (widthType: 'full' | 'lg' | 'md' | 'sm' | 'xs'): void => {
   switch (widthType) {
     case 'full':
       customPixelWidth.value = null;
-      containerWidthPercent.value = 100;
       break;
     case 'lg':
       customPixelWidth.value = 1050;
@@ -165,102 +168,105 @@ const setPresetWidth = (widthType: 'full' | 'lg' | 'md' | 'sm' | 'xs') => {
   }
 };
 
-const resetLayout = () => {
-  layout.value = JSON.parse(JSON.stringify(initialCards));
+const handleSliderInput = (val: number | number[]): void => {
+  const num = Array.isArray(val) ? (val[0] ?? 1200) : val;
+  customPixelWidth.value = num;
 };
+
+const resetLayout = (): void => {
+  gridRef.value?.resetLayout();
+};
+
+onMounted(() => {
+  if (wrapperRef.value) {
+    currentObservedWidth.value = Math.round(wrapperRef.value.clientWidth || 1200);
+    if (typeof ResizeObserver !== 'undefined') {
+      widthObserver = new ResizeObserver(entries => {
+        const entry = entries[0];
+        if (entry && entry.contentRect.width > 0) {
+          currentObservedWidth.value = Math.round(entry.contentRect.width);
+        }
+      });
+      widthObserver.observe(wrapperRef.value);
+    }
+  }
+});
+
+onUnmounted(() => {
+  widthObserver?.disconnect();
+  widthObserver = null;
+});
 </script>
 
 <template>
   <div class="responsive-dashboard">
-    <!-- 顶部状态指示栏 -->
     <div class="dashboard-header">
       <div class="header-left">
-        <h2 class="dashboard-title">看板 3：容器自适应断点、网格参考线与 CSS Tokens 体系</h2>
+        <h2 class="dashboard-title">容器自适应断点、网格参考线与 CSS Tokens</h2>
         <p class="dashboard-desc">
-          基于容器自身 <code>ResizeObserver</code> 动态计算断点，脱离
-          <code>window.innerWidth</code> 绑架； 支持纯 CSS 渐变渲染辅助参考网格与暗黑模式 CSS Tokens
-          无缝切换。
+          基于容器自身 <code>ResizeObserver</code> 动态解析栅格列数，脱离视口宽度耦合，配合纯 CSS
+          参考线实现零额外 DOM 对齐。
         </p>
       </div>
       <div class="header-metrics">
-        <div class="metric-badge">
-          <span class="metric-label">实测容器宽度:</span>
-          <el-tag type="info" size="large" effect="plain">{{ currentObservedWidth }} px</el-tag>
-        </div>
-        <div class="metric-badge">
-          <span class="metric-label">当前断点:</span>
-          <el-tag :type="currentBreakpointTag.tag" size="large">{{
-            currentBreakpointTag.name
-          }}</el-tag>
-        </div>
-        <div class="metric-badge">
-          <span class="metric-label">活动栅格列数:</span>
-          <el-tag type="success" size="large">{{ activeColumns }} 列</el-tag>
-        </div>
+        <el-tag type="info" effect="plain">实测宽度 {{ currentObservedWidth }}px</el-tag>
+        <el-tag :type="currentBreakpointTag.tag">{{ currentBreakpointTag.name }}</el-tag>
+        <el-tag type="success">活动列数 {{ activeColumns }} 列</el-tag>
       </div>
     </div>
 
-    <!-- 交互控制面板 -->
     <el-card class="control-card" shadow="never">
       <div class="control-row">
-        <!-- 容器宽度滑块与预设 -->
-        <div class="control-group width-presets">
-          <span class="control-label">容器宽度快速预设:</span>
-          <el-button-group>
+        <div class="control-group">
+          <span class="control-label">宽度预设</span>
+          <div class="preset-btns">
             <el-button
               size="small"
-              :type="
-                customPixelWidth === null && containerWidthPercent === 100 ? 'primary' : 'default'
-              "
+              :type="customPixelWidth === null ? 'primary' : 'default'"
               @click="setPresetWidth('full')"
             >
-              100% 全宽
+              全宽
             </el-button>
             <el-button
               size="small"
               :type="customPixelWidth === 1050 ? 'primary' : 'default'"
               @click="setPresetWidth('lg')"
             >
-              1050px (lg / 12列)
+              1050px (12列)
             </el-button>
             <el-button
               size="small"
               :type="customPixelWidth === 850 ? 'primary' : 'default'"
               @click="setPresetWidth('md')"
             >
-              850px (md / 6列)
+              850px (6列)
             </el-button>
             <el-button
               size="small"
               :type="customPixelWidth === 650 ? 'primary' : 'default'"
               @click="setPresetWidth('sm')"
             >
-              650px (sm / 2列)
+              650px (2列)
             </el-button>
             <el-button
               size="small"
               :type="customPixelWidth === 420 ? 'primary' : 'default'"
               @click="setPresetWidth('xs')"
             >
-              420px (xs / 1列)
+              420px (1列)
             </el-button>
-          </el-button-group>
+          </div>
         </div>
 
-        <!-- 连续宽度调节滑块 -->
         <div class="control-group slider-group">
-          <span class="control-label">连续调节宽度 (px):</span>
+          <span class="control-label">连续调宽</span>
           <el-slider
-            v-model="currentObservedWidth"
-            :min="360"
+            :model-value="currentObservedWidth"
+            :min="340"
             :max="1400"
             :step="10"
-            style="width: 200px"
-            @input="
-              (val: number) => {
-                customPixelWidth = val;
-              }
-            "
+            class="width-slider"
+            @input="handleSliderInput"
           />
         </div>
       </div>
@@ -268,45 +274,41 @@ const resetLayout = () => {
       <el-divider style="margin: 12px 0" />
 
       <div class="control-row">
-        <!-- 辅助参考线 -->
-        <div class="control-group">
-          <span class="control-label">纯 CSS 辅助参考线:</span>
-          <el-switch v-model="showGridLines" active-text="开启" inactive-text="关闭" />
-        </div>
+        <label class="control-group">
+          <span class="control-label">参考线</span>
+          <el-switch v-model="showGridLines" />
+        </label>
 
-        <!-- 行高切换 -->
         <div class="control-group">
-          <span class="control-label">动态行高 (cellHeight):</span>
-          <el-radio-group v-model="cellHeight" size="small">
-            <el-radio-button value="60px">60px (紧凑)</el-radio-button>
-            <el-radio-button value="80px">80px (标准)</el-radio-button>
-            <el-radio-button value="100px">100px (舒展)</el-radio-button>
-            <el-radio-button value="120px">120px (巨幅)</el-radio-button>
+          <span class="control-label">行高</span>
+          <el-radio-group v-model="cellHeight" size="small" class="height-radios">
+            <el-radio-button value="60px">60px</el-radio-button>
+            <el-radio-button value="80px">80px</el-radio-button>
+            <el-radio-button value="100px">100px</el-radio-button>
+            <el-radio-button value="120px">120px</el-radio-button>
           </el-radio-group>
         </div>
 
-        <!-- 编辑态切换 -->
-        <div class="control-group">
-          <span class="control-label">可编辑态:</span>
-          <el-switch v-model="editable" active-text="编辑中" inactive-text="只读预览" />
-        </div>
+        <label class="control-group">
+          <span class="control-label">编辑态</span>
+          <el-switch v-model="editable" />
+        </label>
 
-        <!-- 重置 -->
-        <div class="control-group">
-          <el-button size="small" @click="resetLayout"> 🔄 重置布局 </el-button>
-        </div>
+        <el-button size="small" @click="resetLayout">
+          <SampleIcon name="rotate" :size="14" />
+          <span class="btn-text">重置布局</span>
+        </el-button>
       </div>
     </el-card>
 
-    <!-- 弹性可收缩容器外壳 -->
-    <div class="container-wrapper" :style="containerStyle">
+    <div ref="wrapperRef" class="container-wrapper" :style="containerStyle">
       <div class="container-ruler-bar">
-        <span class="ruler-tip">
-          📐 容器边界模拟 (当前宽度: {{ currentObservedWidth }}px | {{ activeColumns }} 栅格列)
-        </span>
+        <SampleIcon name="sliders" :size="13" />
+        <span>容器边界模拟：{{ currentObservedWidth }}px · {{ activeColumns }} 列</span>
       </div>
 
       <AtengGridLayout
+        ref="gridRef"
         v-model:layout="layout"
         responsive
         :cell-height="cellHeight"
@@ -325,10 +327,8 @@ const resetLayout = () => {
             <div class="card-body">
               <p class="card-desc">{{ item.data?.description }}</p>
               <div class="card-footer">
-                <span class="card-coord">
-                  坐标: <strong>({{ item.x }}, {{ item.y }})</strong>
-                </span>
-                <span class="card-cat"> 分类: {{ item.data?.category }} </span>
+                <span class="card-coord">({{ item.x }}, {{ item.y }})</span>
+                <span class="card-cat">{{ item.data?.category }}</span>
               </div>
             </div>
           </div>
@@ -336,12 +336,14 @@ const resetLayout = () => {
       </AtengGridLayout>
     </div>
 
-    <!-- 实时 JSON 监视器 -->
     <el-card class="json-inspector-card" shadow="never">
       <template #header>
         <div class="json-header">
-          <span>📋 实时响应式布局数据流 (JSON Inspector)</span>
-          <el-tag size="small" type="info">{{ layout.length }} 项卡片</el-tag>
+          <span class="json-title">
+            <SampleIcon name="code" :size="14" />
+            <span>实时响应式布局数据流</span>
+          </span>
+          <el-tag size="small" type="info">{{ layout.length }} 项</el-tag>
         </div>
       </template>
       <pre class="json-pre"><code>{{ JSON.stringify(layout, null, 2) }}</code></pre>
@@ -353,8 +355,7 @@ const resetLayout = () => {
 .responsive-dashboard {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 8px 0;
+  gap: 14px;
 }
 
 .dashboard-header {
@@ -362,12 +363,12 @@ const resetLayout = () => {
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 
 .dashboard-title {
-  font-size: 18px;
-  margin: 0 0 6px 0;
+  font-size: 16px;
+  margin: 0 0 4px 0;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -381,38 +382,27 @@ const resetLayout = () => {
 
 .dashboard-desc code {
   background-color: var(--el-fill-color-light);
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 4px;
   color: var(--el-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .header-metrics {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.metric-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.metric-label {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
 .control-card {
-  background-color: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
 }
 
 .control-row {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
@@ -420,38 +410,58 @@ const resetLayout = () => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.slider-group {
+  flex: 1;
+  min-width: 220px;
+}
+
+.width-slider {
+  flex: 1;
+  min-width: 140px;
+  max-width: 260px;
 }
 
 .control-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+
+.btn-text {
+  margin-left: 4px;
 }
 
 .container-wrapper {
   margin: 0 auto;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   border: 2px dashed var(--el-border-color);
-  border-radius: var(--at-grid-border-radius, 8px);
-  padding: 12px;
-  box-sizing: border-box;
-  background-color: var(--el-bg-color-page);
+  border-radius: 10px;
+  padding: 10px;
+  background-color: var(--el-bg-color);
+  min-width: 0;
 }
 
 .container-ruler-bar {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 4px 12px;
-  margin-bottom: 12px;
+  gap: 6px;
+  padding: 5px 10px;
+  margin-bottom: 10px;
   background-color: var(--el-fill-color-light);
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-}
-
-.ruler-tip {
-  font-weight: 500;
 }
 
 .card-content {
@@ -463,20 +473,20 @@ const resetLayout = () => {
   border-radius: var(--at-grid-border-radius, 8px);
   box-shadow: var(--el-box-shadow-lighter);
   overflow: hidden;
-  box-sizing: border-box;
 }
 
 .card-header {
-  padding: 10px 14px;
+  padding: 8px 12px;
   background-color: var(--el-fill-color-lighter);
   border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .card-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
   white-space: nowrap;
@@ -486,10 +496,11 @@ const resetLayout = () => {
 
 .card-body {
   flex: 1;
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
 }
 
 .card-desc {
@@ -506,12 +517,16 @@ const resetLayout = () => {
   font-size: 11px;
   color: var(--el-text-color-secondary);
   border-top: 1px dashed var(--el-border-color-lighter);
-  padding-top: 8px;
-  margin-top: 8px;
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+.card-coord {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .json-inspector-card {
-  margin-top: 12px;
+  border-radius: 10px;
 }
 
 .json-header {
@@ -519,18 +534,24 @@ const resetLayout = () => {
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
+}
+
+.json-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .json-pre {
   margin: 0;
   max-height: 220px;
   overflow-y: auto;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   background-color: var(--el-fill-color-darker);
   color: var(--el-text-color-primary);
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: 6px;
 }
 </style>

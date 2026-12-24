@@ -27,6 +27,13 @@ const emit = defineEmits<{
   (e: 'resize', size: { width: number; height: number }): void;
 }>();
 
+const safeAttrCoord = (val: number | undefined): number | undefined =>
+  typeof val === 'number' && Number.isFinite(val) && val >= 0
+    ? Math.min(Math.floor(val), 1000)
+    : undefined;
+const safeAttrSpan = (val: number | undefined): number =>
+  typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.min(Math.floor(val), 1000) : 1;
+
 const itemRef = toRef(props, 'item');
 const isLocked = computed(() => Boolean(props.item.locked || props.item.static));
 const isDragging = computed(() =>
@@ -118,8 +125,8 @@ watch(
     if (gridLayoutContext?.gridInstance.value && elRef.value) {
       gridLayoutContext.gridInstance.value.update(elRef.value, {
         locked: isLocked.value,
-        noResize: Boolean(props.item.noResize),
-        noMove: Boolean(props.item.noMove),
+        noResize: Boolean(props.item.noResize || isLocked.value),
+        noMove: Boolean(props.item.noMove || isLocked.value),
       });
     }
   },
@@ -233,19 +240,20 @@ defineExpose({
     :class="{
       'at-grid-item--maximized': isMaximized,
       'at-grid-item--collapsed': isCollapsed,
+      'at-grid-item--locked': isLocked,
     }"
     :gs-id="String(item.id)"
-    :gs-x="item.x"
-    :gs-y="item.y"
-    :gs-w="item.w ?? 1"
-    :gs-h="item.h ?? 1"
+    :gs-x="safeAttrCoord(item.x)"
+    :gs-y="safeAttrCoord(item.y)"
+    :gs-w="safeAttrSpan(item.w)"
+    :gs-h="safeAttrSpan(item.h)"
     :gs-min-w="item.minW"
     :gs-min-h="item.minH"
     :gs-max-w="item.maxW"
     :gs-max-h="item.maxH"
     :gs-locked="isLocked ? 'true' : undefined"
-    :gs-no-resize="item.noResize ? 'true' : undefined"
-    :gs-no-move="item.noMove ? 'true' : undefined"
+    :gs-no-resize="item.noResize || isLocked ? 'true' : undefined"
+    :gs-no-move="item.noMove || isLocked ? 'true' : undefined"
     :gs-auto-position="item.autoPosition ? 'true' : undefined"
   >
     <div class="grid-stack-item-content at-grid-item__content">
@@ -286,7 +294,7 @@ defineExpose({
   left: 0;
   right: 0;
   bottom: 0;
-  overflow: hidden !important;
+  overflow: hidden;
   box-sizing: border-box;
 }
 </style>

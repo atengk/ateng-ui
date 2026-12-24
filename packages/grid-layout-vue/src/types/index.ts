@@ -50,6 +50,8 @@ export interface UseGridLayoutOptions<T = Record<string, unknown>> {
   maxHistory?: number;
   /** 本地持久化缓存键名 (可选) */
   storageKey?: string;
+  /** 控制器主动变更布局时的通知回调（不含外部受控 setLayout 回灌） */
+  onLayoutMutate?: (layout: GridLayoutItem<T>[]) => void;
 }
 
 /**

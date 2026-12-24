@@ -1,5 +1,7 @@
 /**
- * @atengk/grid-layout-vue 全局样式与 CSS Tokens。
+ * @atengk/grid-layout-vue 全局样式与 CSS Design Tokens。
+ *
+ * 通过提升与 GridStack 对齐的选择器优先级消除样式覆写冲突，完全杜绝硬编码颜色与强制提权。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -9,18 +11,33 @@
 
 :root {
   --at-grid-gap: 12px;
-  --at-grid-line-color: rgba(0, 0, 0, 0.06);
-  --at-grid-placeholder-bg: rgba(var(--el-color-primary-rgb, 64, 158, 255), 0.1);
-  --at-grid-placeholder-border: 2px dashed var(--el-color-primary, #409eff);
+  --at-grid-line-color: rgba(15, 23, 42, 0.06);
+  --at-grid-placeholder-bg: color-mix(
+    in srgb,
+    var(--el-color-primary, rgb(64, 158, 255)) 12%,
+    transparent
+  );
+  --at-grid-placeholder-border: 2px dashed var(--el-color-primary, rgb(64, 158, 255));
+  --at-grid-focus-ring: color-mix(
+    in srgb,
+    var(--el-color-primary, rgb(64, 158, 255)) 45%,
+    transparent
+  );
+  --at-grid-shadow-drag: 0 12px 28px rgba(15, 23, 42, 0.16);
   --at-grid-border-radius: 8px;
   --at-grid-columns: 12;
   --at-grid-cell-height: 80px;
 }
 
 html.dark {
-  --at-grid-line-color: rgba(255, 255, 255, 0.08);
-  --at-grid-placeholder-bg: rgba(var(--el-color-primary-rgb, 64, 158, 255), 0.15);
-  --at-grid-placeholder-border: 2px dashed var(--el-color-primary, #409eff);
+  --at-grid-line-color: rgba(248, 250, 252, 0.08);
+  --at-grid-placeholder-bg: color-mix(
+    in srgb,
+    var(--el-color-primary, rgb(64, 158, 255)) 18%,
+    transparent
+  );
+  --at-grid-placeholder-border: 2px dashed var(--el-color-primary, rgb(64, 158, 255));
+  --at-grid-shadow-drag: 0 14px 32px rgba(0, 0, 0, 0.48);
 }
 
 .at-grid-layout {
@@ -28,6 +45,12 @@ html.dark {
   width: 100%;
   min-height: 100px;
   box-sizing: border-box;
+  outline: none;
+}
+
+.at-grid-layout:focus-visible {
+  box-shadow: 0 0 0 2px var(--at-grid-focus-ring);
+  border-radius: var(--at-grid-border-radius);
 }
 
 .at-grid-layout--grid-lines {
@@ -37,7 +60,7 @@ html.dark {
   background-size: calc(100% / var(--at-grid-columns, 12)) var(--at-grid-cell-height, 80px);
 }
 
-.at-grid-item {
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item {
   box-sizing: border-box;
   transition:
     transform 0.2s ease,
@@ -45,29 +68,37 @@ html.dark {
     height 0.2s ease;
 }
 
-.at-grid-item.at-grid-item--maximized {
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--maximized {
   z-index: 20;
 }
 
-.at-grid-item.at-grid-item--collapsed .at-grid-item__content {
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--collapsed > .at-grid-item__content {
   overflow: hidden;
 }
 
-.at-grid-item.ui-draggable-dragging,
-.at-grid-item.ui-resizable-resizing {
-  transition: none !important;
-  z-index: 1000 !important;
+.grid-stack.at-grid-layout > .grid-stack-item.ui-draggable-dragging,
+.grid-stack.at-grid-layout > .grid-stack-item.ui-resizable-resizing,
+.grid-stack-animate.at-grid-layout > .grid-stack-item.ui-draggable-dragging,
+.grid-stack-animate.at-grid-layout > .grid-stack-item.ui-resizable-resizing {
+  transition: none;
+  z-index: 10000;
 }
 
-.grid-stack > .grid-stack-item > .grid-stack-item-content,
-.grid-stack > .grid-stack-item > .at-grid-item__content,
+.grid-stack.at-grid-layout > .grid-stack-item.ui-draggable-dragging > .at-grid-item__content,
+.grid-stack.at-grid-layout > .grid-stack-item.ui-resizable-resizing > .at-grid-item__content {
+  box-shadow: var(--at-grid-shadow-drag);
+  opacity: 0.92;
+}
+
+.grid-stack.at-grid-layout > .grid-stack-item > .grid-stack-item-content,
+.grid-stack.at-grid-layout > .grid-stack-item > .at-grid-item__content,
 .at-grid-item__content {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  overflow: hidden !important;
+  overflow: hidden;
   box-sizing: border-box;
   border-radius: var(--at-grid-border-radius);
 }
@@ -88,24 +119,44 @@ html.dark {
   cursor: grabbing;
 }
 
-/* 运行态双模治理：只读模式隐藏/重置手柄样式，杜绝误触 */
-.at-grid-layout:not(.at-grid-layout--editable) .at-grid-drag-handle,
-.at-grid-layout:not(.at-grid-layout--editable) .at-grid-item__header,
-.at-grid-layout:not(.at-grid-layout--editable) .drag-icon {
-  cursor: default !important;
+.at-grid-palette-item--disabled,
+.at-grid-drag-in-source--disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* 运行态与锁定项双模治理：隐藏缩放手柄并复位光标，杜绝误触 */
+.grid-stack.at-grid-layout:not(.at-grid-layout--editable) .at-grid-drag-handle,
+.grid-stack.at-grid-layout:not(.at-grid-layout--editable) .at-grid-item__header,
+.grid-stack.at-grid-layout:not(.at-grid-layout--editable) .drag-icon,
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--locked .at-grid-drag-handle,
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--locked .at-grid-item__header,
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--locked .drag-icon {
+  cursor: default;
   user-select: auto;
 }
 
-.at-grid-layout:not(.at-grid-layout--editable) .ui-resizable-handle {
-  display: none !important;
+.grid-stack.at-grid-layout:not(.at-grid-layout--editable) > .grid-stack-item > .ui-resizable-handle,
+.grid-stack.at-grid-layout > .grid-stack-item.at-grid-item--locked > .ui-resizable-handle,
+.grid-stack.at-grid-layout > .grid-stack-item[gs-no-resize='true'] > .ui-resizable-handle {
+  display: none;
 }
 
-.at-grid-layout:not(.at-grid-layout--editable) .at-grid-item {
+.grid-stack.at-grid-layout:not(.at-grid-layout--editable) > .grid-stack-item {
   touch-action: auto;
 }
 
-.grid-stack-placeholder > .placeholder-content {
-  background-color: var(--at-grid-placeholder-bg) !important;
-  border: var(--at-grid-placeholder-border) !important;
-  border-radius: var(--at-grid-border-radius) !important;
+/* 触屏设备适度放大右下角缩放热区提升可操作性 */
+@media (pointer: coarse) {
+  .grid-stack.at-grid-layout.at-grid-layout--editable > .grid-stack-item > .ui-resizable-se {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.grid-stack.at-grid-layout > .grid-stack-placeholder > .placeholder-content {
+  background-color: var(--at-grid-placeholder-bg);
+  border: var(--at-grid-placeholder-border);
+  border-radius: var(--at-grid-border-radius);
 }
