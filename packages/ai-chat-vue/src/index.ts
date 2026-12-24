@@ -80,7 +80,9 @@ export type { ArtifactDemuxResult } from './demux/ArtifactDemuxer';
 export { RenderThrottler } from './throttler/RenderThrottler';
 export type { RenderThrottlerOptions } from './throttler/RenderThrottler';
 export { MarkdownPipeline } from './pipeline/MarkdownPipeline';
-export type { MarkdownChunk } from './pipeline/MarkdownPipeline';
+export type { MarkdownChunk, MarkdownRenderOptions } from './pipeline/MarkdownPipeline';
+export { computeLineDiff, stripMarkdownForSpeech, formatDuration } from './utils/lineDiff';
+export type { LineDiffType, LineDiffRow, LineDiffResult } from './utils/lineDiff';
 
 // 原生图标组件
 export {
@@ -109,6 +111,14 @@ export {
   IconVolumeX,
   IconPaperclip,
   IconTrash,
+  IconSparkles,
+  IconUser,
+  IconWrapText,
+  IconCode,
+  IconZoomIn,
+  IconZoomOut,
+  IconHash,
+  IconTerminal,
 } from './components/icons';
 
 // 强类型领域契约与接口

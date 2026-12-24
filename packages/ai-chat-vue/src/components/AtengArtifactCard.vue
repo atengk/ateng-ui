@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<AtengArtifactCardProps>(), {
 
 const emit = defineEmits<AtengArtifactCardEmits>();
 
+const versionCount = computed<number>(() => props.artifact.versions?.length ?? 1);
+
 const latestVersion = computed<number>(() => {
   if (!props.artifact.versions || props.artifact.versions.length === 0) {
     return 1;
@@ -43,9 +45,9 @@ const handleClick = (): void => {
     role="button"
     tabindex="0"
     @click="handleClick"
-    @keydown.enter="handleClick"
+    @keydown.enter.space.prevent="handleClick"
   >
-    <div class="at-artifact-card__icon-wrapper">
+    <div class="at-artifact-card__icon-wrapper" aria-hidden="true">
       <IconFileCode class="at-artifact-card__icon" />
     </div>
 
@@ -57,6 +59,9 @@ const handleClick = (): void => {
         </span>
         <span class="at-artifact-card__badge at-artifact-card__badge--version">
           v{{ latestVersion }}
+        </span>
+        <span v-if="versionCount > 1" class="at-artifact-card__version-count">
+          共 {{ versionCount }} 个版本
         </span>
       </div>
     </div>
@@ -72,38 +77,43 @@ const handleClick = (): void => {
 .at-artifact-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  margin: 6px 0;
-  border-radius: 8px;
-  border: 1px solid var(--at-chat-border, #e2e8f0);
-  background-color: var(--at-chat-bg, #ffffff);
-  color: var(--at-chat-text-primary, #0f172a);
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 8px 0;
+  border-radius: var(--at-chat-radius-md, 10px);
+  border: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-bg);
+  color: var(--at-chat-text);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
   user-select: none;
 }
 
 .at-artifact-card:hover {
-  border-color: #2563eb;
-  background-color: rgba(37, 99, 235, 0.04);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  border-color: var(--at-chat-primary);
+  background-color: var(--at-chat-primary-soft);
+  box-shadow: var(--at-chat-shadow-sm);
+  transform: translateY(-1px);
 }
 
 .at-artifact-card--active {
-  border-color: #2563eb;
-  background-color: rgba(37, 99, 235, 0.08);
+  border-color: var(--at-chat-primary);
+  background-color: var(--at-chat-primary-soft);
 }
 
 .at-artifact-card__icon-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  background-color: rgba(37, 99, 235, 0.1);
-  color: #2563eb;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--at-chat-radius-md, 8px);
+  background-color: var(--at-chat-primary-soft);
+  color: var(--at-chat-primary);
   flex-shrink: 0;
 }
 
@@ -115,41 +125,48 @@ const handleClick = (): void => {
 .at-artifact-card__title {
   font-size: 13px;
   font-weight: 600;
+  color: var(--at-chat-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .at-artifact-card__meta {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .at-artifact-card__badge {
   font-size: 11px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-family: monospace;
+  padding: 1px 6px;
+  border-radius: var(--at-chat-radius-sm, 4px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .at-artifact-card__badge--lang {
-  background-color: var(--at-chat-surface, #f1f5f9);
-  color: var(--at-chat-text-secondary, #64748b);
+  background-color: var(--at-chat-surface-elevated);
+  color: var(--at-chat-text-secondary);
 }
 
 .at-artifact-card__badge--version {
-  background-color: rgba(16, 185, 129, 0.12);
-  color: #059669;
-  font-weight: 500;
+  background-color: var(--at-chat-success-bg);
+  color: var(--at-chat-success);
+  font-weight: 600;
+}
+
+.at-artifact-card__version-count {
+  font-size: 11px;
+  color: var(--at-chat-text-muted);
 }
 
 .at-artifact-card__action {
   display: flex;
   align-items: center;
-  gap: 2px;
-  color: #2563eb;
+  gap: 3px;
+  color: var(--at-chat-primary);
   font-size: 12px;
   font-weight: 500;
   flex-shrink: 0;

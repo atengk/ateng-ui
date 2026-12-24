@@ -586,6 +586,11 @@ export interface ChatSession {
    * 会话最近更新毫秒级时间戳。
    */
   updatedAt: number;
+
+  /**
+   * 是否置顶该会话。
+   */
+  pinned?: boolean;
 }
 
 /**
@@ -661,6 +666,16 @@ export interface UseAiChatSessionsReturn {
    * 更新当前或指定会话的消息链并触发持久化。
    */
   updateSessionMessages: (sessionId: string, messages: ChatMessage[]) => void;
+
+  /**
+   * 置顶或取消置顶指定会话（不传 pinned 时自动取反切换）。
+   */
+  pinSession: (sessionId: string, pinned?: boolean) => void;
+
+  /**
+   * 按标题与消息正文关键词检索匹配的会话列表（空关键词返回全量列表）。
+   */
+  searchSessions: (keyword: string) => ChatSession[];
 
   /**
    * 异步存储初始水合是否已完成（同步适配器初始化即 true）。
@@ -840,6 +855,11 @@ export interface UseAiChatOptions {
   beforeSend?: BeforeSendHook;
 
   /**
+   * 当发送或编辑消息被 beforeSend 安全策略拦截时的通知回调（可选）。
+   */
+  onBlocked?: (reason: string) => void;
+
+  /**
    * 持久化存储适配器（可选）。提供后自动同步消息。
    */
   storage?: StorageAdapter;
@@ -898,6 +918,21 @@ export interface UseAiChatReturn {
    * 拒绝处于 awaiting_approval 挂起态的工具调用，并提供拒批原因 (HITL)。
    */
   rejectToolCall: (callId: string, reason?: string) => Promise<void>;
+
+  /**
+   * 运行时动态注册或更新一个工具定义（与 unregisterTool 对称）。
+   */
+  registerTool: (tool: ToolDefinition) => void;
+
+  /**
+   * 运行时注销指定名称的工具定义，返回是否命中并移除。
+   */
+  unregisterTool: (name: string) => boolean;
+
+  /**
+   * 将当前会话完整导出为 Markdown 文档或结构化 JSON 字符串。
+   */
+  exportConversation: (format?: 'markdown' | 'json') => string;
 
   /**
    * 当前会话已收集的所有 Artifact 产物列表。
@@ -1057,6 +1092,16 @@ export interface AtengAiChatProps {
    * 发送前前置合规检测与敏感数据脱敏拦截钩子（DLP）。
    */
   beforeSend?: BeforeSendHook;
+
+  /**
+   * 是否在消息气泡旁展示发送时间（默认 false）。
+   */
+  showTimestamp?: boolean;
+
+  /**
+   * 输入框最大允许字符数（可选，配置后在底部展示字符计数）。
+   */
+  maxLength?: number;
 }
 
 /**
@@ -1157,6 +1202,11 @@ export interface AtengChatMessageProps {
    * 是否启用导出功能（默认 true）。
    */
   exportEnabled?: boolean;
+
+  /**
+   * 是否展示消息发送时间戳（默认 false）。
+   */
+  showTimestamp?: boolean;
 }
 
 /**
@@ -1327,6 +1377,11 @@ export interface AtengChatInputProps {
    * 斜杠快捷指令列表（输入 / 时唤出）。
    */
   slashCommands?: SlashCommand[];
+
+  /**
+   * 最大允许输入字符数（可选）。
+   */
+  maxLength?: number;
 }
 
 /**

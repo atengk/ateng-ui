@@ -3,14 +3,15 @@
  * @atengk/ai-chat-vue 消息操作审计条组件。
  *
  * 集成复制、重新生成、用户提问编辑、点赞/点踩反馈 SPI、
- * Web Speech 朗读与 Markdown/JSON 导出等功能。
+ * Markdown 清洗后 Web Speech 朗读、外部点击/Esc 失焦关闭与 Markdown/JSON 导出等功能。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import type { AtengMessageToolbarProps, AtengMessageToolbarEmits, MessageFeedback } from '../types';
+import { stripMarkdownForSpeech } from '../utils/lineDiff';
 import {
   IconCopy,
   IconCheck,
@@ -32,9 +33,12 @@ const props = withDefaults(defineProps<AtengMessageToolbarProps>(), {
 
 const emit = defineEmits<AtengMessageToolbarEmits>();
 
+const toolbarRef = ref<HTMLDivElement | null>(null);
+
 // 1. 复制状态
 const copied = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
+const revokeTimers = new Set<ReturnType<typeof setTimeout>>();
 
 const onCopy = async (): Promise<void> => {
   if (!props.message.content) return;
@@ -50,7 +54,6 @@ const onCopy = async (): Promise<void> => {
       copyTimer = null;
     }, 2000);
   } catch {
-    // 降级兜底
     copied.value = true;
     emit('copy', props.message.content);
     if (copyTimer) clearTimeout(copyTimer);
@@ -100,6 +103,7 @@ const onThumbDownClick = (): void => {
     showDislikePanel.value = false;
     return;
   }
+  showExportMenu.value = false;
   showDislikePanel.value = !showDislikePanel.value;
 };
 
@@ -129,7 +133,7 @@ const cancelDislike = (): void => {
   showDislikePanel.value = false;
 };
 
-// 5. Web Speech 语音朗读
+// 5. Web Speech 语音朗读（先清洗 Markdown 语法符号再朗读）
 const isSpeaking = ref(false);
 const speechSupported = computed(() => {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -143,7 +147,8 @@ const onToggleSpeech = (): void => {
     isSpeaking.value = false;
   } else {
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(props.message.content);
+    const spokenText = stripMarkdownForSpeech(props.message.content) || props.message.content;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.onend = () => {
       isSpeaking.value = false;
     };
@@ -152,12 +157,17 @@ const onToggleSpeech = (): void => {
     };
     window.speechSynthesis.speak(utterance);
     isSpeaking.value = true;
-    emit('speak', props.message.id, props.message.content);
+    emit('speak', props.message.id, spokenText);
   }
 };
 
 // 6. 导出
 const showExportMenu = ref(false);
+
+const toggleExportMenu = (): void => {
+  showDislikePanel.value = false;
+  showExportMenu.value = !showExportMenu.value;
+};
 
 const exportMarkdown = (): void => {
   showExportMenu.value = false;
@@ -185,30 +195,84 @@ const downloadBlob = (content: string, filename: string, mime: string): void => 
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const timer = setTimeout(() => {
+    URL.revokeObjectURL(url);
+    revokeTimers.delete(timer);
+  }, 1500);
+  revokeTimers.add(timer);
 };
+
+// 7. 浮层外部点击与 Escape 关闭防线（按需绑定并在卸载时确定性回收）
+const hasOpenPopover = computed(() => showExportMenu.value || showDislikePanel.value);
+
+const closePopovers = (): void => {
+  showExportMenu.value = false;
+  showDislikePanel.value = false;
+};
+
+const onDocumentPointerDown = (e: Event): void => {
+  const target = e.target as Node | null;
+  if (toolbarRef.value && target && !toolbarRef.value.contains(target)) {
+    closePopovers();
+  }
+};
+
+const onDocumentKeydown = (e: KeyboardEvent): void => {
+  if (e.key === 'Escape') {
+    closePopovers();
+  }
+};
+
+const removeDismissListeners = (): void => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('mousedown', onDocumentPointerDown);
+    document.removeEventListener('keydown', onDocumentKeydown);
+  }
+};
+
+watch(hasOpenPopover, isOpen => {
+  if (typeof document === 'undefined') return;
+  if (isOpen) {
+    document.addEventListener('mousedown', onDocumentPointerDown);
+    document.addEventListener('keydown', onDocumentKeydown);
+  } else {
+    removeDismissListeners();
+  }
+});
 
 // 生命周期防线清理
 onUnmounted(() => {
+  removeDismissListeners();
   if (copyTimer) {
     clearTimeout(copyTimer);
     copyTimer = null;
   }
+  for (const timer of revokeTimers) {
+    clearTimeout(timer);
+  }
+  revokeTimers.clear();
   if (speechSupported.value && isSpeaking.value) {
     window.speechSynthesis.cancel();
     isSpeaking.value = false;
   }
 });
+
+defineExpose({
+  copy: onCopy,
+  toggleSpeech: onToggleSpeech,
+  closePopovers,
+});
 </script>
 
 <template>
-  <div class="at-ai-chat__toolbar">
+  <div ref="toolbarRef" class="at-ai-chat__toolbar">
     <!-- 复制操作 -->
     <button
       type="button"
       class="at-ai-chat__toolbar-btn"
       :class="{ 'is-active': copied }"
       :title="copied ? '已复制' : '复制正文'"
+      :aria-label="copied ? '已复制' : '复制正文'"
       @click="onCopy"
     >
       <IconCheck v-if="copied" />
@@ -222,6 +286,7 @@ onUnmounted(() => {
       class="at-ai-chat__toolbar-btn"
       :disabled="props.isStreaming"
       title="重新生成"
+      aria-label="重新生成"
       @click="onRegenerate"
     >
       <IconRotateCcw />
@@ -233,6 +298,7 @@ onUnmounted(() => {
       type="button"
       class="at-ai-chat__toolbar-btn"
       title="编辑提问"
+      aria-label="编辑提问"
       @click="onEdit"
     >
       <IconEdit />
@@ -245,6 +311,7 @@ onUnmounted(() => {
       class="at-ai-chat__toolbar-btn"
       :class="{ 'is-active': currentFeedback === 'up' }"
       title="赞同此回答"
+      aria-label="赞同此回答"
       @click="onThumbUp"
     >
       <IconThumbsUp />
@@ -257,6 +324,7 @@ onUnmounted(() => {
       class="at-ai-chat__toolbar-btn"
       :class="{ 'is-active': currentFeedback === 'down' || showDislikePanel }"
       title="批评此回答"
+      aria-label="批评此回答"
       @click="onThumbDownClick"
     >
       <IconThumbsDown />
@@ -269,6 +337,7 @@ onUnmounted(() => {
       class="at-ai-chat__toolbar-btn"
       :class="{ 'is-active': isSpeaking }"
       :title="isSpeaking ? '停止朗读' : '语音朗读'"
+      :aria-label="isSpeaking ? '停止朗读' : '语音朗读'"
       @click="onToggleSpeech"
     >
       <IconVolumeX v-if="isSpeaking" />
@@ -282,17 +351,29 @@ onUnmounted(() => {
         class="at-ai-chat__toolbar-btn"
         :class="{ 'is-active': showExportMenu }"
         title="导出消息"
-        @click="showExportMenu = !showExportMenu"
+        aria-label="导出消息"
+        :aria-expanded="showExportMenu"
+        @click="toggleExportMenu"
       >
         <IconDownload />
       </button>
 
       <!-- 导出轻量下拉菜单 -->
-      <div v-if="showExportMenu" class="at-ai-chat__toolbar-menu">
-        <button type="button" class="at-ai-chat__toolbar-menu-item" @click="exportMarkdown">
+      <div v-if="showExportMenu" class="at-ai-chat__toolbar-menu" role="menu">
+        <button
+          type="button"
+          role="menuitem"
+          class="at-ai-chat__toolbar-menu-item"
+          @click="exportMarkdown"
+        >
           导出 Markdown (.md)
         </button>
-        <button type="button" class="at-ai-chat__toolbar-menu-item" @click="exportJson">
+        <button
+          type="button"
+          role="menuitem"
+          class="at-ai-chat__toolbar-menu-item"
+          @click="exportJson"
+        >
           导出 JSON (.json)
         </button>
       </div>

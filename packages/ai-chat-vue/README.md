@@ -1,38 +1,39 @@
 # @atengk/ai-chat-vue 企业级 AI 智能体会话与 Artifacts 产物协同基础设施
 
-> 面向现代 Web 应用与大语言模型交互的企业级 AI 智能体对话、深度思考链折叠与 Artifacts 产物协同响应式扩展基础设施，纯 Vue 3 驱动，归属于四层洋葱拓扑之 L2 专用能力/领域扩展层。
+> 面向现代 Web 应用与大语言模型交互的企业级 AI 智能体对话、深度思考链折叠、RAG 溯源与 Artifacts 产物协同响应式扩展基础设施，纯 Vue 3.5 原生驱动，归属于四层洋葱拓扑之 L2 专用能力/领域扩展层。
 
 ---
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| API 标识                    | 类别       | 核心职责                                                            | 关键 Props / 入参 / 返回值                                                 | 对应章节                                         |
-| :-------------------------- | :--------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------- | :----------------------------------------------- |
-| `<AtengAiChat />`           | 表现组件   | 智能对话全功能统领容器，组装消息流、输入框与操作栏                  | `messages`, `isStreaming`, `starterPrompts`, `slashCommands`, `beforeSend` | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
-| `<AtengChatMessage />`      | 表现组件   | 结构化单条消息气泡容器，含思考链、工具卡片、产物卡片与重试自愈      | `message`, `isStreaming`, `enableFeedback`, `enableRegenerate`             | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
-| `<AtengChatInput />`        | 表现组件   | 具备 CompositionGuard 与 1~6 行高度自适应伸缩的输入框，支持斜杠指令 | `modelValue`, `minRows`, `maxRows`, `disabled`, `slashCommands`            | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
-| `<AtengReasoningBlock />`   | 表现组件   | DeepSeek R1 深度思考链折叠卡片，支持计时与骨架动画                  | `reasoning`, `isStreaming`, `defaultExpanded`                              | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
-| `<AtengToolCallCard />`     | 表现组件   | Function Calling 与 MCP 工具调用全生命周期卡片与人机审批            | `toolCall`, `interactive`, `@approve`, `@reject`                           | [第 6 章](#6-mcp-工具调用与人机协同审批大章)     |
-| `<AtengArtifactCard />`     | 表现组件   | 消息流内紧凑产物卡片，显示产物版本并支持一键唤起工作台              | `artifact`, `version`, `@open`                                             | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
-| `<AtengArtifactSidebar />`  | 表现组件   | 独立产物工作台抽屉/分栏，支持 Monaco Diff 插槽反转                  | `visible`, `artifact`, `activeVersion`, `#diff` 插槽                       | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
-| `<AtengMarkdownRenderer />` | 表现组件   | 高保真 Markdown 渲染器，集成 KaTeX、Prism 与动态 Mermaid            | `content`, `enableKatex`, `enableMermaid`, `enablePrism`                   | [第 4 章](#4-富文本渲染与动态图表大章)           |
-| `<AtengCodeBlock />`        | 表现组件   | 独立语法高亮代码块，支持语言识别与一键复制                          | `code`, `language`, `filename`                                             | [第 4 章](#4-富文本渲染与动态图表大章)           |
-| `<AtengMermaidBlock />`     | 表现组件   | Mermaid 架构流程图渲染卡片，支持暗黑模式自适应                      | `chart`, `theme`                                                           | [第 4 章](#4-富文本渲染与动态图表大章)           |
-| `<AtengMessageToolbar />`   | 表现组件   | 消息操作微交互工具栏（复制、朗读、点赞、踩理由、导出）              | `content`, `enableFeedback`, `status`, `@feedback`                         | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
-| `useAiChat()`               | 无头状态机 | AI 对话通用响应式状态机，编排消息流、产物总线与流式打字机           | `UseAiChatOptions` ➔ `UseAiChatReturn`                                     | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
-| `useAiChatSessions()`       | 无头状态机 | 多会话持久化状态机，支持创建、切换、重命名、删除与防溢出            | `UseAiChatSessionsOptions` ➔ `UseAiChatSessionsReturn`                     | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
-| `LocalStorageAdapter`       | 存储驱动   | LocalStorage 会话持久化驱动，提供内存安全降级与防溢出保护           | `StorageAdapter` 接口实现                                                  | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
-| `ReasoningDemuxer`          | 流式引擎   | 状态机流式提取 `<think>` 思考过程与正文多路解复用                   | `feed(chunk)` ➔ `{ content, reasoningChunk, state }`                       | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
-| `ToolCallDemuxer`           | 流式引擎   | 状态机流式提取 `<tool_call>` 标签与执行参数                         | `feed(chunk)` ➔ `{ content, toolCalls }`                                   | [第 6 章](#6-mcp-工具调用与人机协同审批大章)     |
-| `ArtifactDemuxer`           | 流式引擎   | 状态机流式提取 `<artifact>` 产物标签并剥离主内容                    | `feed(chunk)` ➔ `{ content, artifacts }`                                   | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
-| `RenderThrottler`           | 渲染节流器 | 基于 RAF 与字符缓冲队列的流式渲染打字机                             | `RenderThrottlerOptions`, `push()`, `flush()`                              | [第 5 章](#5-渲染节流与视口动态锚定大章)         |
-| `MarkdownPipeline`          | 文本解析器 | 聚合 markdown-it、katex 与 prism 的文本解析管道                     | `render(markdown)` ➔ `MarkdownChunk[]`                                     | [第 4 章](#4-富文本渲染与动态图表大章)           |
+| API 标识                    | 类别       | 核心职责                                                                                                   | 关键 Props / 入参 / 返回值                                                                               | 对应章节                                         |
+| :-------------------------- | :--------- | :--------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------------------------------------------- |
+| `<AtengAiChat />`           | 表现组件   | 智能对话全功能统领容器，含智能滚动锚定、引导英雄区与条件插槽透传                                           | `messages`, `isStreaming`, `starterPrompts`, `slashCommands`, `beforeSend`, `showTimestamp`, `maxLength` | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
+| `<AtengChatMessage />`      | 表现组件   | 结构化单条消息气泡，集成思考链、工具/产物卡片、原生 `<dialog>` 图片灯箱与行内 RAG 角标联动                 | `message`, `isLast`, `isStreaming`, `speechEnabled`, `exportEnabled`, `showTimestamp`                    | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
+| `<AtengChatInput />`        | 表现组件   | 现代双排复合输入器，含 IME 防走火、1~6 行自适应、斜杠指令按钮与防闪烁文件拖拽                              | `modelValue`, `minRows`, `maxRows`, `slashCommands`, `uploadHandler`, `maxLength`                        | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
+| `<AtengReasoningBlock />`   | 表现组件   | DeepSeek R1 深度思考链折叠卡片，支持脉冲指示点、实时跳表计时与一键复制                                     | `reasoning`, `title`, `collapsed`                                                                        | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
+| `<AtengToolCallCard />`     | 表现组件   | MCP 工具调用全生命周期卡片，含执行耗时、入参/结果一键复制与 HITL 人机审批                                  | `toolCall`, `disabled`, `defaultExpanded`, `@approve`, `@reject`                                         | [第 6 章](#6-mcp-工具调用与人机协同审批大章)     |
+| `<AtengArtifactCard />`     | 表现组件   | 消息流内紧凑产物胶囊卡片，显示语言、最新版本与版本总数                                                     | `artifact`, `active`, `@click`                                                                           | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
+| `<AtengArtifactSidebar />`  | 表现组件   | 独立产物工作台侧边栏，内置纯 TS 行级 LCS Diff、HTML/Markdown 预览与 `#diff` 插槽反转                       | `visible`, `artifact`, `activeVersion`, `initialMode`, `width`, `#diff`                                  | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
+| `<AtengMarkdownRenderer />` | 表现组件   | 高保真 Markdown 渲染器，集成 KaTeX、响应式表格、行内 RAG 角标、IDE 代码块与动态 Mermaid                    | `content`, `isStreaming`, `citationIndices`, `@citationBadgeClick`                                       | [第 4 章](#4-富文本渲染与动态图表大章)           |
+| `<AtengCodeBlock />`        | 表现组件   | IDE 级语法高亮代码块，支持行号切换、自动折行、长代码折叠、单文件下载与一键复制                             | `code`, `language`, `filename`, `defaultLineNumbers`, `defaultWrap`                                      | [第 4 章](#4-富文本渲染与动态图表大章)           |
+| `<AtengMermaidBlock />`     | 表现组件   | 动态懒加载 Mermaid 图表卡片，支持严格安全级、明暗主题自动跟随、源码切换、缩放与 SVG 导出                   | `code`, `isStreaming`, `theme`                                                                           | [第 4 章](#4-富文本渲染与动态图表大章)           |
+| `<AtengMessageToolbar />`   | 表现组件   | 消息操作审计条（复制、重发、编辑、赞踩反馈、清洗后语音朗读、导出与外部点击关闭）                           | `message`, `isLast`, `isStreaming`, `speechEnabled`, `exportEnabled`                                     | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
+| `useAiChat()`               | 无头状态机 | AI 对话响应式状态机，含并发代际竞态防护、命名 SSE 分流、动态工具热插拔与整轮会话导出                       | `UseAiChatOptions` ➔ `UseAiChatReturn` (`registerTool`, `unregisterTool`, `exportConversation`)          | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
+| `useAiChatSessions()`       | 无头状态机 | 多会话持久化状态机，支持增删改查、置顶排序（`pinSession`）与全文检索（`searchSessions`）                   | `UseAiChatSessionsOptions` ➔ `UseAiChatSessionsReturn`                                                   | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
+| `LocalStorageAdapter`       | 存储驱动   | LocalStorage 会话持久化驱动，提供配额溢出防崩溃与 SSR 内存安全降级                                         | `StorageAdapter` 接口实现                                                                                | [第 8 章](#8-交互工程防护与多会话持久化大章)     |
+| `ReasoningDemuxer`          | 流式引擎   | FSM 状态机流式分离 `<think>` 思考过程与正文，兼容 `reasoning_content` 通道                                 | `feed(chunk)` ➔ `DemuxResult`                                                                            | [第 3 章](#3-流式多路解复用与思考链折叠大章)     |
+| `ToolCallDemuxer`           | 流式引擎   | FSM 状态机流式抽离 `<tool_call>` 协议标签与结构化参数                                                      | `feed(chunk)` ➔ `ToolDemuxResult`                                                                        | [第 6 章](#6-mcp-工具调用与人机协同审批大章)     |
+| `ArtifactDemuxer`           | 流式引擎   | FSM 状态机流式剥离 `<artifact>` / `<antArtifact>` 标签并维护不可变版本链                                   | `feed(chunk)` ➔ `ArtifactDemuxResult`                                                                    | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
+| `RenderThrottler`           | 渲染节流器 | 基于 60fps RAF 与自适应字符缓冲队列的流式打字机，支持 `waitUntilIdle()` 确定性排空                         | `RenderThrottlerOptions`, `feed()`, `flushTypewriter()`, `waitUntilIdle()`                               | [第 5 章](#5-渲染节流与视口动态锚定大章)         |
+| `MarkdownPipeline`          | 文本解析器 | 聚合 `markdown-it`、`katex`、外链安全增强、响应式表格包裹与行内 RAG 角标解析                               | `render(content, opts?)` / `parseChunks(content, opts?)`                                                 | [第 4 章](#4-富文本渲染与动态图表大章)           |
+| `computeLineDiff` / 工具集  | 纯 TS 工具 | 零依赖行级 LCS 差异比对、TTS Markdown 文本清洗（`stripMarkdownForSpeech`）与耗时格式化（`formatDuration`） | `(original, modified)` ➔ `LineDiffResult`                                                                | [第 7 章](#7-artifacts-产物侧边栏与版本比对大章) |
 
 ---
 
 ## 1. 模块定位与 pnpm 坐标
 
-`@atengk/ai-chat-vue` 位于 `ateng-ui` 四层洋葱拓扑之 **L2 专用能力/领域扩展层**。它纯原生基于 Vue 3.5 构建，与具体 UI 表现库（Element Plus 等）完全解耦，可独立在任意现代前端架构、微前端或中后台工程中使用。
+`@atengk/ai-chat-vue` 位于 `ateng-ui` 四层洋葱拓扑之 **L2 专用能力/领域扩展层**。全包纯原生基于 Vue 3.5 构建，与 Element Plus 等具体 UI 库彻底解耦，所有样式通过 `--at-chat-*` CSS Design Tokens 隔离，可无缝嵌入任意中后台、微前端或暗黑主题宿主系统。
 
 ```bash
 pnpm add @atengk/ai-chat-vue
@@ -54,7 +55,7 @@ pnpm add @atengk/ai-chat-vue
 }
 ```
 
-> **注意**：`mermaid` 声明为可选依赖（optional）。若工程无需动态渲染 Mermaid 流程图/架构图，可免装 `mermaid`，包内运行时将自动优雅降级为高亮代码块。
+> **注意**：`mermaid` 为可选依赖（optional）。未安装 `mermaid` 时，运行时零冗余打包，代码块自动保持 Prism 高亮降级。
 
 ---
 
@@ -63,30 +64,30 @@ pnpm add @atengk/ai-chat-vue
 ```mermaid
 flowchart TD
     subgraph L2["@atengk/ai-chat-vue 领域扩展层"]
-        CONTAINER["<AtengAiChat /> (统领容器)"]
-        HOOK["useAiChat() (响应式状态机)"]
-        SESSIONS["useAiChatSessions() (多会话总线)"]
+        CONTAINER["AtengAiChat (统领容器)"]
+        HOOK["useAiChat (代际防竞态状态机)"]
+        SESSIONS["useAiChatSessions (置顶/检索多会话总线)"]
 
-        subgraph COMPONENTS["无状态渲染组件矩阵"]
-            MSG["<AtengChatMessage />"]
-            REASON["<AtengReasoningBlock />"]
-            TOOL["<AtengToolCallCard />"]
-            ART["<AtengArtifactSidebar />"]
-            INPUT["<AtengChatInput /> (IME守卫)"]
+        subgraph COMPONENTS["纯原生无 UI 依赖组件矩阵"]
+            MSG["AtengChatMessage (行内角标/原生灯箱)"]
+            REASON["AtengReasoningBlock (实时跳表/复制)"]
+            TOOL["AtengToolCallCard (耗时/HITL 审批)"]
+            ART["AtengArtifactSidebar (内置 LCS Diff/预览)"]
+            INPUT["AtengChatInput (IME 守卫/双排输入器)"]
         end
 
         subgraph ENGINES["流式解复用与渲染引擎"]
-            DEMUX["ReasoningDemuxer (思考链分离)"]
-            TOOL_DEMUX["ToolCallDemuxer (函数调用分离)"]
-            ART_DEMUX["ArtifactDemuxer (独立产物分离)"]
-            THROTTLE["RenderThrottler (RAF 60fps 批处理)"]
-            PIPELINE["MarkdownPipeline (KaTeX + Prism)"]
+            DEMUX["Reasoning / ToolCall / Artifact Demuxer"]
+            SSE["SseEventRouter (命名 SSE 多路分流)"]
+            THROTTLE["RenderThrottler (60fps RAF + 确定性排空)"]
+            PIPELINE["MarkdownPipeline (KaTeX + Prism + Mermaid)"]
+            DIFF["computeLineDiff (纯 TS 行级 LCS)"]
         end
     end
 
     subgraph L1_L0["底层基础设施 (单向洋葱拓扑)"]
         VUE["@atengk/vue (L1 无头状态机)"]
-        CORE["@atengk/core (L0 网络底座 / 脱敏)"]
+        CORE["@atengk/core (L0 流式底座)"]
     end
 
     CONTAINER --> HOOK
@@ -99,251 +100,245 @@ flowchart TD
 
 ### 关键设计不变量
 
-1. **L2 平台中立律（零 Element Plus 依赖）**：子包内部 100% 纯 Vue 3 原生实现，严禁引入 `ElMessage`、`ElButton` 等具体 UI 库组件，所有视觉呈现通过原生 CSS 与 `--at-chat-*` 变量隔离。
-2. **多路解复用流式流水线（Demuxer Pipeline）**：在数据帧接收阶段，通过流式有限状态机将混合流无损解耦为正文内容、思考过程（Reasoning）、工具调用（ToolCall）与独立产物（Artifact）。
-3. **输入法中文防走火（CompositionGuard）**：监听输入法拼音候选组装阶段，硬拦截 Enter 提交，确保回车选词绝不误发。
-4. **不可变产物版本链（Immutable Artifact Chain）**：同一 identifier 产物多次迭代自动形成不可变版本链快照（v1 ➔ v2），为 Monaco Diff 比对提供数据基石。
+1. **L2 平台中立律（零 UI 框架硬依赖）**：子包内部严禁引入 `ElMessage`、`ElButton` 等外部组件库，明暗双模均由 `--at-chat-*` CSS 变量与原生语义元素驱动。
+2. **并发代际竞态防护（Turn Sequence Guard）**：`useAiChat` 为每个流式回合分配单调递增序号，确保快速连发或主动 `abort()` 时，过期回合异步收尾绝不会污染活跃回合的 `isStreaming` 与工具调度链路。
+3. **条件插槽按需透传**：容器与中间层组件全部采用 `useSlots()` 精确判断条件转发，未传入自定义插槽时 100% 保留默认渲染能力，杜绝空插槽遮蔽。
+4. **全链路 DLP 合规守卫**：`beforeSend` 同时拦截 `sendMessage` 与 `editMessage`（以及引导卡片触发的发送），杜绝通过编辑历史消息绕过合规审查与脱敏策略。
 
 ---
 
 ## 3. 流式多路解复用与思考链折叠大章
 
-### 3.1 思考链流式多路解复用契约
+### 3.1 思考链与流式状态机契约
 
 ```typescript
 export interface ReasoningContent {
-  /** 思考链纯文本内容 */
-  content: string;
-  /** 推理计算耗时（秒） */
-  durationSeconds?: number;
+  /** 思考过程纯文本内容 */
+  text: string;
   /** 是否仍在流式思考中 */
-  isStreaming?: boolean;
+  isStreaming: boolean;
+  /** 是否折叠（正文开始吐出时自动折叠） */
+  collapsed: boolean;
+  /** 累计思考耗时（毫秒） */
+  elapsedMs?: number;
 }
 
 export interface DemuxResult {
-  /** 剥离思考链后的正式回复正文 */
-  content: string;
-  /** 提取的思考链增量或完整载荷 */
-  reasoning?: ReasoningContent;
+  /** 当前增量解析出的思考分块 */
+  reasoningChunk: string;
+  /** 当前增量解析出的正文分块 */
+  contentChunk: string;
+  /** 思考状态机当前是否仍处于活跃思考中 */
+  isThinking: boolean;
+  /** 思考过程总耗时（毫秒） */
+  elapsedMs: number;
 }
 ```
 
-### 3.2 深度推理折叠实战示例
+### 3.2 深度推理折叠与会话导出实战示例
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
 import { AtengAiChat, useAiChat } from '@atengk/ai-chat-vue';
 
-const { messages, isStreaming, sendMessage, abort } = useAiChat({
-  initialMessages: [
-    {
-      id: 'msg_welcome',
-      role: 'assistant',
-      content: '请提出需要深度推理的技术课题，我将为您展开思考与分析。',
-      status: 'completed',
-      createdAt: Date.now(),
-    },
-  ],
-  streamHandler: async (prompt, onChunk, signal) => {
-    // 模拟 DeepSeek R1 <think> 流式分块传输
+const { messages, isStreaming, sendMessage, abort, exportConversation } = useAiChat({
+  streamHandler: async (_prompt, onChunk, signal) => {
     const chunks = [
-      '<think>\n正在分析用户需求...\n推导时间复杂度与边界状态...\n</think>\n',
-      '根据深度推导分析，快速排序在最坏情况下的时间复杂度为 $O(n^2)$。',
+      '<think>\n1. 拆解时间与空间复杂度边界...\n2. 对比工程落地权衡...\n</think>\n',
+      '根据深度推导分析，快速排序平均时间复杂度为 $O(n \\log n)$，最坏情况下退化为 $O(n^2)$。',
     ];
     for (const chunk of chunks) {
       if (signal.aborted) break;
-      await new Promise(r => setTimeout(r, 200));
+      await new Promise(r => setTimeout(r, 150));
       onChunk(chunk);
     }
   },
 });
+
+const copyAllAsMarkdown = async (): Promise<void> => {
+  await navigator.clipboard.writeText(exportConversation('markdown'));
+};
 </script>
 
 <template>
   <AtengAiChat
     :messages="messages"
     :is-streaming="isStreaming"
-    height="500px"
-    placeholder="输入课题，体验 DeepSeek R1 思考链折叠..."
+    :show-timestamp="true"
+    height="520px"
     @send="content => sendMessage(content)"
     @stop="abort"
   />
 </template>
 ```
 
-### 3.3 状态机流转与骨架计时机制
+### 3.3 状态机流转、实时跳表与自动折叠原理
 
-`ReasoningDemuxer` 采用状态机追踪流式文本：
+`ReasoningDemuxer` 同时兼容 `<think>...</think>` 跨块标签流与 OpenAI / 命名 SSE 的独立 `reasoning` 通道：
 
-1. **未就绪态**：嗅探 `<think>` 标签开始标记；
-2. **思考态**：捕获思考增量，主线程定时器按 100ms 频率累加 `durationSeconds`，并在气泡顶端呈现呼吸感骨架动效；
-3. **完成态**：嗅探到 `</think>` 结束标记时冻结计时，默认自动平滑折叠思考区域，保证终端用户首屏优先阅读正式正文。
+1. **边界前缀缓冲**：当分块恰好在 `<th` 处截断时，尾部疑似前缀暂存至内部 `buffer`，待下一块到达后无损拼接，杜绝漏字或标签泄露；
+2. **实时跳表与复制**：`<AtengReasoningBlock />` 在思考态启动 100ms 跳表定时器（卸载确定性清除）并展示呼吸脉冲点，正文输出瞬间自动折叠并保留随时展开与一键复制入口。
 
 ---
 
 ## 4. 富文本渲染与动态图表大章
 
-### 4.1 富文本管道契约与动态渲染
+### 4.1 富文本渲染管道契约
 
 ```typescript
-export interface AtengMarkdownRendererProps {
-  /** 待渲染的 Markdown 字符串 */
-  content: string;
-  /** 是否启用 KaTeX 数学公式解析，默认为 true */
-  enableKatex?: boolean;
-  /** 是否启用 Mermaid 架构图动态渲染，默认为 true */
-  enableMermaid?: boolean;
-  /** 是否启用 Prism 语法高亮，默认为 true */
-  enablePrism?: boolean;
+export interface MarkdownRenderOptions {
+  /** 允许转换为正文行内可点击角标的有效 RAG 引用序号集合 */
+  citationIndices?: number[];
+}
+
+export interface MarkdownChunk {
+  id: string;
+  type: 'html' | 'code' | 'mermaid';
+  html?: string;
+  language?: string;
+  code?: string;
 }
 ```
 
-### 4.2 数学公式与架构流程图实战示例
+### 4.2 KaTeX、IDE 代码块与暗黑自适应 Mermaid 实战示例
 
 ```vue
 <script setup lang="ts">
 import { AtengMarkdownRenderer } from '@atengk/ai-chat-vue';
 
 const sampleMarkdown = `
-### 算法公式与系统架构全景
+### 数学排版与时序图联动
 
-1. **正态分布概率密度函数**：
-$$f(x) = \\frac{1}{\\sigma \\sqrt{2\\pi}} e^{-\\frac{1}{2}\\left(\\frac{x-\\mu}{\\sigma}\\right)^2}$$
+行内公式 $E=mc^2$ 与货币符号 $99 自动区分保护；块级高斯积分：
 
-2. **微服务流转时序图**：
+$$
+\\int_{-\\infty}^{+\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}
+$$
+
 \`\`\`mermaid
 sequenceDiagram
-    Client->>Gateway: 发起 API 业务请求
-    Gateway->>AuthService: 校验 Token Header
-    AuthService-->>Gateway: 验签通过 (UID: 1001)
-    Gateway->>BusinessService: 路由转发处理
-    BusinessService-->>Client: 200 OK 业务数据
+    Client->>Gateway: 携带 Bearer Token 请求
+    Gateway-->>Client: 200 OK 响应
 \`\`\`
 `;
 </script>
 
 <template>
-  <div class="markdown-preview-card">
-    <AtengMarkdownRenderer :content="sampleMarkdown" />
-  </div>
+  <AtengMarkdownRenderer
+    :content="sampleMarkdown"
+    :citation-indices="[1, 2]"
+    @citation-badge-click="idx => console.log('定位引用角标:', idx)"
+  />
 </template>
-
-<style scoped>
-.markdown-preview-card {
-  padding: 16px;
-  background: var(--at-chat-surface, #ffffff);
-  border-radius: 8px;
-}
-</style>
 ```
 
-### 4.3 Prism 高亮与 Mermaid 懒加载机制
+### 4.3 安全渲染、响应式表格与交互工具栏机制
 
-- **KaTeX 数学渲染**：管道内置 `katex` 渲染器，支持行内公式 `$E=mc^2$` 与块级公式 `$$\dots$$`，遇到非法 LaTeX 语法时静默降级为源码排版，杜绝白屏崩溃；
-- **Mermaid 动态懒加载**：仅当正文中出现 ````mermaid`代码块时，异步动态调用`import('mermaid')`进行 DOM 挂载；若未安装`mermaid` 依赖，无缝降级为 Prism 高亮展示。
+- **外链安全与窄屏表格**：`MarkdownPipeline` 自动为 `http(s)://` 链接注入 `target="_blank" rel="noopener noreferrer"`，并将所有 GFM `<table>` 包裹在 `.at-ai-chat__table-wrap` 横向滚动容器内，确保 390px 移动端零溢出；
+- **IDE 级代码块（`<AtengCodeBlock />`）**：集成 Prism.js 语法高亮，顶栏提供行号开关、自动折行、超过 18 行代码一键折叠、单文件下载与剪贴板复制；
+- **安全暗黑自适应 Mermaid（`<AtengMermaidBlock />`）**：采用 `securityLevel: 'strict'`，内置 `renderSeq` 竞态防覆盖、`MutationObserver` 跟随 `html.dark` 自动切换 `'dark'`/`'default'` 主题，并提供图表/源码视图切换、缩放与 SVG 导出。
 
 ---
 
 ## 5. 渲染节流与视口动态锚定大章
 
-### 5.1 节流批处理与视口锚定契约
+### 5.1 节流引擎与确定性排空契约
 
 ```typescript
 export interface RenderThrottlerOptions {
-  /** 打字机仿真速率（ms/字符），为 0 时启用全速 requestAnimationFrame 节流 */
+  /** 0 = 60fps RAF 批处理；>0 = 匀速打字机速率（ms/字符） */
   typewriterSpeed?: number;
-  /** 字符刷新回调函数 */
-  onFlush: (bufferedText: string) => void;
+  /** 文本刷新回调 */
+  onUpdate: (fullText: string, delta: string) => void;
+  /** 队列完全排空且上游流结束时回调 */
+  onComplete?: () => void;
 }
 ```
 
-### 5.2 60fps 批处理打字机实战示例
+### 5.2 匀速打字机与「立即刷盘」实战示例
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
 import { AtengAiChat, useAiChat } from '@atengk/ai-chat-vue';
 
-// 动态切换打字速率：0 全速 RAF，20 仿真实时打字
-const typewriterSpeed = ref<number>(20);
-
+const typewriterSpeed = ref<number>(15);
 const { messages, isStreaming, sendMessage, abort, flushTypewriter } = useAiChat({
   typewriterSpeed,
 });
 </script>
 
 <template>
-  <div>
-    <div class="control-bar">
-      <button type="button" @click="typewriterSpeed = 0">全速 60fps 批处理</button>
-      <button type="button" @click="typewriterSpeed = 20">打字机 (20ms/字)</button>
-      <button v-if="isStreaming" type="button" @click="flushTypewriter">⚡ 立即刷盘</button>
-    </div>
-
-    <AtengAiChat
-      :messages="messages"
-      :is-streaming="isStreaming"
-      height="520px"
-      @send="c => sendMessage(c)"
-      @stop="abort"
-    />
-  </div>
+  <button v-if="isStreaming && typewriterSpeed > 0" type="button" @click="flushTypewriter">
+    ⚡ 立即刷盘
+  </button>
+  <AtengAiChat
+    :messages="messages"
+    :is-streaming="isStreaming"
+    height="540px"
+    @send="c => sendMessage(c)"
+    @stop="abort"
+  />
 </template>
 ```
 
-### 5.3 RAF 渲染循环与离底阈值锁定原理
+### 5.3 确定性排空与无误判滚动锚定原理
 
-1. **高频防抖打字队列**：外部流式 chunk 写入环形缓冲区，内部基于 `window.requestAnimationFrame` 在每秒 60 帧生命周期内按需批量刷新 DOM，避免频繁 `innerHTML` 重排重绘；
-2. **智能视口离底锚定（`ScrollAnchoring`）**：计算滚动容器 `scrollHeight - scrollTop - clientHeight`。若差值 $\le 60\text{px}$，判定为“处于底部”，流式输出时自动贴底；若用户主动向上滚动查阅历史，锚定立即释放，并在右下角浮现“有新消息 ⬇”胶囊提示。
+1. **`waitUntilIdle()` 确定性收尾**：在 `typewriterSpeed > 0` 模式下，网络流结束时 `useAiChat` 等待 `throttler.waitUntilIdle()` 排空剩余字符后再置为 `completed` 并触发 `onFinish`，根除长文尾部截断与孤儿定时器；调用 `flushTypewriter()` 或 `abort()` 可瞬间放行；
+2. **方向感知防误判滚动锚定**：消息视口移除了容易引发流式滞后误判的全局 `scroll-behavior: smooth`，自动贴底瞬间到位；仅用户主动点击悬浮「有新消息」胶囊时平滑滚动，且用户中途任何向上回翻动作均会立即释放锚定。
 
 ---
 
 ## 6. MCP 工具调用与人机协同审批大章
 
-### 6.1 工具定义与审批状态机契约
+### 6.1 工具定义与动态热插拔契约
 
 ```typescript
 export interface ToolDefinition {
-  /** 工具全局唯一名称（如 get_weather、drop_database_table） */
+  /** 工具全局唯一名称 */
   name: string;
   /** 工具功能描述 */
   description?: string;
-  /** 执行模式：auto 自动执行；confirm 人机协同审批确认 (HITL) */
-  mode: 'auto' | 'confirm';
-  /** 工具核心执行回调 */
+  /** auto 自动执行；confirm 触发人机协同审批 (HITL) */
+  mode?: 'auto' | 'confirm';
+  /** 工具核心异步执行逻辑 */
   execute: (args: Record<string, unknown>) => Promise<unknown>;
 }
 ```
 
-### 6.2 全双工工具调用与审批实战示例
+### 6.2 全双工审批与运行时动态注册实战示例
 
 ```vue
 <script setup lang="ts">
 import { AtengAiChat, useAiChat, type ToolDefinition } from '@atengk/ai-chat-vue';
 
-const tools: ToolDefinition[] = [
-  {
-    name: 'query_order_status',
-    description: '查询电商订单当前物流状态',
-    mode: 'auto',
-    execute: async args => ({ orderId: args.orderId, status: 'DELIVERED', carrier: 'SF-Express' }),
-  },
-  {
-    name: 'refund_payment',
-    description: '执行原路退款敏感操作（需人工审批）',
-    mode: 'confirm',
-    execute: async args => ({
-      refundId: `RF_${Date.now()}`,
-      amount: args.amount,
-      result: 'SUCCESS',
-    }),
-  },
-];
+const metricsTool: ToolDefinition = {
+  name: 'query_cluster_metrics',
+  mode: 'auto',
+  execute: async args => ({ region: args.region, p99LatencyMs: 42 }),
+};
 
-const { messages, isStreaming, sendMessage, approveToolCall, rejectToolCall } = useAiChat({
-  tools,
+const {
+  messages,
+  isStreaming,
+  sendMessage,
+  approveToolCall,
+  rejectToolCall,
+  registerTool,
+  unregisterTool,
+} = useAiChat({
+  tools: [
+    {
+      name: 'drop_database_table',
+      mode: 'confirm',
+      execute: async args => ({ droppedTable: args.table, status: 'SUCCESS' }),
+    },
+  ],
 });
+
+// 运行时对称挂载 / 卸载工具
+registerTool(metricsTool);
+// unregisterTool('query_cluster_metrics');
 </script>
 
 <template>
@@ -353,40 +348,40 @@ const { messages, isStreaming, sendMessage, approveToolCall, rejectToolCall } = 
     height="540px"
     @send="c => sendMessage(c)"
     @approve-tool="id => approveToolCall(id)"
-    @reject-tool="id => rejectToolCall(id, '管理员拒绝退款')"
+    @reject-tool="(id, reason) => rejectToolCall(id, reason)"
   />
 </template>
 ```
 
-### 6.3 权限阻断与全双工回写机制
+### 6.3 审批挂起、耗时追踪与持久化同步机制
 
-当大模型吐出 `<tool_call>` 时：
-
-- `mode: 'auto'`：直接执行 `execute`，将结果自动格式化为 `role: 'tool'` 消息发回模型；
-- `mode: 'confirm'`：进入挂起审批状态，气泡内渲染结构化卡片与 JSON 入参。点击“批准”后方才执行回调；点击“驳回”则直接生成拦截错误帧，确保生产高危写操作受控。
+- `mode: 'confirm'` 命中时流式挂起并渲染高对比度审批卡片；批准或拒批后自动记录 `finishedAt`、计算执行耗时（`formatDuration`）并调用 `syncStorage()` 持久化落盘；
+- 卡片详情折叠区支持一键复制入参与结果 JSON，所有状态色完全由暗黑/浅色 CSS 变量驱动。
 
 ---
 
 ## 7. Artifacts 产物侧边栏与版本比对大章
 
-### 7.1 产物载荷与版本链契约
+### 7.1 产物载荷与纯 TS 行级 Diff 契约
 
 ```typescript
 export interface ArtifactPayload {
-  /** 产物唯一标识符（如 user-profile-card） */
   identifier: string;
-  /** 产物标题 */
   title: string;
-  /** 编程语言或格式标识（如 vue, typescript, json） */
   language: string;
-  /** 当前版本号 */
-  currentVersion: number;
-  /** 不可变历史版本切片数组 */
+  type?: 'code' | 'markdown' | 'html' | 'svg';
   versions: ArtifactVersion[];
+}
+
+export interface LineDiffResult {
+  rows: LineDiffRow[];
+  added: number;
+  removed: number;
+  unchanged: number;
 }
 ```
 
-### 7.2 独立产物工作台与 Diff 比对实战示例
+### 7.2 内置 LCS Diff、多模预览与 Monaco 插槽反转实战示例
 
 ```vue
 <script setup lang="ts">
@@ -409,18 +404,18 @@ const {
     <AtengAiChat
       :messages="messages"
       :is-streaming="isStreaming"
-      height="600px"
+      height="580px"
       @send="c => sendMessage(c)"
       @open-artifact="art => openArtifact(art.identifier)"
     />
 
-    <!-- 侧边栏插槽反转装配 Monaco Diff 编辑器 -->
+    <!-- 不传 #diff 插槽时自动启用内置纯 TS 行级 LCS Diff；传入 #diff 可无缝升级为 Monaco Diff -->
     <AtengArtifactSidebar
       v-if="isArtifactSidebarOpen"
       v-model:visible="isArtifactSidebarOpen"
       v-model:active-version="activeArtifactVersion"
       :artifact="activeArtifact"
-      :width="560"
+      :width="540"
     >
       <template #diff="{ originalCode, modifiedCode, language }">
         <AtengCodeDiffEditor
@@ -433,109 +428,70 @@ const {
     </AtengArtifactSidebar>
   </div>
 </template>
-
-<style scoped>
-.workbench {
-  display: flex;
-  gap: 16px;
-}
-</style>
 ```
 
-### 7.3 不可变版本链与 Monaco 插槽反转机制
+### 7.3 不可变版本链与零依赖内置 Diff / 预览机制
 
-- **不可变版本追溯**：流式管道检测到相同 `identifier` 的 `<artifact>` 标签时，自动将新源码压入版本历史栈（`v1` ➔ `v2` ➔ `v3`），保留每次生成的完整源码切片；
-- **插槽反转（Slot Inversion）**：`<AtengArtifactSidebar />` 自身不强行打包庞大的 Monaco Editor，而是暴露 `#diff` 具名插槽，由使用方反转装配 `@atengk/code-editor-vue`，实现严格解耦与按需分包。
+- **纯 TS 行级 LCS Diff**：内置 `computeLineDiff(original, modified)` 算法（首尾公共行裁剪 + 超大文本线性安全降级），开箱提供 `+N / -M` 变更统计、行号高亮与「仅看变更行」筛选；
+- **多模安全预览**：`html`/`svg` 产物走 `sandbox="allow-scripts"` 独立 iframe 沙箱，`markdown` 产物直走内置 `<AtengMarkdownRenderer />` 高保真渲染，并支持 `Esc` 快捷关闭与宽泛后缀下载映射。
 
 ---
 
 ## 8. 交互工程防护与多会话持久化大章
 
-### 8.1 交互防护与会话持久化契约
+### 8.1 多会话置顶检索与 DLP 合规拦截契约
 
 ```typescript
-export interface SlashCommand {
-  /** 快捷指令前缀（如 /clear, /code-review） */
-  name: string;
-  /** 指令描述说明 */
-  description: string;
-  /** 指令图标 */
-  icon?: string;
-  /** 自动填入输入框的代码模板 */
-  snippet?: string;
-  /** 自定义立即执行动作 */
-  action?: (ctx: SlashCommandContext) => void;
+export interface SlashCommandContext {
+  setText: (text: string) => void;
+  submit: (text?: string) => void;
+  close: () => void;
 }
 
 export type BeforeSendHook = (
   content: string,
+  options?: SendMessageOptions,
 ) => boolean | BeforeSendResult | Promise<boolean | BeforeSendResult>;
 ```
 
-### 8.2 多会话管理与合规拦截实战示例
+### 8.2 多会话置顶检索、命名 SSE RAG 与 DLP 合规实战示例
 
 ```vue
 <script setup lang="ts">
-import { watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   AtengAiChat,
   useAiChat,
   useAiChatSessions,
   LocalStorageAdapter,
-  type SlashCommand,
   type BeforeSendHook,
 } from '@atengk/ai-chat-vue';
 
-// 1. 初始化多会话状态机与持久化驱动
 const {
   sessions,
   currentSessionId,
   currentSession,
-  createSession,
-  switchSession,
+  pinSession,
+  searchSessions,
   updateSessionMessages,
 } = useAiChatSessions({
-  defaultTitle: '新会话',
   storage: new LocalStorageAdapter({ prefix: 'my_app_chats:' }),
 });
 
-// 2. 斜杠指令配置
-const slashCommands: SlashCommand[] = [
-  {
-    name: '/clear',
-    description: '清空会话消息',
-    icon: '🗑️',
-    action: ctx => {
-      clearMessages();
-      ctx.close();
-    },
-  },
-  {
-    name: '/review',
-    description: '插入代码评审提示词',
-    icon: '🔍',
-    snippet: '请对以下代码进行安全审查与性能分析：\n',
-  },
-];
+const keyword = ref('');
+const filteredSessions = computed(() => searchSessions(keyword.value));
 
-// 3. 前置 DLP 合规过滤与手机号脱敏
 const beforeSend: BeforeSendHook = content => {
-  if (content.includes('删库') || content.includes('密码明文')) {
-    return { allow: false, reason: '触发企业 DLP 合规安全审查阻断！' };
-  }
-  const phoneRegex = /1[3-9]\d{9}/g;
-  if (phoneRegex.test(content)) {
-    return {
-      allow: true,
-      sanitizedContent: content.replace(phoneRegex, m => `${m.slice(0, 3)}****${m.slice(7)}`),
-    };
+  if (content.includes('密码明文')) {
+    return { allow: false, reason: '命中企业 DLP 涉密规则，已阻断发送' };
   }
   return true;
 };
 
-const { messages, isStreaming, sendMessage, clearMessages, regenerate } = useAiChat({
-  initialMessages: currentSession.value?.messages || [],
+const { messages, isStreaming, sendMessage, editMessage } = useAiChat({
+  initialMessages: currentSession.value?.messages ?? [],
   beforeSend,
+  onBlocked: reason => console.warn(reason),
 });
 
 watch(
@@ -551,67 +507,61 @@ watch(
   <AtengAiChat
     :messages="messages"
     :is-streaming="isStreaming"
-    :min-rows="1"
-    :max-rows="6"
-    :slash-commands="slashCommands"
     :before-send="beforeSend"
     height="560px"
     @send="c => sendMessage(c)"
-    @regenerate="id => regenerate(id)"
+    @edit-message="(id, next) => editMessage(id, next)"
   />
 </template>
 ```
 
-### 8.3 IME 拼音防走火、自适应伸缩与 504 原位自愈机制
+### 8.3 IME 防走火、原生 `<dialog>` 灯箱与 RAG 溯源联动机制
 
-1. **`CompositionGuard`（输入法防误发）**：通过同时监听 `compositionstart` 与 `compositionend` 事件，在中文拼音输入选词阶段拦截 Enter 提交，彻底根除拼音误触走火；
-2. **1~6 行高度自适应伸展**：Textarea 随文字内容增高在 `minRows` 至 `maxRows` 间平滑自适应扩展，超出后开启垂直滚动条，清空时精准复原；
-3. **504 超时原位自愈**：流式连接中断时气泡标红显示，并挂载“🔄 重新尝试此请求”单点自愈卡片，点击即可发起原位重新生成，不污染历史上下文。
+1. **输入防线闭环**：IME 中文选词期硬拦截 Enter、防闪烁拖拽计数、`SlashCommandContext.submit(text)` 直发与斜杠菜单回删自动重弹；
+2. **原生顶层图片灯箱**：点击消息气泡中的图片附件，通过 `<dialog closedby="any">` 与 `showModal()` 唤起顶层灯箱（自动惰化背景页、支持 `Esc` 与轻点遮罩关闭，内置 Safari 坐标回退）；
+3. **行内 RAG 角标联动**：当消息携带 `citations` 时，正文 `[1]`/`[2]` 自动增强为可点击角标按钮，点击即展开来源列表、高亮对应卡片与相关度进度条并派发 `@citationClick`。
 
 ---
 
 ## 9. 生产环境避坑与生命周期/性能治理指南
 
-### 9.1 四层洋葱拓扑与 UI 表现彻底解耦 (L2 纯净律)
+### 9.1 确定性生命周期与资源回收
 
-- `@atengk/ai-chat-vue` 坚持纯 Vue 3 原生渲染，**严禁物理引入任何 UI 库组件**；
-- 统领容器与原子组件内置 `--at-chat-*` 级联 CSS 变量，企业项目可通过覆盖 CSS 变量或覆盖类名实现与宿主设计系统 100% 融合。
+- `useAiChat` 在 `onScopeDispose` 时自动触发 `abort()`，释放 SSE 连接并销毁 `RenderThrottler`；
+- `<AtengMermaidBlock />`、`<AtengReasoningBlock />`、`<AtengMessageToolbar />`、`<AtengArtifactSidebar />` 与 `<AtengChatInput />` 内的 `MutationObserver`、文档事件监听、定时器、语音合成句柄与临时 `URL.createObjectURL` 均在 `onUnmounted` 中 100% 清理。
 
-### 9.2 确定性生命周期与句柄清理
+### 9.2 内存真明文与 DLP 展示脱敏隔离
 
-- `useAiChat` 在组件卸载（`onScopeDispose`）时，自动触发 `AbortController.abort()` 释放未完成的网络流，并销毁 `RenderThrottler` 的 `requestAnimationFrame` 循环；
-- 附件上传若产生 `URL.createObjectURL` 临时句柄，必须在不需要时显式调用 `URL.revokeObjectURL`，杜绝内存泄漏。
+- 遵循 `ADR-0017` 数据安全契约，网络/表单层与展示态脱敏边界清晰，所有外发前合规检查与脱敏统一收敛于 `beforeSend` 钩子。
 
-### 9.3 内存真明文与 DLP 展示脱敏隔离
+### 9.3 异步存储防乱序与配额降级
 
-- 遵循 `ADR-0017` 前端数据安全契约，业务表单与底层消息状态链保持原始输入契约，敏感字段脱敏收敛于 `beforeSend` 钩子或展示管道，避免不可逆数据篡改。
-
-### 9.4 存储配额超出防崩溃安全降级
-
-- 内置 `LocalStorageAdapter` 深度封装了 `try-catch` 防御，当遇到浏览器隐私模式禁用 Storage 或历史消息累积达到 5MB 配额上限（`QuotaExceededError`）时，自动向控制台告警并安全降级至内存 Map，保证应用绝不抛出未捕获崩溃。
+- `createStorageWriteQueue` 保证异步 Promise `StorageAdapter` 严格串行写入，防止并发落盘乱序覆写；`LocalStorageAdapter` 捕获 `QuotaExceededError` 与隐私沙箱异常后自动降级至内存 Map。
 
 ---
 
-## 10. 完整 TypeScript 接口/Props/CSS 变量速查清单
+## 10. 完整 TypeScript 接口与 CSS Design Tokens 速查清单
 
-### 10.1 核心类型索引字典
+### 10.1 核心类型与工具导出
 
-- `MessageRole`: `'system' | 'user' | 'assistant' | 'tool'`
-- `MessageStatus`: `'pending' | 'streaming' | 'completed' | 'error'`
-- `ChatMessage`: 消息实体契约（含 `id`, `role`, `content`, `status`, `reasoning`, `toolCalls`, `artifacts`, `attachments` 等）
-- `UseAiChatOptions`: 状态机配置选项
-- `UseAiChatReturn`: 状态机对外暴露响应式引用与方法集合
-- `AtengAiChatProps` / `AtengAiChatEmits`: 统领组件 Props 与 Emits 契约
+- **领域实体**：`MessageRole`, `MessageStatus`, `ReasoningContent`, `ToolExecutionMode`, `ToolCallState`, `ToolDefinition`, `ToolCallPayload`, `ArtifactMode`, `ArtifactVersion`, `ArtifactPayload`, `ChatAttachment`, `StarterPrompt`, `MessageFeedback`, `CitationItem`, `RetrievedDocItem`, `ChatMessage`, `ChatSession`
+- **交互与流式**：`SlashCommandContext`, `SlashCommand`, `BeforeSendResult`, `BeforeSendHook`, `GuardrailReplacedPayload`, `SseEventContext`, `SseEventHandler`, `SendMessageOptions`, `StorageAdapter`
+- **Hooks 与组件契约**：`UseAiChatOptions`, `UseAiChatReturn`, `UseAiChatSessionsOptions`, `UseAiChatSessionsReturn`, `AtengAiChatProps`, `AtengAiChatEmits`, `AtengChatMessageProps`, `AtengChatMessageEmits`, `AtengChatInputProps`, `AtengChatInputEmits`, `AtengToolCallCardProps`, `AtengToolCallCardEmits`, `AtengArtifactCardProps`, `AtengArtifactCardEmits`, `AtengArtifactSidebarProps`, `AtengArtifactSidebarEmits`, `AtengMessageToolbarProps`, `AtengMessageToolbarEmits`
+- **Diff 与解析**：`MarkdownChunk`, `MarkdownRenderOptions`, `LineDiffType`, `LineDiffRow`, `LineDiffResult`
 
 ### 10.2 CSS 变量 Design Tokens
 
-| CSS 变量名                | 默认值 (浅色) | 默认值 (深色) | 作用说明                   |
-| :------------------------ | :------------ | :------------ | :------------------------- |
-| `--at-chat-primary`       | `#2563eb`     | `#3b82f6`     | 核心主题色与主操作按钮背景 |
-| `--at-chat-primary-hover` | `#1d4ed8`     | `#2563eb`     | 核心主题色悬停态           |
-| `--at-chat-bg`            | `#f8fafc`     | `#0f172a`     | 会话区域底色               |
-| `--at-chat-surface`       | `#ffffff`     | `#1e293b`     | 消息气泡与输入框卡片背景色 |
-| `--at-chat-border`        | `#e2e8f0`     | `#334155`     | 边框与分割线颜色           |
-| `--at-chat-text`          | `#0f172a`     | `#f8fafc`     | 正文主文本颜色             |
-| `--at-chat-text-muted`    | `#64748b`     | `#94a3b8`     | 次级与提示文本颜色         |
-| `--at-chat-error`         | `#ef4444`     | `#f87171`     | 错误态气泡与自愈重试提示色 |
+| CSS 变量名                   | 浅色默认值                | 深色默认值                 | 作用说明                                               |
+| :--------------------------- | :------------------------ | :------------------------- | :----------------------------------------------------- |
+| `--at-chat-primary`          | `#2563eb`                 | `#3b82f6`                  | 核心主色与激活态边框/角标色                            |
+| `--at-chat-primary-soft`     | `rgba(37, 99, 235, 0.09)` | `rgba(59, 130, 246, 0.15)` | 柔和主色底纹与聚焦光环                                 |
+| `--at-chat-bg`               | `#ffffff`                 | `#14171f`                  | 容器主背景色                                           |
+| `--at-chat-surface`          | `#f8fafc`                 | `#1b202b`                  | 气泡、输入卡与工具卡片表面色                           |
+| `--at-chat-surface-elevated` | `#f1f5f9`                 | `#242b3a`                  | 次级抬升表面与标签底色                                 |
+| `--at-chat-border`           | `#e2e8f0`                 | `#2c3547`                  | 全局边框与分割线颜色                                   |
+| `--at-chat-text`             | `#0f172a`                 | `#f1f5f9`                  | 正文主文本颜色（含 `--at-chat-text-primary` 兼容别名） |
+| `--at-chat-text-secondary`   | `#475569`                 | `#cbd5e1`                  | 次级正文与说明文案颜色                                 |
+| `--at-chat-text-muted`       | `#64748b`                 | `#94a3b8`                  | 提示、占位与元信息文本颜色                             |
+| `--at-chat-success`          | `#059669`                 | `#34d399`                  | 成功态图标、版本号与 Diff 新增色                       |
+| `--at-chat-warning`          | `#d97706`                 | `#fbbf24`                  | HITL 审批提醒与字符临近上限警示色                      |
+| `--at-chat-danger`           | `#dc2626`                 | `#f87171`                  | 异常态、停止按钮与 Diff 删除色                         |

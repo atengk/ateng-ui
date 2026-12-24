@@ -1,12 +1,6 @@
 <script setup lang="ts">
 /**
- * 场景九：企业 RAG 命名 SSE 多路分流、引用溯源与异步 StorageAdapter。
- *
- * 验证核心能力：
- * 1. 命名 SSE 事件多路分流：reasoning -> rag_retrieved -> text -> citation -> done（拦截 [DONE]）；
- * 2. AtengAiChat 默认可折叠 #citations 来源区与 @citationClick 溯源详情弹窗联动；
- * 3. 异步 Promise 形态 StorageAdapter 延迟水合（storageLoading / loaded 状态反馈）；
- * 4. 支持自定义请求头/额外参数透传并在 regenerate 时无损复现。
+ * 场景九：企业 RAG 命名 SSE 多路分流、正文行内角标联动与异步 StorageAdapter。
  *
  * @author Ateng
  * @since 2026-12-17
@@ -26,7 +20,7 @@ import {
 
 const STORAGE_KEY = 'sample_rag_async_chat_v1';
 
-// 1. 模拟带 350ms 网络延迟的异步 Promise 形态 StorageAdapter（底层复用 localStorage）
+// 1. 模拟带 280ms 网络延迟的异步 Promise 形态 StorageAdapter（底层复用 localStorage）
 const asyncRemoteStorage: StorageAdapter = {
   getItem: key =>
     new Promise(resolve => {
@@ -36,7 +30,7 @@ const asyncRemoteStorage: StorageAdapter = {
         } catch {
           resolve(null);
         }
-      }, 350);
+      }, 280);
     }),
   setItem: (key, value) =>
     new Promise(resolve => {
@@ -47,7 +41,7 @@ const asyncRemoteStorage: StorageAdapter = {
           // 容错降级
         }
         resolve();
-      }, 150);
+      }, 120);
     }),
   removeItem: key =>
     new Promise(resolve => {
@@ -58,18 +52,18 @@ const asyncRemoteStorage: StorageAdapter = {
           // 容错降级
         }
         resolve();
-      }, 100);
+      }, 80);
     }),
 };
 
-// 2. 模拟命名 SSE 事件多路流式输出
+// 2. 模拟命名 SSE 事件多路流式输出（含可点击行内角标 [1] / [2]）
 const simulateRagNamedSse = async (
   prompt: string,
   onChunk: (chunk: string, event?: SseEvent) => void,
   signal: AbortSignal,
 ): Promise<void> => {
   const events: SseEvent[] = [
-    { event: 'reasoning', data: '正在对用户提问执行向量检索与重排序（Top-2 切片命中）...' },
+    { event: 'reasoning', data: '正在对用户提问执行向量检索与重排序（Top-2 高置信切片命中）...' },
     {
       event: 'rag_retrieved',
       data: JSON.stringify([
@@ -91,7 +85,7 @@ const simulateRagNamedSse = async (
     },
     {
       event: 'text',
-      data: `针对您咨询的「${prompt.slice(0, 24)}」：\n\n`,
+      data: `针对您咨询的「${prompt.slice(0, 26)}」：\n\n`,
     },
     {
       event: 'text',
@@ -99,7 +93,11 @@ const simulateRagNamedSse = async (
     },
     {
       event: 'text',
-      data: '2. **超标审批链路**：超标 20% 以内由部门负责人审批，超出 20% 需分管财务会签 [2]。\n',
+      data: '2. **超标审批链路**：超标 20% 以内由部门负责人审批，超出 20% 需分管财务会签 [2]。\n\n',
+    },
+    {
+      event: 'text',
+      data: '> 💡 直接点击正文中的蓝色角标 `[1]` 或 `[2]`，即可展开参考来源并定位到对应知识切片详情！',
     },
     {
       event: 'citation',
@@ -129,7 +127,7 @@ const simulateRagNamedSse = async (
     if (signal.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    await new Promise(resolve => setTimeout(resolve, 140));
+    await new Promise(resolve => setTimeout(resolve, 110));
     if (signal.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
@@ -141,13 +139,13 @@ const starterPrompts: StarterPrompt[] = [
   {
     icon: '📚',
     title: '差旅住宿标准查询',
-    description: '触发 RAG 检索 + 命名 SSE 分流 + 可折叠引用角标',
+    description: '触发 RAG 检索 + 命名 SSE 分流 + 可点击行内角标 [1][2]',
     prompt: '北京和上海出差的住宿报销标准及超标审批流程是什么？',
   },
   {
     icon: '💾',
     title: '异步历史水合验证',
-    description: '对话将自动通过 350ms 延迟 Promise 适配器异步落盘',
+    description: '对话将自动通过异步 Promise 适配器串行落盘并自动水合',
     prompt: '请总结财务报销关键合规节点，并测试异步存储恢复',
   },
 ];
@@ -195,34 +193,37 @@ const onRegenerate = async (msgId: string): Promise<void> => {
   <div class="scenario-container">
     <div class="scenario-banner">
       <div class="banner-text">
-        <h3>场景九：企业 RAG 命名 SSE 多路分流与异步 StorageAdapter</h3>
-        <p>
-          演示 <code>reasoning / rag_retrieved / text / citation / done</code> 多路分流、可折叠
-          <code>#citations</code> 来源列表与异步 <code>Promise</code> 存储水合。
+        <h3 class="banner-title">场景九：企业 RAG 命名 SSE、行内角标联动与异步存储</h3>
+        <p class="banner-desc">
+          支持 reasoning / rag_retrieved / text / citation / done 多路分流，正文 [1][2]
+          角标直接点击联动高亮来源与溯源抽屉。
         </p>
       </div>
       <div class="banner-actions">
         <el-tag :type="storageLoading ? 'warning' : loaded ? 'success' : 'info'" size="small">
           {{ storageLoading ? '异步加载历史中...' : loaded ? '异步存储已就绪' : '初始化' }}
         </el-tag>
-        <el-button size="small" @click="clearMessages">清空异步会话</el-button>
+        <el-button size="small" type="danger" plain @click="clearMessages">清空异步会话</el-button>
       </div>
     </div>
 
-    <div class="chat-panel">
-      <AtengAiChat
-        :messages="messages"
-        :is-streaming="isStreaming"
-        :starter-prompts="starterPrompts"
-        height="560px"
-        @send="onSend"
-        @stop="abort"
-        @regenerate="onRegenerate"
-        @citation-click="onCitationClick"
-      />
-    </div>
+    <AtengAiChat
+      :messages="messages"
+      :is-streaming="isStreaming"
+      :starter-prompts="starterPrompts"
+      height="580px"
+      placeholder="提问企业差旅报销规范，点击回答中的 [1][2] 角标即可定位溯源详情..."
+      @send="onSend"
+      @stop="abort"
+      @regenerate="onRegenerate"
+      @citation-click="onCitationClick"
+    />
 
-    <el-drawer v-model="citationDrawerVisible" title="RAG 引用溯源与召回切片详情" size="420px">
+    <el-drawer
+      v-model="citationDrawerVisible"
+      title="RAG 引用溯源与召回切片详情"
+      size="min(440px, 92vw)"
+    >
       <div v-if="selectedCitation" class="citation-detail">
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="引用序号">
@@ -271,41 +272,44 @@ const onRegenerate = async (msgId: string): Promise<void> => {
 .scenario-container {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .scenario-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-bg-color);
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--at-chat-border);
+  border-radius: 12px;
+  background: var(--at-chat-bg);
 }
 
-.banner-text h3 {
+.banner-text {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.banner-title {
   margin: 0 0 4px;
   font-size: 15px;
-  color: var(--el-text-color-primary);
+  font-weight: 600;
+  color: var(--at-chat-text);
 }
 
-.banner-text p {
+.banner-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--el-text-color-secondary);
+  color: var(--at-chat-text-secondary);
 }
 
 .banner-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.chat-panel {
-  border-radius: var(--el-border-radius-base);
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .citation-detail {
@@ -317,7 +321,7 @@ const onRegenerate = async (msgId: string): Promise<void> => {
 .retrieved-list h4 {
   margin: 0 0 8px;
   font-size: 13px;
-  color: var(--el-text-color-primary);
+  color: var(--at-chat-text);
 }
 
 .retrieved-card {
@@ -332,7 +336,7 @@ const onRegenerate = async (msgId: string): Promise<void> => {
 
 .retrieved-content {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--at-chat-text-secondary);
   line-height: 1.5;
 }
 </style>

@@ -3,7 +3,7 @@
  * @atengk/ai-chat-vue 输入框与多模态附件发送控制组件。
  *
  * 集成 IME 中文合成保护 (CompositionGuard)、自适应伸缩高 (1~6行)、
- * 斜杠快捷指令菜单 (/ 指令)、文件拖拽、剪贴板图片直粘与 SPI 异步上传。
+ * 斜杠快捷指令菜单 (/ 指令)、文件拖拽防抖计数、剪贴板图片直粘与 SPI 异步上传。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -16,7 +16,7 @@ import type {
   ChatAttachment,
   SlashCommand,
 } from '../types';
-import { IconSend, IconStop, IconPaperclip, IconX, IconLoading } from './icons';
+import { IconSend, IconStop, IconPaperclip, IconX, IconLoading, IconTerminal } from './icons';
 
 const props = withDefaults(defineProps<AtengChatInputProps>(), {
   modelValue: '',
@@ -54,7 +54,7 @@ const adjustHeight = (): void => {
   if (!el) return;
 
   el.style.height = 'auto';
-  const lineHeight = 22; // 默认基准行高
+  const lineHeight = 22;
   const minH = (props.minRows ?? 1) * lineHeight;
   const maxH = (props.maxRows ?? 6) * lineHeight;
   const targetH = Math.max(minH, Math.min(el.scrollHeight, maxH));
@@ -113,6 +113,10 @@ const allCommands = computed<SlashCommand[]>(() => {
     : defaultSlashCommands;
 });
 
+const hasCustomSlashCommands = computed(
+  () => Array.isArray(props.slashCommands) && props.slashCommands.length > 0,
+);
+
 const isSlashTriggered = computed(() => {
   return text.value.startsWith('/') && !text.value.includes('\n');
 });
@@ -134,20 +138,35 @@ const filteredCommands = computed<SlashCommand[]>(() => {
 const activeCommandIndex = ref(0);
 const showSlashMenu = ref(false);
 
+// 同时监听触发态与过滤列表，修复输入无效指令后回删无法重新弹出菜单的问题
 watch(
-  isSlashTriggered,
-  triggered => {
-    showSlashMenu.value = triggered && filteredCommands.value.length > 0;
-    activeCommandIndex.value = 0;
+  [isSlashTriggered, filteredCommands],
+  ([triggered, list]) => {
+    showSlashMenu.value = triggered && list.length > 0;
+    if (activeCommandIndex.value >= list.length) {
+      activeCommandIndex.value = 0;
+    }
   },
   { immediate: true },
 );
 
-watch(filteredCommands, list => {
-  if (activeCommandIndex.value >= list.length) {
-    activeCommandIndex.value = 0;
+const triggerSlashMenu = (): void => {
+  if (props.disabled) return;
+  if (showSlashMenu.value) {
+    showSlashMenu.value = false;
+    return;
   }
-});
+  if (!text.value.startsWith('/')) {
+    text.value = '/';
+    emit('update:modelValue', '/');
+  }
+  showSlashMenu.value = filteredCommands.value.length > 0;
+  activeCommandIndex.value = 0;
+  nextTick(() => {
+    adjustHeight();
+    textareaRef.value?.focus();
+  });
+};
 
 const selectCommand = (command: SlashCommand): void => {
   emit('selectSlashCommand', command);
@@ -155,7 +174,10 @@ const selectCommand = (command: SlashCommand): void => {
   if (command.snippet) {
     text.value = command.snippet;
     emit('update:modelValue', command.snippet);
-    nextTick(adjustHeight);
+    nextTick(() => {
+      adjustHeight();
+      textareaRef.value?.focus();
+    });
   } else if (command.action) {
     command.action({
       setText: val => {
@@ -163,7 +185,7 @@ const selectCommand = (command: SlashCommand): void => {
         emit('update:modelValue', val);
         nextTick(adjustHeight);
       },
-      submit: () => onSubmit(),
+      submit: overrideText => onSubmit(overrideText),
       close: () => {
         showSlashMenu.value = false;
       },
@@ -182,6 +204,7 @@ const innerAttachments = ref<ChatAttachment[]>([...props.attachments]);
 const createdObjectUrls = new Set<string>();
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref(false);
+let dragDepth = 0;
 
 watch(
   () => props.attachments,
@@ -297,7 +320,14 @@ const onFileInputChange = async (e: Event): Promise<void> => {
   }
 };
 
-// 拖拽
+// 拖拽计数防闪烁
+const onDragEnter = (e: DragEvent): void => {
+  if (props.disabled) return;
+  e.preventDefault();
+  dragDepth++;
+  isDragging.value = true;
+};
+
 const onDragOver = (e: DragEvent): void => {
   if (props.disabled) return;
   e.preventDefault();
@@ -306,12 +336,16 @@ const onDragOver = (e: DragEvent): void => {
 
 const onDragLeave = (e: DragEvent): void => {
   e.preventDefault();
-  isDragging.value = false;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    isDragging.value = false;
+  }
 };
 
 const onDrop = async (e: DragEvent): Promise<void> => {
   if (props.disabled) return;
   e.preventDefault();
+  dragDepth = 0;
   isDragging.value = false;
   if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
     await handleFiles(e.dataTransfer.files);
@@ -349,10 +383,14 @@ const onPaste = async (e: ClipboardEvent): Promise<void> => {
   }
 };
 
-// 提交发送
-const onSubmit = (): void => {
-  if (props.disabled || props.isStreaming) return;
-  const trimmed = text.value.trim();
+const hasUploadingAttachment = computed(() =>
+  innerAttachments.value.some(att => att.status === 'uploading'),
+);
+
+// 提交发送（支持 SlashCommandContext.submit(overrideText) 显式入参）
+const onSubmit = (overrideText?: string): void => {
+  if (props.disabled || props.isStreaming || hasUploadingAttachment.value) return;
+  const trimmed = (overrideText !== undefined ? overrideText : text.value).trim();
   const currentAtts = [...innerAttachments.value];
   if (!trimmed && currentAtts.length === 0) return;
 
@@ -398,7 +436,7 @@ const onKeydown = (e: KeyboardEvent): void => {
     }
   }
 
-  // 常规 Enter 发送：IME 中文拼音状态硬拦截防线！
+  // 常规 Enter 发送：IME 中文拼音状态硬拦截防线
   if (e.key === 'Enter' && !e.shiftKey) {
     if (isComposing.value || e.isComposing) {
       return;
@@ -406,6 +444,22 @@ const onKeydown = (e: KeyboardEvent): void => {
     e.preventDefault();
     onSubmit();
   }
+};
+
+const focus = (): void => {
+  textareaRef.value?.focus();
+};
+
+const clear = (): void => {
+  text.value = '';
+  emit('update:modelValue', '');
+  nextTick(adjustHeight);
+};
+
+const setText = (val: string): void => {
+  text.value = val;
+  emit('update:modelValue', val);
+  nextTick(adjustHeight);
 };
 
 onMounted(() => {
@@ -420,13 +474,20 @@ onUnmounted(() => {
   }
   createdObjectUrls.clear();
 });
+
+defineExpose({
+  focus,
+  clear,
+  setText,
+  textareaRef,
+});
 </script>
 
 <template>
   <div
     class="at-ai-chat__input-area"
     :class="{ 'is-dragging': isDragging }"
-    @dragenter="onDragOver"
+    @dragenter="onDragEnter"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
     @drop="onDrop"
@@ -449,62 +510,30 @@ onUnmounted(() => {
       :active-index="activeCommandIndex"
       :select="selectCommand"
     >
-      <div class="at-ai-chat__slash-menu">
-        <div class="at-ai-chat__slash-header">快捷指令</div>
+      <div class="at-ai-chat__slash-menu" role="listbox" aria-label="快捷指令菜单">
+        <div class="at-ai-chat__slash-header">
+          <span>快捷指令</span>
+          <span class="at-ai-chat__slash-kbd">↑↓ 选择 · Enter 确认</span>
+        </div>
         <div class="at-ai-chat__slash-list">
           <button
             v-for="(cmd, idx) in filteredCommands"
             :key="cmd.name"
             type="button"
+            role="option"
+            :aria-selected="idx === activeCommandIndex"
             class="at-ai-chat__slash-item"
             :class="{ 'is-active': idx === activeCommandIndex }"
             @click="selectCommand(cmd)"
             @mouseenter="activeCommandIndex = idx"
           >
-            <span v-if="cmd.icon" class="at-ai-chat__slash-icon">{{ cmd.icon }}</span>
+            <span v-if="cmd.icon" class="at-ai-chat__slash-icon" aria-hidden="true">{{
+              cmd.icon
+            }}</span>
             <div class="at-ai-chat__slash-info">
               <span class="at-ai-chat__slash-name">{{ cmd.name }}</span>
               <span class="at-ai-chat__slash-desc">{{ cmd.description }}</span>
             </div>
-          </button>
-        </div>
-      </div>
-    </slot>
-
-    <!-- 待发送附件胶囊列表 -->
-    <slot name="attachments" :attachments="innerAttachments" :remove="removeAttachment">
-      <div v-if="innerAttachments.length > 0" class="at-ai-chat__attachment-list">
-        <div
-          v-for="att in innerAttachments"
-          :key="att.id"
-          class="at-ai-chat__attachment-capsule"
-          :class="{
-            'is-uploading': att.status === 'uploading',
-            'is-error': att.status === 'error',
-          }"
-        >
-          <img
-            v-if="att.type === 'image' && att.thumbnailUrl"
-            :src="att.thumbnailUrl"
-            class="at-ai-chat__attachment-thumb"
-            alt="缩略图"
-          />
-          <span v-else class="at-ai-chat__attachment-icon">📎</span>
-
-          <div class="at-ai-chat__attachment-info">
-            <span class="at-ai-chat__attachment-name" :title="att.name">{{ att.name }}</span>
-            <span class="at-ai-chat__attachment-size">{{ formatFileSize(att.size) }}</span>
-          </div>
-
-          <IconLoading v-if="att.status === 'uploading'" class="at-ai-chat__attachment-loading" />
-          <button
-            v-else
-            type="button"
-            class="at-ai-chat__attachment-remove"
-            title="移除附件"
-            @click.stop="removeAttachment(att.id)"
-          >
-            <IconX />
           </button>
         </div>
       </div>
@@ -516,63 +545,141 @@ onUnmounted(() => {
     </div>
 
     <div class="at-ai-chat__input-box">
-      <!-- 前置插槽 -->
-      <slot name="prefix" />
+      <!-- 待发送附件胶囊列表 -->
+      <slot name="attachments" :attachments="innerAttachments" :remove="removeAttachment">
+        <div v-if="innerAttachments.length > 0" class="at-ai-chat__attachment-list">
+          <div
+            v-for="att in innerAttachments"
+            :key="att.id"
+            class="at-ai-chat__attachment-capsule"
+            :class="{
+              'is-uploading': att.status === 'uploading',
+              'is-error': att.status === 'error',
+            }"
+          >
+            <img
+              v-if="att.type === 'image' && att.thumbnailUrl"
+              :src="att.thumbnailUrl"
+              class="at-ai-chat__attachment-thumb"
+              alt="缩略图"
+            />
+            <span v-else class="at-ai-chat__attachment-icon" aria-hidden="true">📎</span>
 
-      <!-- 附件触发按钮 -->
-      <button
-        type="button"
-        class="at-ai-chat__btn at-ai-chat__btn--attachment"
-        :disabled="props.disabled"
-        title="上传附件（支持拖拽与截图粘贴）"
-        @click="triggerFileInput"
-      >
-        <IconPaperclip />
-      </button>
+            <div class="at-ai-chat__attachment-info">
+              <span class="at-ai-chat__attachment-name" :title="att.name">{{ att.name }}</span>
+              <span class="at-ai-chat__attachment-size">
+                {{ att.status === 'error' ? '上传失败' : formatFileSize(att.size) }}
+              </span>
+            </div>
 
-      <!-- 自适应文本域 -->
-      <textarea
-        ref="textareaRef"
-        :value="text"
-        :placeholder="props.placeholder"
-        :disabled="props.disabled"
-        rows="1"
-        class="at-ai-chat__textarea"
-        @input="onInput"
-        @keydown="onKeydown"
-        @paste="onPaste"
-        @compositionstart="onCompositionStart"
-        @compositionend="onCompositionEnd"
-      />
-
-      <!-- 后置操作插槽或默认按钮 -->
-      <slot name="actions">
-        <!-- 停止按钮 -->
-        <button
-          v-if="props.isStreaming"
-          type="button"
-          class="at-ai-chat__btn at-ai-chat__btn--stop"
-          title="停止生成"
-          @click="onStop"
-        >
-          <IconStop />
-        </button>
-
-        <!-- 发送按钮 -->
-        <button
-          v-else
-          type="button"
-          class="at-ai-chat__btn at-ai-chat__btn--send"
-          :disabled="props.disabled || (!text.trim() && innerAttachments.length === 0)"
-          title="发送消息"
-          @click="onSubmit"
-        >
-          <IconSend />
-        </button>
+            <IconLoading v-if="att.status === 'uploading'" class="at-ai-chat__attachment-loading" />
+            <button
+              v-else
+              type="button"
+              class="at-ai-chat__attachment-remove"
+              title="移除附件"
+              aria-label="移除附件"
+              @click.stop="removeAttachment(att.id)"
+            >
+              <IconX />
+            </button>
+          </div>
+        </div>
       </slot>
 
-      <!-- 后置插槽 -->
-      <slot name="suffix" />
+      <!-- 主输入行 -->
+      <div class="at-ai-chat__input-main">
+        <slot name="prefix" />
+
+        <textarea
+          ref="textareaRef"
+          :value="text"
+          :placeholder="props.placeholder"
+          :disabled="props.disabled"
+          :maxlength="props.maxLength"
+          rows="1"
+          class="at-ai-chat__textarea"
+          @input="onInput"
+          @keydown="onKeydown"
+          @paste="onPaste"
+          @compositionstart="onCompositionStart"
+          @compositionend="onCompositionEnd"
+        />
+
+        <slot name="suffix" />
+      </div>
+
+      <!-- 底部复合操作条 -->
+      <div class="at-ai-chat__input-toolbar">
+        <div class="at-ai-chat__input-tools">
+          <button
+            type="button"
+            class="at-ai-chat__btn at-ai-chat__btn--attachment"
+            :disabled="props.disabled"
+            title="上传附件（支持拖拽与截图粘贴）"
+            aria-label="上传附件"
+            @click="triggerFileInput"
+          >
+            <IconPaperclip />
+          </button>
+
+          <button
+            v-if="hasCustomSlashCommands"
+            type="button"
+            class="at-ai-chat__btn at-ai-chat__btn--slash"
+            :class="{ 'is-active': showSlashMenu }"
+            :disabled="props.disabled"
+            title="斜杠快捷指令 (/)"
+            aria-label="打开快捷指令菜单"
+            @click="triggerSlashMenu"
+          >
+            <IconTerminal />
+          </button>
+
+          <span class="at-ai-chat__input-hint">Enter 发送 · Shift+Enter 换行</span>
+        </div>
+
+        <div class="at-ai-chat__input-right">
+          <span
+            v-if="props.maxLength"
+            class="at-ai-chat__char-counter"
+            :class="{ 'is-near-limit': text.length >= props.maxLength * 0.9 }"
+          >
+            {{ text.length }} / {{ props.maxLength }}
+          </span>
+
+          <slot name="actions">
+            <!-- 停止按钮 -->
+            <button
+              v-if="props.isStreaming"
+              type="button"
+              class="at-ai-chat__btn at-ai-chat__btn--stop"
+              title="停止生成"
+              aria-label="停止生成"
+              @click="onStop"
+            >
+              <IconStop />
+            </button>
+
+            <!-- 发送按钮 -->
+            <button
+              v-else
+              type="button"
+              class="at-ai-chat__btn at-ai-chat__btn--send"
+              :disabled="
+                props.disabled ||
+                hasUploadingAttachment ||
+                (!text.trim() && innerAttachments.length === 0)
+              "
+              title="发送消息"
+              aria-label="发送消息"
+              @click="onSubmit()"
+            >
+              <IconSend />
+            </button>
+          </slot>
+        </div>
+      </div>
     </div>
   </div>
 </template>

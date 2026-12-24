@@ -1,12 +1,6 @@
 <script setup lang="ts">
 /**
- * 场景二：DeepSeek R1 深度思考链折叠与用时统计。
- *
- * 验证核心能力：
- * 1. ReasoningDemuxer 流式解复用 <think> 标签与正文；
- * 2. 思考中骨架屏动效与精确耗时秒数实时累计；
- * 3. 思考完毕后自动折叠保护主视口；
- * 4. 独立 <AtengReasoningBlock /> 折叠展开交互。
+ * 场景二：DeepSeek R1 深度思考链折叠、实时计时与一键复制。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -36,7 +30,7 @@ const starterPrompts: StarterPrompt[] = [
   },
 ];
 
-const { messages, isStreaming, sendMessage, abort, clearMessages } = useAiChat({
+const { messages, isStreaming, sendMessage, abort, regenerate, clearMessages } = useAiChat({
   streamHandler: simulateAiStream,
 });
 
@@ -49,29 +43,29 @@ const onSend = (content: string): void => {
   <div class="scenario-panel">
     <div class="scenario-banner">
       <div class="banner-text">
-        <h3 class="banner-title">场景二：DeepSeek R1 深度思考链折叠与用时统计</h3>
+        <h3 class="banner-title">场景二：DeepSeek R1 深度思考链折叠与实时跳表</h3>
         <p class="banner-desc">
-          多路解复用流式提取大模型推理思考过程（&lt;think&gt;
-          标签），展示高保真脉冲动效、计时器与自适应折叠。
+          多路解复用实时拆解 &lt;think&gt;
+          标签与正文，支持思考脉冲点、实时计时、自动折叠与一键复制推理过程。
         </p>
       </div>
       <div class="banner-actions">
-        <el-button size="small" type="danger" plain @click="clearMessages">🗑️ 清空重置</el-button>
+        <el-button size="small" type="danger" plain @click="clearMessages">清空重置</el-button>
       </div>
     </div>
 
-    <div class="chat-wrapper">
-      <AtengAiChat
-        :messages="messages"
-        :is-streaming="isStreaming"
-        :starter-prompts="starterPrompts"
-        height="560px"
-        placeholder="请输入需要深度推理的技术课题（包含“思考”或“为什么”触发 R1 思考流）..."
-        @send="onSend"
-        @stop="abort"
-        @click-suggested-question="q => onSend(q)"
-      />
-    </div>
+    <AtengAiChat
+      :messages="messages"
+      :is-streaming="isStreaming"
+      :starter-prompts="starterPrompts"
+      :show-timestamp="true"
+      height="580px"
+      placeholder="请输入需要深度推理的技术课题（包含“思考”或“为什么”触发 R1 思考流）..."
+      @send="onSend"
+      @stop="abort"
+      @regenerate="id => regenerate(id)"
+      @click-suggested-question="q => onSend(q)"
+    />
   </div>
 </template>
 
@@ -79,35 +73,42 @@ const onSend = (content: string): void => {
 .scenario-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .scenario-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 20px;
-  background: var(--el-fill-color-light, #f8fafc);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--at-chat-bg);
+  border: 1px solid var(--at-chat-border);
+  border-radius: 12px;
+}
+
+.banner-text {
+  min-width: 0;
+  flex: 1 1 320px;
 }
 
 .banner-title {
   margin: 0 0 4px 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #0f172a);
+  color: var(--at-chat-text);
 }
 
 .banner-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--el-text-color-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
 }
 
-.chat-wrapper {
-  background: var(--el-bg-color, #ffffff);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

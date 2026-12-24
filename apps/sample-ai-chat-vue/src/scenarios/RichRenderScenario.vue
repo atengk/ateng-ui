@@ -1,12 +1,6 @@
 <script setup lang="ts">
 /**
- * 场景三：KaTeX 数学公式与 Mermaid 架构图渲染。
- *
- * 验证核心能力：
- * 1. MarkdownPipeline 集成 KaTeX 解析行内公式与跨行显示公式；
- * 2. Prism.js 语法高亮代码块（TypeScript、Rust、Python、SQL 等）；
- * 3. 动态 Mermaid 懒加载引擎，支持流程图、时序图与状态机；
- * 4. 零代码泄漏与暗黑模式无损色彩跟随。
+ * 场景三：KaTeX 数学公式、IDE 级 Prism 代码块与交互式 Mermaid 架构图。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -19,24 +13,24 @@ const starterPrompts: StarterPrompt[] = [
   {
     icon: '📊',
     title: '全景综合用例',
-    description: '展示 KaTeX 数学积分公式、TypeScript 代码块与 Mermaid 架构流程图',
+    description: 'KaTeX 积分公式、响应式 GFM 表格、Prism 代码块与 Mermaid 流程图',
     prompt: '请展示全场景综合用例（包含 KaTeX 数学、Prism 代码与 Mermaid 架构图）',
   },
   {
     icon: '📐',
     title: '数学公式矩阵',
-    description: '展示傅里叶变换、正态分布与欧拉公式的高保真渲染',
+    description: '正态分布 PDF、高斯积分、傅里叶变换与欧拉公式 + 货币防误伤',
     prompt: '请输出正态分布概率密度函数、高斯积分与欧拉公式的 KaTeX 表达并详细解释',
   },
   {
     icon: '🔀',
-    title: 'Mermaid 时序交互图',
-    description: '展示客户端、API 网关与认证服务器的 OAuth 2.0 授权码流转时序图',
+    title: 'OAuth 2.0 时序图',
+    description: 'Mermaid sequenceDiagram 授权码 + PKCE 交互与 TS 校验代码',
     prompt: '请用 Mermaid sequenceDiagram 展示完整的 OAuth 2.0 授权码流转时序图',
   },
 ];
 
-const { messages, isStreaming, sendMessage, abort, clearMessages } = useAiChat({
+const { messages, isStreaming, sendMessage, abort, regenerate, clearMessages } = useAiChat({
   streamHandler: simulateAiStream,
 });
 
@@ -49,29 +43,28 @@ const onSend = (content: string): void => {
   <div class="scenario-panel">
     <div class="scenario-banner">
       <div class="banner-text">
-        <h3 class="banner-title">场景三：KaTeX 数学公式与 Mermaid 架构图渲染</h3>
+        <h3 class="banner-title">场景三：KaTeX 数学公式、IDE 代码块与交互式 Mermaid 架构图</h3>
         <p class="banner-desc">
-          基于原生 MarkdownPipeline、KaTeX 引擎与动态 Mermaid
-          渲染器，提供数学公式、代码高亮与动态架构图。
+          代码块支持行号、自动折行、长代码折叠与单文件下载；Mermaid 图表支持图表/源码切换、缩放、SVG
+          导出与明暗主题自动同步。
         </p>
       </div>
       <div class="banner-actions">
-        <el-button size="small" type="danger" plain @click="clearMessages">🗑️ 清空重置</el-button>
+        <el-button size="small" type="danger" plain @click="clearMessages">清空重置</el-button>
       </div>
     </div>
 
-    <div class="chat-wrapper">
-      <AtengAiChat
-        :messages="messages"
-        :is-streaming="isStreaming"
-        :starter-prompts="starterPrompts"
-        height="560px"
-        placeholder="请输入需要渲染数学公式或架构图的题目（可点击上方预设卡片）..."
-        @send="onSend"
-        @stop="abort"
-        @click-suggested-question="q => onSend(q)"
-      />
-    </div>
+    <AtengAiChat
+      :messages="messages"
+      :is-streaming="isStreaming"
+      :starter-prompts="starterPrompts"
+      height="580px"
+      placeholder="点击上方卡片体验全景用例、数学公式矩阵或 OAuth 2.0 时序图..."
+      @send="onSend"
+      @stop="abort"
+      @regenerate="id => regenerate(id)"
+      @click-suggested-question="q => onSend(q)"
+    />
   </div>
 </template>
 
@@ -79,35 +72,42 @@ const onSend = (content: string): void => {
 .scenario-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .scenario-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 20px;
-  background: var(--el-fill-color-light, #f8fafc);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--at-chat-bg);
+  border: 1px solid var(--at-chat-border);
+  border-radius: 12px;
+}
+
+.banner-text {
+  min-width: 0;
+  flex: 1 1 320px;
 }
 
 .banner-title {
   margin: 0 0 4px 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #0f172a);
+  color: var(--at-chat-text);
 }
 
 .banner-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--el-text-color-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
 }
 
-.chat-wrapper {
-  background: var(--el-bg-color, #ffffff);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

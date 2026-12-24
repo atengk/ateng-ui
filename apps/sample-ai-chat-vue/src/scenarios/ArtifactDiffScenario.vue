@@ -1,17 +1,12 @@
 <script setup lang="ts">
 /**
- * 场景六：Artifacts 多版本管理与 Code Diff 比对。
- *
- * 验证核心能力：
- * 1. 流式解复用剥离 <artifact> 标签并提取独立工程产物；
- * 2. 气泡内紧凑 AtengArtifactCard 卡片，一键呼出右侧产物工作台；
- * 3. 同一产物多轮交互下不可变版本链递增 (v1 -> v2)；
- * 4. AtengArtifactSidebar 侧边栏通过 #diff 插槽反转装配 Monaco Diff 编辑器。
+ * 场景六：Artifacts 多版本演进、内置纯 TS LCS Diff 与 Monaco Diff 双模比对工作台。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
+import { ref } from 'vue';
 import {
   AtengAiChat,
   AtengArtifactSidebar,
@@ -20,6 +15,8 @@ import {
 } from '@atengk/ai-chat-vue';
 import { AtengCodeDiffEditor } from '@atengk/code-editor-vue';
 import { simulateAiStream } from '../mock/mockStream';
+
+const diffEngine = ref<'builtin-lcs' | 'monaco'>('builtin-lcs');
 
 const starterPrompts: StarterPrompt[] = [
   {
@@ -31,8 +28,20 @@ const starterPrompts: StarterPrompt[] = [
   {
     icon: '🚀',
     title: '升级 v2 版本对比 Diff',
-    description: '在原有组件基础上增加徽章动效与关注切换，比对代码差异',
+    description: '在原有组件基础上演进 v2，在侧边栏体验行级 LCS / Monaco 差异比对',
     prompt: '请迭代升级该组件 (v2 版本)，增加头像、关注切换与 Diff 比对',
+  },
+  {
+    icon: '📊',
+    title: '生成交互式 HTML 仪表盘',
+    description: '生成可在「预览」页签直接运行的实时遥测沙箱看板',
+    prompt: '请生成一个可交互的 AI 推理网关实时指标 HTML 仪表盘供沙箱预览',
+  },
+  {
+    icon: '📝',
+    title: '生成 Markdown ADR 文档',
+    description: '生成架构决策文档，体验工作台内置 Markdown 高保真预览',
+    prompt: '请生成一份 ADR 文档（Markdown 产物）总结核心架构不变量',
   },
 ];
 
@@ -59,25 +68,29 @@ const onSend = (content: string): void => {
   <div class="scenario-panel" :class="{ 'scenario-panel--with-sidebar': isArtifactSidebarOpen }">
     <div class="scenario-banner">
       <div class="banner-text">
-        <h3 class="banner-title">场景六：Artifacts 多版本管理与 Code Diff 比对</h3>
+        <h3 class="banner-title">场景六：Artifacts 多版本工作台与 LCS / Monaco 双模 Diff</h3>
         <p class="banner-desc">
-          提取大模型生成的独立代码/图表产物，支持不可变版本追溯、侧边栏独立工作台与 Monaco Diff
-          差异比对。
+          支持 HTML 沙箱预览、Markdown 原生排版预览、不可变版本链（v1 → v2），并可在零依赖内置行级
+          LCS Diff 与 Monaco Diff 插槽反转之间自由切换。
         </p>
       </div>
       <div class="banner-actions">
-        <el-button size="small" type="danger" plain @click="clearMessages">🗑️ 清空重置</el-button>
+        <el-radio-group v-model="diffEngine" size="small">
+          <el-radio-button value="builtin-lcs">内置行级 LCS Diff</el-radio-button>
+          <el-radio-button value="monaco">Monaco Diff 插槽</el-radio-button>
+        </el-radio-group>
+        <el-button size="small" type="danger" plain @click="clearMessages">清空重置</el-button>
       </div>
     </div>
 
     <div class="workbench-layout">
-      <div class="chat-wrapper">
+      <div class="chat-pane">
         <AtengAiChat
           :messages="messages"
           :is-streaming="isStreaming"
           :starter-prompts="starterPrompts"
-          height="560px"
-          placeholder="点击上方引导生成 v1 产物，随后点击升级并打开侧边栏比对版本 Diff..."
+          height="580px"
+          placeholder="依次点击生成 v1、升级 v2，或生成 HTML 仪表盘 / Markdown 产物体验多模预览..."
           @send="onSend"
           @stop="abort"
           @open-artifact="art => openArtifact(art.identifier)"
@@ -92,7 +105,7 @@ const onSend = (content: string): void => {
         :artifact="activeArtifact"
         :width="540"
       >
-        <template #diff="{ originalCode, modifiedCode, language }">
+        <template v-if="diffEngine === 'monaco'" #diff="{ originalCode, modifiedCode, language }">
           <AtengCodeDiffEditor
             :original="originalCode"
             :modified="modifiedCode"
@@ -109,46 +122,71 @@ const onSend = (content: string): void => {
 .scenario-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .scenario-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 20px;
-  background: var(--el-fill-color-light, #f8fafc);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--at-chat-bg);
+  border: 1px solid var(--at-chat-border);
+  border-radius: 12px;
+}
+
+.banner-text {
+  min-width: 0;
+  flex: 1 1 320px;
 }
 
 .banner-title {
   margin: 0 0 4px 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #0f172a);
+  color: var(--at-chat-text);
 }
 
 .banner-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--el-text-color-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
+}
+
+.banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .workbench-layout {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  height: 580px;
 }
 
 .scenario-panel--with-sidebar .workbench-layout {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.chat-wrapper {
-  background: var(--el-bg-color, #ffffff);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+.chat-pane {
+  min-width: 0;
+  height: 100%;
+}
+
+@media (max-width: 960px) {
+  .workbench-layout {
+    height: auto;
+    min-height: 580px;
+  }
+
+  .scenario-panel--with-sidebar .workbench-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

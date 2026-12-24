@@ -2,15 +2,16 @@
 /**
  * @atengk/ai-chat-vue 工具调用卡片组件。
  *
- * 遵循 L2 零 Element Plus 依赖纯净律，采用纯原生 CSS 变量驱动，
- * 支持三态全生命周期展示、JSON 入参折叠查看与人机协同审批 (HITL) 交互。
+ * 遵循 L2 零 Element Plus 依赖纯净律，100% 纯原生 CSS 变量驱动暗黑与浅色双模自适应，
+ * 支持三态全生命周期展示、耗时统计、入参/结果一键复制与人机协同审批 (HITL) 交互。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, onUnmounted } from 'vue';
 import type { AtengToolCallCardProps, AtengToolCallCardEmits } from '../types';
+import { formatDuration } from '../utils/lineDiff';
 import {
   IconTool,
   IconLoading,
@@ -18,6 +19,7 @@ import {
   IconX,
   IconAlertTriangle,
   IconChevronDown,
+  IconCopy,
 } from './icons';
 
 const props = withDefaults(defineProps<AtengToolCallCardProps>(), {
@@ -40,6 +42,8 @@ defineSlots<{
 
 const isExpanded = ref(props.defaultExpanded);
 const rejectionReason = ref('');
+const copiedTarget = ref<'args' | 'result' | null>(null);
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
 const toggleExpand = (): void => {
   isExpanded.value = !isExpanded.value;
@@ -82,6 +86,14 @@ const stateClass = computed<string>(() => {
   }
 });
 
+const durationText = computed<string>(() => {
+  const { startedAt, finishedAt } = props.toolCall;
+  if (typeof startedAt === 'number' && typeof finishedAt === 'number' && finishedAt >= startedAt) {
+    return formatDuration(finishedAt - startedAt);
+  }
+  return '';
+});
+
 const formattedArgs = computed<string>(() => {
   try {
     return JSON.stringify(props.toolCall.arguments, null, 2);
@@ -102,6 +114,24 @@ const formattedResult = computed<string>(() => {
   return String(props.toolCall.result);
 });
 
+const copyPayload = async (target: 'args' | 'result'): Promise<void> => {
+  const content = target === 'args' ? formattedArgs.value : formattedResult.value;
+  if (!content) return;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(content);
+    }
+    copiedTarget.value = target;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copiedTarget.value = null;
+      copyTimer = null;
+    }, 1800);
+  } catch {
+    // 忽略剪贴板异常
+  }
+};
+
 const handleApprove = (): void => {
   if (props.disabled) return;
   emit('approve', props.toolCall.callId);
@@ -111,6 +141,18 @@ const handleReject = (): void => {
   if (props.disabled) return;
   emit('reject', props.toolCall.callId, rejectionReason.value.trim() || undefined);
 };
+
+onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer);
+    copyTimer = null;
+  }
+});
+
+defineExpose({
+  toggleExpand,
+  isExpanded,
+});
 </script>
 
 <template>
@@ -134,6 +176,7 @@ const handleReject = (): void => {
 
           <span class="at-tool-card__name">{{ props.toolCall.name }}</span>
           <span class="at-tool-card__badge">{{ stateText }}</span>
+          <span v-if="durationText" class="at-tool-card__duration">{{ durationText }}</span>
         </div>
       </slot>
 
@@ -213,7 +256,19 @@ const handleReject = (): void => {
     <div v-if="isExpanded" class="at-tool-card__body">
       <!-- 参数 -->
       <div class="at-tool-card__section">
-        <div class="at-tool-card__section-label">调用入参：</div>
+        <div class="at-tool-card__section-header">
+          <span class="at-tool-card__section-label">调用入参</span>
+          <button
+            type="button"
+            class="at-tool-card__copy-btn"
+            :title="copiedTarget === 'args' ? '已复制入参' : '复制入参 JSON'"
+            @click="copyPayload('args')"
+          >
+            <IconCheck v-if="copiedTarget === 'args'" />
+            <IconCopy v-else />
+            <span>{{ copiedTarget === 'args' ? '已复制' : '复制' }}</span>
+          </button>
+        </div>
         <slot name="args" :arguments="props.toolCall.arguments">
           <pre class="at-tool-card__code"><code>{{ formattedArgs }}</code></pre>
         </slot>
@@ -224,7 +279,19 @@ const handleReject = (): void => {
         v-if="props.toolCall.state === 'success' && formattedResult"
         class="at-tool-card__section"
       >
-        <div class="at-tool-card__section-label">执行结果：</div>
+        <div class="at-tool-card__section-header">
+          <span class="at-tool-card__section-label">执行结果</span>
+          <button
+            type="button"
+            class="at-tool-card__copy-btn"
+            :title="copiedTarget === 'result' ? '已复制结果' : '复制结果 JSON'"
+            @click="copyPayload('result')"
+          >
+            <IconCheck v-if="copiedTarget === 'result'" />
+            <IconCopy v-else />
+            <span>{{ copiedTarget === 'result' ? '已复制' : '复制' }}</span>
+          </button>
+        </div>
         <slot name="result" :result="props.toolCall.result">
           <pre class="at-tool-card__code"><code>{{ formattedResult }}</code></pre>
         </slot>
@@ -236,46 +303,49 @@ const handleReject = (): void => {
 <style scoped>
 .at-tool-card {
   margin: 8px 0;
-  border-radius: 8px;
-  border: 1px solid var(--at-chat-border, #e2e8f0);
-  background-color: var(--at-chat-surface, #f8fafc);
+  border-radius: var(--at-chat-radius-md, 10px);
+  border: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-surface);
   font-family: inherit;
   font-size: 13px;
-  color: var(--at-chat-text-primary, #0f172a);
-  transition: all 0.2s ease;
+  color: var(--at-chat-text);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
   overflow: hidden;
 }
 
 .at-tool-card--running {
-  border-color: rgba(37, 99, 235, 0.4);
-  background-color: rgba(37, 99, 235, 0.03);
+  border-color: var(--at-chat-primary-border);
+  background-color: var(--at-chat-primary-soft);
 }
 
 .at-tool-card--awaiting {
-  border-color: rgba(217, 119, 6, 0.6);
-  background-color: rgba(254, 243, 199, 0.3);
+  border-color: var(--at-chat-warning-border);
+  background-color: var(--at-chat-warning-bg);
 }
 
 .at-tool-card--success {
-  border-color: rgba(16, 185, 129, 0.3);
+  border-color: var(--at-chat-success-border);
 }
 
 .at-tool-card--error {
-  border-color: rgba(239, 68, 68, 0.4);
-  background-color: rgba(254, 226, 226, 0.2);
+  border-color: var(--at-chat-danger-border);
+  background-color: var(--at-chat-danger-bg);
 }
 
 .at-tool-card--rejected {
-  border-color: rgba(100, 116, 139, 0.4);
-  background-color: rgba(241, 245, 249, 0.5);
-  opacity: 0.9;
+  border-color: var(--at-chat-border);
+  background-color: var(--at-chat-surface);
+  opacity: 0.92;
 }
 
 .at-tool-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: 9px 12px;
   gap: 8px;
 }
 
@@ -285,40 +355,42 @@ const handleReject = (): void => {
   gap: 8px;
   flex: 1;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .at-tool-card__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--at-chat-text-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
   flex-shrink: 0;
 }
 
 .at-tool-card--running .at-tool-card__icon {
-  color: #2563eb;
+  color: var(--at-chat-primary);
 }
 
 .at-tool-card--awaiting .at-tool-card__icon {
-  color: #d97706;
+  color: var(--at-chat-warning);
 }
 
 .at-tool-card--success .at-tool-card__icon {
-  color: #10b981;
+  color: var(--at-chat-success);
 }
 
 .at-tool-card--error .at-tool-card__icon {
-  color: #ef4444;
+  color: var(--at-chat-danger);
 }
 
 .at-tool-card--rejected .at-tool-card__icon {
-  color: #64748b;
+  color: var(--at-chat-text-muted);
 }
 
 .at-tool-card__name {
   font-weight: 600;
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13px;
+  color: var(--at-chat-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -326,37 +398,44 @@ const handleReject = (): void => {
 
 .at-tool-card__badge {
   font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 10px;
-  background-color: var(--at-chat-border, #e2e8f0);
-  color: var(--at-chat-text-secondary, #64748b);
+  padding: 2px 7px;
+  border-radius: var(--at-chat-radius-full, 9999px);
+  background-color: var(--at-chat-surface-elevated);
+  color: var(--at-chat-text-secondary);
   white-space: nowrap;
-}
-
-.at-tool-card--running .at-tool-card__badge {
-  background-color: rgba(37, 99, 235, 0.15);
-  color: #2563eb;
-}
-
-.at-tool-card--awaiting .at-tool-card__badge {
-  background-color: rgba(217, 119, 6, 0.2);
-  color: #b45309;
   font-weight: 500;
 }
 
+.at-tool-card--running .at-tool-card__badge {
+  background-color: var(--at-chat-primary-soft);
+  color: var(--at-chat-primary);
+}
+
+.at-tool-card--awaiting .at-tool-card__badge {
+  background-color: var(--at-chat-warning-soft);
+  color: var(--at-chat-warning-text);
+}
+
 .at-tool-card--success .at-tool-card__badge {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #059669;
+  background-color: var(--at-chat-success-bg);
+  color: var(--at-chat-success);
 }
 
 .at-tool-card--error .at-tool-card__badge {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
+  background-color: var(--at-chat-danger-bg);
+  color: var(--at-chat-danger);
 }
 
 .at-tool-card--rejected .at-tool-card__badge {
-  background-color: rgba(100, 116, 139, 0.15);
-  color: #475569;
+  background-color: var(--at-chat-surface-elevated);
+  color: var(--at-chat-text-muted);
+}
+
+.at-tool-card__duration {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--at-chat-text-muted);
+  white-space: nowrap;
 }
 
 .at-tool-card__toggle-btn {
@@ -366,16 +445,19 @@ const handleReject = (): void => {
   background: transparent;
   border: none;
   font-size: 12px;
-  color: var(--at-chat-text-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 4px;
-  transition: all 0.15s ease;
+  padding: 4px 8px;
+  border-radius: var(--at-chat-radius-sm, 6px);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+  flex-shrink: 0;
 }
 
 .at-tool-card__toggle-btn:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-  color: var(--at-chat-text-primary, #0f172a);
+  background-color: var(--at-chat-hover-bg);
+  color: var(--at-chat-text);
 }
 
 .at-tool-card__chevron {
@@ -388,14 +470,15 @@ const handleReject = (): void => {
 
 .at-tool-card__approval {
   padding: 10px 12px;
-  border-top: 1px dashed rgba(217, 119, 6, 0.4);
-  background-color: rgba(254, 243, 199, 0.4);
+  border-top: 1px dashed var(--at-chat-warning-border);
+  background-color: var(--at-chat-warning-soft);
 }
 
 .at-tool-card__approval-notice {
   font-size: 12px;
-  color: #b45309;
+  color: var(--at-chat-warning-text);
   margin-bottom: 8px;
+  font-weight: 500;
 }
 
 .at-tool-card__approval-form {
@@ -407,17 +490,22 @@ const handleReject = (): void => {
 .at-tool-card__reject-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
-  border-radius: 4px;
-  border: 1px solid var(--at-chat-border, #cbd5e1);
-  background-color: var(--at-chat-bg, #ffffff);
-  color: var(--at-chat-text-primary, #0f172a);
+  padding: 7px 10px;
+  border-radius: var(--at-chat-radius-sm, 6px);
+  border: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-bg);
+  color: var(--at-chat-text);
   font-size: 12px;
   outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.at-tool-card__reject-input::placeholder {
+  color: var(--at-chat-text-muted);
 }
 
 .at-tool-card__reject-input:focus {
-  border-color: #2563eb;
+  border-color: var(--at-chat-primary);
 }
 
 .at-tool-card__btn-group {
@@ -427,13 +515,16 @@ const handleReject = (): void => {
 }
 
 .at-tool-card__btn {
-  padding: 5px 12px;
+  padding: 6px 14px;
   font-size: 12px;
   font-weight: 500;
-  border-radius: 4px;
+  border-radius: var(--at-chat-radius-sm, 6px);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .at-tool-card__btn:disabled {
@@ -442,89 +533,104 @@ const handleReject = (): void => {
 }
 
 .at-tool-card__btn--approve {
-  background-color: #10b981;
+  background-color: var(--at-chat-success);
   color: #ffffff;
 }
 
 .at-tool-card__btn--approve:hover:not(:disabled) {
-  background-color: #059669;
+  filter: brightness(0.92);
 }
 
 .at-tool-card__btn--reject {
-  background-color: transparent;
-  border-color: var(--at-chat-border, #cbd5e1);
-  color: var(--at-chat-text-secondary, #64748b);
+  background-color: var(--at-chat-bg);
+  border-color: var(--at-chat-border);
+  color: var(--at-chat-text-secondary);
 }
 
 .at-tool-card__btn--reject:hover:not(:disabled) {
-  background-color: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
-  border-color: #fca5a5;
+  background-color: var(--at-chat-danger-bg);
+  color: var(--at-chat-danger);
+  border-color: var(--at-chat-danger-border);
 }
 
 .at-tool-card__alert {
-  padding: 6px 12px;
+  padding: 8px 12px;
   font-size: 12px;
-  border-top: 1px solid var(--at-chat-border, #e2e8f0);
+  border-top: 1px solid var(--at-chat-border);
 }
 
 .at-tool-card__alert--error {
-  color: #dc2626;
-  background-color: rgba(254, 226, 226, 0.4);
+  color: var(--at-chat-danger);
+  background-color: var(--at-chat-danger-bg);
 }
 
 .at-tool-card__alert--rejected {
-  color: #64748b;
-  background-color: rgba(241, 245, 249, 0.6);
+  color: var(--at-chat-text-secondary);
+  background-color: var(--at-chat-surface-elevated);
 }
 
 .at-tool-card__body {
   padding: 10px 12px;
-  border-top: 1px solid var(--at-chat-border, #e2e8f0);
-  background-color: var(--at-chat-bg, #ffffff);
+  border-top: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-bg);
 }
 
 .at-tool-card__section {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .at-tool-card__section:last-child {
   margin-bottom: 0;
 }
 
+.at-tool-card__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
 .at-tool-card__section-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--at-chat-text-muted, #94a3b8);
-  margin-bottom: 4px;
+  color: var(--at-chat-text-muted);
   text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.at-tool-card__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--at-chat-radius-sm, 6px);
+  background: transparent;
+  color: var(--at-chat-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.at-tool-card__copy-btn:hover {
+  background-color: var(--at-chat-hover-bg);
+  color: var(--at-chat-primary);
 }
 
 .at-tool-card__code {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 4px;
-  background-color: var(--at-chat-surface, #f8fafc);
-  border: 1px solid var(--at-chat-border, #e2e8f0);
+  border-radius: var(--at-chat-radius-sm, 6px);
+  background-color: var(--at-chat-surface);
+  border: 1px solid var(--at-chat-border);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--at-chat-text-primary, #0f172a);
+  color: var(--at-chat-text);
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-:global(.at-ai-chat__spin) {
-  animation: at-ai-chat-spin 1s linear infinite;
-}
-
-@keyframes at-ai-chat-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

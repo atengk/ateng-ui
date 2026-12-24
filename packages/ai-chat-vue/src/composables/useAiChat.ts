@@ -163,7 +163,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
   const isArtifactSidebarOpen: Ref<boolean> = ref(false);
   const globalArtifactMap = new Map<string, ArtifactPayload>();
 
-  // 工具注册表缓存
+  // 工具注册表缓存（支持初始化与运行时对称动态增删）
   const toolRegistry = new Map<string, ToolDefinition>();
   if (options.tools && options.tools.length > 0) {
     for (const tool of options.tools) {
@@ -171,9 +171,27 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     }
   }
 
-  // 2. 内部控制器与瞬态请求元信息表
+  /**
+   * 运行时动态注册或覆盖工具定义。
+   */
+  const registerTool = (tool: ToolDefinition): void => {
+    if (!tool || !tool.name) {
+      return;
+    }
+    toolRegistry.set(tool.name, tool);
+  };
+
+  /**
+   * 运行时注销指定名称的工具定义。
+   */
+  const unregisterTool = (name: string): boolean => {
+    return toolRegistry.delete(name);
+  };
+
+  // 2. 内部控制器、时序代际序号与瞬态请求元信息表
   let activeAbortController: AbortController | null = null;
   let activeThrottler: RenderThrottler | null = null;
+  let activeTurnSeq = 0;
   const messageRequestMeta = new Map<string, TransientRequestMeta>();
   let lastRequestMeta: TransientRequestMeta | undefined;
 
@@ -200,6 +218,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
    * 中断当前正在在途生成的流式连接。
    */
   const abort = (): void => {
+    activeTurnSeq++;
     if (activeThrottler) {
       activeThrottler.dispose();
       activeThrottler = null;
@@ -284,18 +303,73 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
   };
 
   /**
+   * 统一执行 beforeSend 前置合规校验与内容脱敏（供 sendMessage 与 editMessage 共用）。
+   */
+  const runBeforeSendCheck = async (
+    rawContent: string,
+    sendOptions: SendMessageOptions,
+  ): Promise<{ allowed: boolean; content: string }> => {
+    if (!options.beforeSend) {
+      return { allowed: true, content: rawContent };
+    }
+    try {
+      const checkResult = await options.beforeSend(rawContent, sendOptions);
+      if (typeof checkResult === 'boolean') {
+        if (!checkResult) {
+          const reason = '消息未通过安全合规检测，已被拦截发送';
+          const blockedErr = new Error(reason);
+          error.value = blockedErr;
+          options.onBlocked?.(reason);
+          options.onError?.(blockedErr);
+          return { allowed: false, content: rawContent };
+        }
+        return { allowed: true, content: rawContent };
+      }
+      if (checkResult && typeof checkResult === 'object') {
+        if (!checkResult.allow) {
+          const reason = checkResult.reason || '消息包含敏感违规内容，已被拦截发送';
+          const blockedErr = new Error(reason);
+          error.value = blockedErr;
+          options.onBlocked?.(reason);
+          options.onError?.(blockedErr);
+          return { allowed: false, content: rawContent };
+        }
+        if (checkResult.sanitizedContent) {
+          return { allowed: true, content: checkResult.sanitizedContent.trim() };
+        }
+      }
+      return { allowed: true, content: rawContent };
+    } catch (err) {
+      const checkErr = err instanceof Error ? err : new Error(String(err));
+      error.value = checkErr;
+      options.onBlocked?.(checkErr.message);
+      options.onError?.(checkErr);
+      return { allowed: false, content: rawContent };
+    }
+  };
+
+  /**
    * 执行单个工具并在完成后回喂角色消息与调度下一轮对话。
    */
   const executeAndDispatchTool = async (
     toolCall: ToolCallPayload,
     toolDef: ToolDefinition,
     sendOptions: SendMessageOptions = {},
+    expectedTurnSeq?: number,
   ): Promise<void> => {
+    const seqGuard = expectedTurnSeq ?? activeTurnSeq;
     toolCall.state = 'executing';
     await options.onToolCall?.(toolCall);
 
+    if (seqGuard !== activeTurnSeq) {
+      return;
+    }
+
     try {
       const result = await toolDef.execute(toolCall.arguments);
+      if (seqGuard !== activeTurnSeq) {
+        return;
+      }
       toolCall.state = 'success';
       toolCall.result = result;
       toolCall.finishedAt = Date.now();
@@ -312,10 +386,15 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         createdAt: Date.now(),
       };
       messages.value.push(toolMessage);
+      syncStorage();
 
       // 回喂大模型开启下一轮生成
       await runStreamTurn(toolMessage.content, sendOptions);
+      syncStorage();
     } catch (err) {
+      if (seqGuard !== activeTurnSeq) {
+        return;
+      }
       const errStr = err instanceof Error ? err.message : String(err);
       toolCall.state = 'error';
       toolCall.error = errStr;
@@ -330,8 +409,10 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         createdAt: Date.now(),
       };
       messages.value.push(toolMessage);
+      syncStorage();
 
       await runStreamTurn(toolMessage.content, sendOptions);
+      syncStorage();
     }
   };
 
@@ -342,6 +423,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     inputPrompt: string,
     sendOptions: SendMessageOptions = {},
   ): Promise<void> => {
+    const turnSeq = ++activeTurnSeq;
     // 助手占位消息（push 后必须取回 Vue reactive Proxy 引用，否则流式期间所有属性写入都会绕过响应式更新）
     const rawAssistantMessage: ChatMessage = {
       id: createMessageId(),
@@ -586,6 +668,11 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         }
       }
 
+      // 若处于匀速打字机模式且未中断，等待剩余字符平滑吐完（或由 flushTypewriter / abort 立即放行）
+      if (!controller.signal.aborted && !streamErrored && throttler.hasPending()) {
+        await throttler.waitUntilIdle();
+      }
+
       if (assistantMessage.reasoning) {
         assistantMessage.reasoning.text = demuxer.getReasoning();
         assistantMessage.reasoning.elapsedMs = demuxer.getElapsedMs();
@@ -596,7 +683,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         ? throttler.getRenderedText()
         : throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
 
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || turnSeq !== activeTurnSeq) {
         assistantMessage.status = assistantMessage.content.length > 0 ? 'completed' : 'error';
       } else if (!streamErrored) {
         assistantMessage.status = 'completed';
@@ -663,7 +750,7 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
         ? throttler.getRenderedText()
         : throttler.getRenderedText() || artifactDemuxer.getContent() || toolDemuxer.getContent();
 
-      if (isAbortError(err)) {
+      if (isAbortError(err) || controller.signal.aborted || turnSeq !== activeTurnSeq) {
         assistantMessage.status = assistantMessage.content.length > 0 ? 'completed' : 'error';
       } else {
         const errorObj = err instanceof Error ? err : new Error(String(err));
@@ -679,12 +766,19 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       if (activeThrottler === throttler) {
         activeThrottler = null;
       }
-      isStreaming.value = false;
+      if (turnSeq === activeTurnSeq) {
+        isStreaming.value = false;
+      }
     }
 
-    // 5. 若有等待自动执行的工具，顺次触发执行
-    for (const item of pendingAutoTools) {
-      await executeAndDispatchTool(item.toolCall, item.toolDef, sendOptions);
+    // 5. 若有等待自动执行的工具且本轮未被中断取代，顺次触发执行
+    if (turnSeq === activeTurnSeq && !controller.signal.aborted) {
+      for (const item of pendingAutoTools) {
+        if (turnSeq !== activeTurnSeq) {
+          break;
+        }
+        await executeAndDispatchTool(item.toolCall, item.toolDef, sendOptions, turnSeq);
+      }
     }
   };
 
@@ -703,36 +797,13 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       return;
     }
 
-    // 前置 DLP 安全合规拦截钩子检测
+    // 前置 DLP 安全合规拦截钩子检测（未配置 beforeSend 时保持零微任务同步直通）
     if (options.beforeSend) {
-      try {
-        const checkResult = await options.beforeSend(finalContent, sendOptions);
-        if (typeof checkResult === 'boolean') {
-          if (!checkResult) {
-            const blockedErr = new Error('消息未通过安全合规检测，已被拦截发送');
-            error.value = blockedErr;
-            options.onError?.(blockedErr);
-            return;
-          }
-        } else if (checkResult && typeof checkResult === 'object') {
-          if (!checkResult.allow) {
-            const blockedErr = new Error(
-              checkResult.reason || '消息包含敏感违规内容，已被拦截发送',
-            );
-            error.value = blockedErr;
-            options.onError?.(blockedErr);
-            return;
-          }
-          if (checkResult.sanitizedContent) {
-            finalContent = checkResult.sanitizedContent.trim();
-          }
-        }
-      } catch (err) {
-        const checkErr = err instanceof Error ? err : new Error(String(err));
-        error.value = checkErr;
-        options.onError?.(checkErr);
+      const check = await runBeforeSendCheck(finalContent, sendOptions);
+      if (!check.allowed) {
         return;
       }
+      finalContent = check.content;
     }
 
     // 中断可能未决的前序请求
@@ -787,10 +858,13 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     if (!toolDef) {
       targetToolCall.state = 'error';
       targetToolCall.error = `未找到注册的工具: ${targetToolCall.name}`;
+      targetToolCall.finishedAt = Date.now();
+      syncStorage();
       return;
     }
 
     await executeAndDispatchTool(targetToolCall, toolDef, lastRequestMeta);
+    syncStorage();
   };
 
   /**
@@ -826,8 +900,10 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       createdAt: Date.now(),
     };
     messages.value.push(toolMessage);
+    syncStorage();
 
     await runStreamTurn(toolMessage.content, lastRequestMeta);
+    syncStorage();
   };
 
   /**
@@ -959,7 +1035,21 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
       return;
     }
 
-    targetMsg.content = trimmed;
+    // 前置 DLP 安全合规拦截校验，避免通过编辑绕过合规防线（未配置时同步直通）
+    let finalEditedContent = trimmed;
+    if (options.beforeSend) {
+      const check = await runBeforeSendCheck(trimmed, {
+        attachments: overrideOptions.attachments ?? targetMsg.attachments,
+        headers: overrideOptions.headers,
+        extraBody: overrideOptions.extraBody,
+      });
+      if (!check.allowed) {
+        return;
+      }
+      finalEditedContent = check.content;
+    }
+
+    targetMsg.content = finalEditedContent;
     if (overrideOptions.attachments !== undefined) {
       targetMsg.attachments = overrideOptions.attachments;
     }
@@ -981,13 +1071,62 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     // 清理并截断该消息之后的所有历史分支
     pruneRequestMetaFromIndex(targetIndex + 1);
     messages.value.splice(targetIndex + 1);
+    syncStorage();
 
-    await runStreamTurn(trimmed, {
+    await runStreamTurn(finalEditedContent, {
       attachments: targetMsg.attachments,
       headers: mergedMeta.headers,
       extraBody: mergedMeta.extraBody,
     });
     syncStorage();
+  };
+
+  /**
+   * 将当前完整对话导出为 Markdown 文档或结构化 JSON 字符串。
+   */
+  const exportConversation = (format: 'markdown' | 'json' = 'markdown'): string => {
+    if (format === 'json') {
+      return JSON.stringify(
+        messages.value.map(msg => ({
+          ...msg,
+          attachments: sanitizeAttachments(msg.attachments),
+        })),
+        null,
+        2,
+      );
+    }
+
+    const roleLabelMap: Record<ChatMessage['role'], string> = {
+      system: '系统',
+      user: '用户',
+      assistant: 'AI 助手',
+      tool: '工具回传',
+    };
+
+    return messages.value
+      .filter(m => m.role !== 'tool')
+      .map(msg => {
+        const timeText = msg.createdAt ? new Date(msg.createdAt).toLocaleString() : '';
+        const header = `## ${roleLabelMap[msg.role]}${timeText ? ` (${timeText})` : ''}`;
+        const sections: string[] = [header];
+        if (msg.reasoning?.text) {
+          sections.push(`> **深度思考过程**\n>\n> ${msg.reasoning.text.replace(/\n/g, '\n> ')}`);
+        }
+        if (msg.content) {
+          sections.push(msg.content);
+        }
+        if (msg.citations && msg.citations.length > 0) {
+          const refs = msg.citations
+            .map(
+              (c, idx) =>
+                `- [${c.index ?? idx + 1}] ${c.title || c.docId}${c.page ? ` (P.${c.page})` : ''}`,
+            )
+            .join('\n');
+          sections.push(`### 参考来源\n${refs}`);
+        }
+        return sections.join('\n\n');
+      })
+      .join('\n\n---\n\n');
   };
 
   // 3. 确定性生命周期回收：组件卸载或作用域销毁时中断网络
@@ -1007,6 +1146,9 @@ export function useAiChat(options: UseAiChatOptions = {}): UseAiChatReturn {
     flushTypewriter,
     approveToolCall,
     rejectToolCall,
+    registerTool,
+    unregisterTool,
+    exportConversation,
     regenerate,
     editMessage,
     artifacts,

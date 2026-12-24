@@ -60,6 +60,7 @@ export class RenderThrottler {
   private rafHandle: number | null = null;
   private timerHandle: ReturnType<typeof setInterval> | null = null;
   private isFinished = false;
+  private idleResolvers: Array<() => void> = [];
 
   public constructor(options: RenderThrottlerOptions) {
     this.options = {
@@ -117,6 +118,7 @@ export class RenderThrottler {
     if (this.isFinished) {
       this.options.onComplete?.();
     }
+    this.resolveIdleWaiters();
   }
 
   /**
@@ -128,7 +130,20 @@ export class RenderThrottler {
       this.flushTypewriter();
     } else if (this.charQueue.length === 0) {
       this.options.onComplete?.();
+      this.resolveIdleWaiters();
     }
+  }
+
+  /**
+   * 等待当前打字机队列或 RAF 批处理全部排空（或被 flush/dispose 终止）。
+   */
+  public waitUntilIdle(): Promise<void> {
+    if (!this.hasPending()) {
+      return Promise.resolve();
+    }
+    return new Promise<void>(resolve => {
+      this.idleResolvers.push(resolve);
+    });
   }
 
   /**
@@ -156,6 +171,7 @@ export class RenderThrottler {
     this.charQueue = [];
     this.renderedText = nextText;
     this.options.onUpdate(this.renderedText, nextText);
+    this.resolveIdleWaiters();
   }
 
   /**
@@ -165,6 +181,17 @@ export class RenderThrottler {
     this.cancelScheduled();
     this.pendingBatch = '';
     this.charQueue = [];
+    this.resolveIdleWaiters();
+  }
+
+  private resolveIdleWaiters(): void {
+    if (this.idleResolvers.length === 0) {
+      return;
+    }
+    const waiters = this.idleResolvers.splice(0, this.idleResolvers.length);
+    for (const resolve of waiters) {
+      resolve();
+    }
   }
 
   private flushBatch(): void {
@@ -178,6 +205,7 @@ export class RenderThrottler {
 
     if (this.isFinished && this.charQueue.length === 0) {
       this.options.onComplete?.();
+      this.resolveIdleWaiters();
     }
   }
 
@@ -198,6 +226,7 @@ export class RenderThrottler {
       }
       if (this.isFinished) {
         this.options.onComplete?.();
+        this.resolveIdleWaiters();
       }
       return;
     }
@@ -216,6 +245,7 @@ export class RenderThrottler {
         this.timerHandle = null;
       }
       this.options.onComplete?.();
+      this.resolveIdleWaiters();
     }
   }
 

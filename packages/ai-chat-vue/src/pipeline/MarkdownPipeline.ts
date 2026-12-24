@@ -17,6 +17,17 @@ import MarkdownIt, {
 } from 'markdown-it';
 
 /**
+ * Markdown 渲染扩展选项。
+ */
+export interface MarkdownRenderOptions {
+  /**
+   * 允许被增强为可交互引用角标的有效 RAG 引用序号集合（如 [1, 2]）。
+   * 仅当传入非空集合时，正文中的 [1] 等标记才会转为可点击角标按钮。
+   */
+  citationIndices?: number[];
+}
+
+/**
  * Markdown 结构化切片单元。
  */
 export interface MarkdownChunk {
@@ -186,6 +197,44 @@ function mathBlockRule(
 }
 
 /**
+ * 将 HTML 文本节点中匹配 RAG 有效引用序号的 [1] 标记增强为可点击角标按钮（跳过标签与 <code>/<pre>）。
+ */
+function enhanceInlineCitations(html: string, validIndices: Set<number>): string {
+  if (!html || validIndices.size === 0) {
+    return html;
+  }
+
+  const parts = html.split(/(<[^>]+>)/g);
+  let codeDepth = 0;
+
+  return parts
+    .map(part => {
+      if (part.startsWith('<')) {
+        const lower = part.toLowerCase();
+        if (lower.startsWith('<code') || lower.startsWith('<pre')) {
+          codeDepth++;
+        } else if (lower.startsWith('</code') || lower.startsWith('</pre')) {
+          codeDepth = Math.max(0, codeDepth - 1);
+        }
+        return part;
+      }
+
+      if (codeDepth > 0 || !part.includes('[')) {
+        return part;
+      }
+
+      return part.replace(/\[(\d+)\]/g, (full, rawIndex: string) => {
+        const idx = Number(rawIndex);
+        if (!validIndices.has(idx)) {
+          return full;
+        }
+        return `<button type="button" class="at-ai-chat__inline-citation" data-citation-index="${idx}" title="查看参考来源 [${idx}]">${idx}</button>`;
+      });
+    })
+    .join('');
+}
+
+/**
  * 高保真 Markdown 与 KaTeX 解析流水线实现类。
  */
 export class MarkdownPipeline {
@@ -199,6 +248,32 @@ export class MarkdownPipeline {
       linkify: true,
       typographer: false,
     });
+
+    // 外部链接安全属性增强（防反向 Tabnabbing 并保留当前会话视口）
+    const defaultLinkOpen =
+      this.md.renderer.rules.link_open ??
+      ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    this.md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+      const token = tokens[idx];
+      const href = String(token?.attrGet('href') ?? '');
+      if (/^https?:\/\//i.test(href)) {
+        token?.attrSet('target', '_blank');
+        token?.attrSet('rel', 'noopener noreferrer');
+      }
+      return defaultLinkOpen(tokens, idx, options, env, self);
+    };
+
+    // GFM 表格自动包裹横向滚动容器，保证窄屏与移动端无横向溢出
+    const defaultTableOpen =
+      this.md.renderer.rules.table_open ??
+      ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    const defaultTableClose =
+      this.md.renderer.rules.table_close ??
+      ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    this.md.renderer.rules.table_open = (tokens, idx, options, env, self) =>
+      `<div class="at-ai-chat__table-wrap">${defaultTableOpen(tokens, idx, options, env, self)}`;
+    this.md.renderer.rules.table_close = (tokens, idx, options, env, self) =>
+      `${defaultTableClose(tokens, idx, options, env, self)}</div>`;
 
     // 注册 KaTeX 数学公式解析语法
     this.md.inline.ruler.after('escape', 'math_inline', mathInlineRule);
@@ -239,21 +314,32 @@ export class MarkdownPipeline {
    * 将 Markdown 文本直接渲染为 HTML 字符串。
    *
    * @param content Markdown 文本
+   * @param renderOptions 可选渲染增强选项（如行内 RAG 引用角标序号）
    * @returns 渲染生成的 HTML
    */
-  public render(content: string): string {
+  public render(content: string, renderOptions?: MarkdownRenderOptions): string {
     if (!content) return '';
-    return this.md.render(content);
+    const html = this.md.render(content);
+    if (renderOptions?.citationIndices && renderOptions.citationIndices.length > 0) {
+      return enhanceInlineCitations(html, new Set(renderOptions.citationIndices));
+    }
+    return html;
   }
 
   /**
    * 将 Markdown 解析为结构化切片数组，供 Vue 组件逐级承接与插槽反转。
    *
    * @param content Markdown 文本
+   * @param renderOptions 可选渲染增强选项（如行内 RAG 引用角标序号）
    * @returns 切片数组
    */
-  public parseChunks(content: string): MarkdownChunk[] {
+  public parseChunks(content: string, renderOptions?: MarkdownRenderOptions): MarkdownChunk[] {
     if (!content) return [];
+
+    const validCitations =
+      renderOptions?.citationIndices && renderOptions.citationIndices.length > 0
+        ? new Set(renderOptions.citationIndices)
+        : null;
 
     const tokens = this.md.parse(content, {});
     const chunks: MarkdownChunk[] = [];
@@ -262,7 +348,10 @@ export class MarkdownPipeline {
 
     const flushHtml = () => {
       if (currentTokens.length === 0) return;
-      const html = this.md.renderer.render(currentTokens, this.md.options, {});
+      let html = this.md.renderer.render(currentTokens, this.md.options, {});
+      if (validCitations) {
+        html = enhanceInlineCitations(html, validCitations);
+      }
       if (html.trim()) {
         chunks.push({
           id: `html-${chunkCounter++}`,

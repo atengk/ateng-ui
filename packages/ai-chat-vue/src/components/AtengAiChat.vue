@@ -3,13 +3,13 @@
  * @atengk/ai-chat-vue 统领表现容器组件。
  *
  * 集成视口智能滚动锚定、新消息悬浮气泡、打字机节流协同、
- * 空会话 starterPrompts 引导卡片网格与多模态附件流水线。
+ * 空会话 starterPrompts 引导卡片网格、条件插槽透传与多模态附件流水线。
  *
  * @author Ateng
  * @since 2026-11-09
  */
 
-import { ref, watch, nextTick } from 'vue';
+import { ref, watch, nextTick, useSlots, onUnmounted } from 'vue';
 import type {
   AtengAiChatProps,
   AtengAiChatEmits,
@@ -24,7 +24,7 @@ import type {
 } from '../types';
 import AtengChatMessage from './AtengChatMessage.vue';
 import AtengChatInput from './AtengChatInput.vue';
-import { IconArrowDown } from './icons';
+import { IconArrowDown, IconSparkles } from './icons';
 
 const props = withDefaults(defineProps<AtengAiChatProps>(), {
   messages: () => [],
@@ -40,9 +40,11 @@ const props = withDefaults(defineProps<AtengAiChatProps>(), {
   minRows: 1,
   maxRows: 6,
   slashCommands: () => [],
+  showTimestamp: false,
 });
 
 const emit = defineEmits<AtengAiChatEmits>();
+const slots = useSlots();
 
 defineSlots<{
   header?: () => unknown;
@@ -68,23 +70,34 @@ defineSlots<{
 const messagesContainerRef = ref<HTMLDivElement | null>(null);
 const isAnchored = ref(true);
 const showUnreadBadge = ref(false);
+let smoothScrollGuardTimer: ReturnType<typeof setTimeout> | null = null;
+let isSmoothScrolling = false;
+let lastScrollTop = 0;
 
 /**
  * 监听视口滚动，动态计算当前距离容器底部的距离。
  * 若 Delta <= threshold，则认定处于锚定态并隐藏未读气泡；
- * 若 Delta > threshold，则解除锚定态。
+ * 若用户主动向上回翻（即使处于平滑回底动画中）或 Delta > threshold，立即解除锚定态。
  */
 const onScroll = (): void => {
   const el = messagesContainerRef.value;
   if (!el) {
     return;
   }
-  const delta = el.scrollHeight - el.scrollTop - el.clientHeight;
+  const currentTop = el.scrollTop;
+  const scrolledUp = currentTop < lastScrollTop;
+  lastScrollTop = currentTop;
+
+  const delta = el.scrollHeight - currentTop - el.clientHeight;
   const threshold = props.scrollThreshold ?? 60;
   if (delta <= threshold) {
     isAnchored.value = true;
     showUnreadBadge.value = false;
-  } else {
+    isSmoothScrolling = false;
+    return;
+  }
+  if (scrolledUp || !isSmoothScrolling) {
+    isSmoothScrolling = false;
     isAnchored.value = false;
   }
 };
@@ -92,18 +105,29 @@ const onScroll = (): void => {
 /**
  * 滚动至视口底部，重新建立锚定并关闭未读气泡。
  *
- * @param smooth 是否平滑滚动动画
+ * @param smooth 是否平滑滚动动画（仅推荐由用户主动点击“回底/新消息”胶囊时开启）
  */
 const scrollToBottom = (smooth = false): void => {
   const el = messagesContainerRef.value;
   if (el) {
     if (smooth && typeof el.scrollTo === 'function') {
+      isSmoothScrolling = true;
+      lastScrollTop = el.scrollTop;
+      if (smoothScrollGuardTimer) {
+        clearTimeout(smoothScrollGuardTimer);
+      }
       el.scrollTo({
         top: el.scrollHeight,
         behavior: 'smooth',
       });
+      smoothScrollGuardTimer = setTimeout(() => {
+        isSmoothScrolling = false;
+        smoothScrollGuardTimer = null;
+      }, 450);
     } else {
+      isSmoothScrolling = false;
       el.scrollTop = el.scrollHeight;
+      lastScrollTop = el.scrollTop;
     }
   }
   isAnchored.value = true;
@@ -116,7 +140,7 @@ watch(
   () => {
     if (isAnchored.value) {
       nextTick(() => {
-        scrollToBottom();
+        scrollToBottom(false);
       });
     } else {
       showUnreadBadge.value = true;
@@ -164,8 +188,15 @@ const onStop = (): void => {
 };
 
 const onSelectStarterPrompt = (prompt: string): void => {
-  emit('send', prompt);
+  void onSend(prompt);
 };
+
+onUnmounted(() => {
+  if (smoothScrollGuardTimer) {
+    clearTimeout(smoothScrollGuardTimer);
+    smoothScrollGuardTimer = null;
+  }
+});
 
 defineExpose({
   scrollToBottom,
@@ -182,7 +213,13 @@ defineExpose({
 
     <!-- 消息流视口与相对定位包装层 -->
     <div class="at-ai-chat__viewport-wrapper">
-      <div ref="messagesContainerRef" class="at-ai-chat__messages" @scroll="onScroll">
+      <div
+        ref="messagesContainerRef"
+        class="at-ai-chat__messages"
+        role="log"
+        aria-live="polite"
+        @scroll="onScroll"
+      >
         <!-- 空会话提问引导网格 -->
         <slot
           v-if="
@@ -193,7 +230,15 @@ defineExpose({
           :select="onSelectStarterPrompt"
         >
           <div class="at-ai-chat__starters-wrapper">
-            <div class="at-ai-chat__starters-title">✨ 您可以这样问我：</div>
+            <div class="at-ai-chat__starters-hero">
+              <div class="at-ai-chat__starters-emblem" aria-hidden="true">
+                <IconSparkles />
+              </div>
+              <div class="at-ai-chat__starters-title">您可以这样问我</div>
+              <p class="at-ai-chat__starters-subtitle">
+                选择一个场景快速开始，或在下方直接输入您的问题
+              </p>
+            </div>
             <div class="at-ai-chat__starters-grid">
               <button
                 v-for="(starter, idx) in props.starterPrompts"
@@ -202,13 +247,16 @@ defineExpose({
                 class="at-ai-chat__starter-card"
                 @click="onSelectStarterPrompt(starter.prompt)"
               >
-                <span v-if="starter.icon" class="at-ai-chat__starter-icon">{{ starter.icon }}</span>
+                <span v-if="starter.icon" class="at-ai-chat__starter-icon" aria-hidden="true">{{
+                  starter.icon
+                }}</span>
                 <div class="at-ai-chat__starter-content">
                   <div class="at-ai-chat__starter-card-title">{{ starter.title }}</div>
                   <div v-if="starter.description" class="at-ai-chat__starter-card-desc">
                     {{ starter.description }}
                   </div>
                 </div>
+                <span class="at-ai-chat__starter-arrow" aria-hidden="true">→</span>
               </button>
             </div>
           </div>
@@ -224,6 +272,7 @@ defineExpose({
                 :is-streaming="props.isStreaming"
                 :speech-enabled="props.speechEnabled"
                 :export-enabled="props.exportEnabled"
+                :show-timestamp="props.showTimestamp"
                 @approve-tool="callId => emit('approveTool', callId)"
                 @reject-tool="(callId, reason) => emit('rejectTool', callId, reason)"
                 @open-artifact="art => emit('openArtifact', art)"
@@ -233,16 +282,16 @@ defineExpose({
                 @click-suggested-question="q => emit('clickSuggestedQuestion', q)"
                 @citation-click="(citation, message) => emit('citationClick', citation, message)"
               >
-                <template #tool-call="slotProps">
+                <template v-if="slots['tool-call']" #tool-call="slotProps">
                   <slot name="tool-call" v-bind="slotProps" />
                 </template>
-                <template #artifact="slotProps">
+                <template v-if="slots.artifact" #artifact="slotProps">
                   <slot name="artifact" v-bind="slotProps" />
                 </template>
-                <template #code-block="slotProps">
+                <template v-if="slots['code-block']" #code-block="slotProps">
                   <slot name="code-block" v-bind="slotProps" />
                 </template>
-                <template #citations="slotProps">
+                <template v-if="slots.citations" #citations="slotProps">
                   <slot name="citations" v-bind="slotProps" />
                 </template>
               </AtengChatMessage>
@@ -276,6 +325,7 @@ defineExpose({
         :min-rows="props.minRows"
         :max-rows="props.maxRows"
         :slash-commands="props.slashCommands"
+        :max-length="props.maxLength"
         @submit="onSend"
         @stop="onStop"
         @select-slash-command="cmd => emit('selectSlashCommand', cmd)"

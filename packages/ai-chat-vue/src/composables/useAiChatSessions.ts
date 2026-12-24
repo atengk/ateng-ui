@@ -166,6 +166,20 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
   });
 
   /**
+   * 排序辅助函数：置顶会话始终在前，同级按最近更新时间倒序。
+   */
+  const sortSessions = (): void => {
+    sessions.value.sort((a, b) => {
+      const aPinned = a.pinned ? 1 : 0;
+      const bPinned = b.pinned ? 1 : 0;
+      if (aPinned !== bPinned) {
+        return bPinned - aPinned;
+      }
+      return b.updatedAt - a.updatedAt;
+    });
+  };
+
+  /**
    * 新建一个独立会话并自动切换为当前会话。
    */
   const createSession = (title?: string, initialMessages: ChatMessage[] = []): ChatSession => {
@@ -176,9 +190,15 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
       messages: [...initialMessages],
       createdAt: Date.now(),
       updatedAt: Date.now(),
+      pinned: false,
     };
 
-    sessions.value.unshift(newSession);
+    const insertIdx = sessions.value.findIndex(s => !s.pinned);
+    if (insertIdx === -1) {
+      sessions.value.push(newSession);
+    } else {
+      sessions.value.splice(insertIdx, 0, newSession);
+    }
     currentSessionId.value = newSession.id;
     persistSessions();
     return newSession;
@@ -275,6 +295,37 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
     }
   };
 
+  /**
+   * 置顶或取消置顶指定会话。
+   */
+  const pinSession = (sessionId: string, pinned?: boolean): void => {
+    const target = sessions.value.find(s => s.id === sessionId);
+    if (!target) {
+      return;
+    }
+    hasLocalMutation = true;
+    target.pinned = pinned !== undefined ? pinned : !target.pinned;
+    target.updatedAt = Date.now();
+    sortSessions();
+    persistSessions();
+  };
+
+  /**
+   * 按标题或消息正文关键词检索匹配的会话列表（无匹配时返回空数组 []）。
+   */
+  const searchSessions = (keyword: string): ChatSession[] => {
+    const trimmed = keyword.trim().toLowerCase();
+    if (!trimmed) {
+      return [...sessions.value];
+    }
+    return sessions.value.filter(session => {
+      if (session.title.toLowerCase().includes(trimmed)) {
+        return true;
+      }
+      return session.messages.some(msg => msg.content.toLowerCase().includes(trimmed));
+    });
+  };
+
   return {
     sessions,
     currentSessionId,
@@ -285,6 +336,8 @@ export function useAiChatSessions(options: UseAiChatSessionsOptions = {}): UseAi
     deleteSession,
     clearAllSessions,
     updateSessionMessages,
+    pinSession,
+    searchSessions,
     loaded,
     storageLoading,
     storageError,

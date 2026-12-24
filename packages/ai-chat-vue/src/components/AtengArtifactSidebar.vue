@@ -2,9 +2,9 @@
 /**
  * @atengk/ai-chat-vue 独立产物工作台侧边栏组件。
  *
- * 遵循 L2 零 Element Plus 依赖纯净律，采用纯原生 CSS 变量驱动，
- * 支持版本不可变演进回溯、三模（Preview/Code/Diff）切换、拖拽调节宽度、
- * 窄屏抽屉自适应、文件下载与 Monaco Diff 插槽反转装配。
+ * 遵循 L2 零 Element Plus 依赖纯净律，100% 纯原生 CSS 变量驱动，
+ * 支持版本不可变演进回溯、三模（Preview/Code/Diff）切换、内置纯 TS 行级 LCS Diff、
+ * Markdown/HTML/SVG 实时预览、拖拽调节宽度、Escape 快捷关闭、窄屏抽屉自适应与 Monaco Diff 插槽反转。
  *
  * @author Ateng
  * @since 2026-11-09
@@ -17,7 +17,9 @@ import type {
   ArtifactMode,
   ArtifactVersion,
 } from '../types';
+import { computeLineDiff, type LineDiffResult } from '../utils/lineDiff';
 import AtengCodeBlock from './AtengCodeBlock.vue';
+import AtengMarkdownRenderer from './AtengMarkdownRenderer.vue';
 import {
   IconFileCode,
   IconEye,
@@ -63,6 +65,10 @@ const isMaximized = ref(false);
 const sidebarWidth = ref(props.width);
 const isCopied = ref(false);
 const isMobile = ref(false);
+const showChangedOnly = ref(false);
+
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
+const revokeTimers = new Set<ReturnType<typeof setTimeout>>();
 
 // 视口与响应式监听
 const checkMobile = (): void => {
@@ -71,16 +77,34 @@ const checkMobile = (): void => {
   }
 };
 
+const onDocumentKeydown = (e: KeyboardEvent): void => {
+  if (e.key === 'Escape' && props.visible) {
+    handleClose();
+  }
+};
+
 onMounted(() => {
   checkMobile();
-  window.addEventListener('resize', checkMobile);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', checkMobile);
+    window.addEventListener('keydown', onDocumentKeydown);
+  }
 });
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', checkMobile);
+    window.removeEventListener('keydown', onDocumentKeydown);
     cleanupDragListeners();
   }
+  if (copyTimer) {
+    clearTimeout(copyTimer);
+    copyTimer = null;
+  }
+  for (const timer of revokeTimers) {
+    clearTimeout(timer);
+  }
+  revokeTimers.clear();
 });
 
 // 当前激活选中的版本序号（1-indexed）
@@ -126,16 +150,43 @@ const previousVersionItem = computed<ArtifactVersion | null>(() => {
   return null;
 });
 
-const originalCode = computed<string>(() => {
-  return previousVersionItem.value?.code ?? '';
+const originalCode = computed<string>(() => previousVersionItem.value?.code ?? '');
+const modifiedCode = computed<string>(() => currentVersionItem.value?.code ?? '');
+const originalVersionNum = computed<number>(() => previousVersionItem.value?.version ?? 0);
+
+const isMarkdownArtifact = computed<boolean>(() => {
+  const lang = (props.artifact?.language || '').toLowerCase();
+  return lang === 'markdown' || lang === 'md' || props.artifact?.type === 'markdown';
 });
 
-const modifiedCode = computed<string>(() => {
-  return currentVersionItem.value?.code ?? '';
+const isSandboxHtmlArtifact = computed<boolean>(() => {
+  const lang = (props.artifact?.language || '').toLowerCase();
+  return (
+    lang === 'html' ||
+    lang === 'svg' ||
+    props.artifact?.type === 'html' ||
+    props.artifact?.type === 'svg'
+  );
 });
 
-const originalVersionNum = computed<number>(() => {
-  return previousVersionItem.value?.version ?? 0;
+// 纯 TS 行级 LCS 差异计算（内置零依赖 Diff 降级渲染）
+const lineDiffResult = computed<LineDiffResult>(() =>
+  computeLineDiff(originalCode.value, modifiedCode.value),
+);
+
+const visibleDiffRows = computed(() => {
+  if (!showChangedOnly.value) {
+    return lineDiffResult.value.rows;
+  }
+  return lineDiffResult.value.rows.filter(row => row.type !== 'equal');
+});
+
+const sidebarInlineStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {};
+  if (!isMaximized.value && !isMobile.value) {
+    style.width = `${sidebarWidth.value}px`;
+  }
+  return style;
 });
 
 const setMode = (mode: ArtifactMode): void => {
@@ -156,34 +207,60 @@ const copyCode = async (): Promise<void> => {
   const code = currentVersionItem.value?.code;
   if (!code) return;
   try {
-    if (navigator?.clipboard?.writeText) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(code);
     }
     isCopied.value = true;
-    setTimeout(() => {
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
       isCopied.value = false;
+      copyTimer = null;
     }, 2000);
   } catch {
     // 忽略异常
   }
 };
 
+const FILE_EXT_MAP: Record<string, string> = {
+  vue: 'vue',
+  typescript: 'ts',
+  ts: 'ts',
+  tsx: 'tsx',
+  javascript: 'js',
+  js: 'js',
+  jsx: 'jsx',
+  html: 'html',
+  css: 'css',
+  scss: 'scss',
+  json: 'json',
+  markdown: 'md',
+  md: 'md',
+  python: 'py',
+  py: 'py',
+  java: 'java',
+  go: 'go',
+  rust: 'rs',
+  sql: 'sql',
+  yaml: 'yml',
+  yml: 'yml',
+  bash: 'sh',
+  shell: 'sh',
+  svg: 'svg',
+  xml: 'xml',
+};
+
 const downloadFile = (): void => {
-  if (!props.artifact || !currentVersionItem.value) return;
+  if (
+    !props.artifact ||
+    !currentVersionItem.value ||
+    typeof window === 'undefined' ||
+    typeof document === 'undefined'
+  ) {
+    return;
+  }
   const code = currentVersionItem.value.code;
-  const lang = props.artifact.language || 'txt';
-  const ext =
-    lang === 'vue'
-      ? 'vue'
-      : lang === 'typescript' || lang === 'ts'
-        ? 'ts'
-        : lang === 'javascript' || lang === 'js'
-          ? 'js'
-          : lang === 'html'
-            ? 'html'
-            : lang === 'svg'
-              ? 'svg'
-              : 'txt';
+  const lang = (props.artifact.language || 'txt').toLowerCase();
+  const ext = FILE_EXT_MAP[lang] || 'txt';
   const fileName = `${props.artifact.identifier || 'artifact'}_v${selectedVersion.value}.${ext}`;
 
   try {
@@ -195,7 +272,11 @@ const downloadFile = (): void => {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(url);
+      revokeTimers.delete(timer);
+    }, 1500);
+    revokeTimers.add(timer);
   } catch {
     // 忽略异常
   }
@@ -237,6 +318,14 @@ const cleanupDragListeners = (): void => {
     document.body.style.cursor = '';
   }
 };
+
+defineExpose({
+  setMode,
+  copyCode,
+  downloadFile,
+  close: handleClose,
+  currentMode,
+});
 </script>
 
 <template>
@@ -256,7 +345,7 @@ const cleanupDragListeners = (): void => {
         'at-artifact-sidebar--mobile': isMobile,
         'at-artifact-sidebar--maximized': isMaximized,
       }"
-      :style="{ width: isMaximized || isMobile ? '100%' : `${sidebarWidth}px` }"
+      :style="sidebarInlineStyle"
     >
       <!-- 拖拽把手 (仅在桌面端且非最大化时有效) -->
       <div
@@ -276,7 +365,7 @@ const cleanupDragListeners = (): void => {
         >
           <!-- 产物元数据 -->
           <div class="at-artifact-sidebar__title-box">
-            <span class="at-artifact-sidebar__icon-badge">
+            <span class="at-artifact-sidebar__icon-badge" aria-hidden="true">
               <IconFileCode />
             </span>
             <div class="at-artifact-sidebar__title-text" :title="props.artifact?.title">
@@ -304,9 +393,11 @@ const cleanupDragListeners = (): void => {
           </div>
 
           <!-- 模式切换 Tab -->
-          <div class="at-artifact-sidebar__mode-group">
+          <div class="at-artifact-sidebar__mode-group" role="tablist" aria-label="产物视图切换">
             <button
               type="button"
+              role="tab"
+              :aria-selected="currentMode === 'preview'"
               class="at-artifact-sidebar__tab-btn"
               :class="{ 'at-artifact-sidebar__tab-btn--active': currentMode === 'preview' }"
               data-mode="preview"
@@ -317,6 +408,8 @@ const cleanupDragListeners = (): void => {
             </button>
             <button
               type="button"
+              role="tab"
+              :aria-selected="currentMode === 'code'"
               class="at-artifact-sidebar__tab-btn"
               :class="{ 'at-artifact-sidebar__tab-btn--active': currentMode === 'code' }"
               data-mode="code"
@@ -327,6 +420,8 @@ const cleanupDragListeners = (): void => {
             </button>
             <button
               type="button"
+              role="tab"
+              :aria-selected="currentMode === 'diff'"
               class="at-artifact-sidebar__tab-btn"
               :class="{ 'at-artifact-sidebar__tab-btn--active': currentMode === 'diff' }"
               data-mode="diff"
@@ -343,6 +438,7 @@ const cleanupDragListeners = (): void => {
               type="button"
               class="at-artifact-sidebar__action-btn"
               :title="isCopied ? '已复制！' : '复制代码'"
+              aria-label="复制代码"
               @click="copyCode"
             >
               <IconCheck v-if="isCopied" class="at-artifact-sidebar__check-icon" />
@@ -352,6 +448,7 @@ const cleanupDragListeners = (): void => {
               type="button"
               class="at-artifact-sidebar__action-btn"
               title="下载文件"
+              aria-label="下载文件"
               @click="downloadFile"
             >
               <IconDownload />
@@ -361,6 +458,7 @@ const cleanupDragListeners = (): void => {
               type="button"
               class="at-artifact-sidebar__action-btn"
               :title="isMaximized ? '还原窗口' : '全屏最大化'"
+              :aria-label="isMaximized ? '还原窗口' : '全屏最大化'"
               @click="toggleMaximize"
             >
               <IconMinimize v-if="isMaximized" />
@@ -369,7 +467,8 @@ const cleanupDragListeners = (): void => {
             <button
               type="button"
               class="at-artifact-sidebar__action-btn at-artifact-sidebar__close-btn"
-              title="关闭侧边栏"
+              title="关闭侧边栏 (Esc)"
+              aria-label="关闭侧边栏"
               @click="handleClose"
             >
               <IconX />
@@ -390,16 +489,16 @@ const cleanupDragListeners = (): void => {
             >
               <!-- HTML / SVG 原生独立安全预览沙箱 -->
               <iframe
-                v-if="
-                  props.artifact.language === 'html' ||
-                  props.artifact.language === 'svg' ||
-                  props.artifact.type === 'html' ||
-                  props.artifact.type === 'svg'
-                "
+                v-if="isSandboxHtmlArtifact"
                 class="at-artifact-sidebar__iframe"
                 sandbox="allow-scripts"
+                title="产物沙箱预览"
                 :srcdoc="currentVersionItem.code"
               />
+              <!-- Markdown 原生高保真渲染预览 -->
+              <div v-else-if="isMarkdownArtifact" class="at-artifact-sidebar__md-preview">
+                <AtengMarkdownRenderer :content="currentVersionItem.code" />
+              </div>
               <div v-else class="at-artifact-sidebar__preview-fallback">
                 <div class="at-artifact-sidebar__fallback-notice">
                   当前语言 ({{ props.artifact.language }})
@@ -408,6 +507,7 @@ const cleanupDragListeners = (): void => {
                 <AtengCodeBlock
                   :code="currentVersionItem.code"
                   :language="props.artifact.language"
+                  :default-line-numbers="true"
                 />
               </div>
             </slot>
@@ -416,7 +516,13 @@ const cleanupDragListeners = (): void => {
           <!-- 2. Code 源码视图 -->
           <div v-show="currentMode === 'code'" class="at-artifact-sidebar__code-container">
             <slot name="code" :code="currentVersionItem.code" :language="props.artifact.language">
-              <AtengCodeBlock :code="currentVersionItem.code" :language="props.artifact.language" />
+              <div class="at-artifact-sidebar__code-wrap">
+                <AtengCodeBlock
+                  :code="currentVersionItem.code"
+                  :language="props.artifact.language"
+                  :default-line-numbers="true"
+                />
+              </div>
             </slot>
           </div>
 
@@ -430,22 +536,59 @@ const cleanupDragListeners = (): void => {
               :original-version="originalVersionNum"
               :modified-version="selectedVersion"
             >
-              <!-- 原生对称分栏 Fallback -->
-              <div class="at-artifact-sidebar__diff-fallback">
-                <div class="at-artifact-sidebar__diff-col">
-                  <div class="at-artifact-sidebar__diff-tag">
-                    原始版本 (v{{ originalVersionNum || 0 }})
+              <!-- 内置纯 TS 行级 LCS Diff 高亮视图 -->
+              <div class="at-artifact-sidebar__lcs-diff">
+                <div class="at-artifact-sidebar__diff-summary">
+                  <div class="at-artifact-sidebar__diff-versions">
+                    <span class="at-artifact-sidebar__diff-pill">
+                      {{ originalVersionNum > 0 ? `v${originalVersionNum}` : '空白基线' }} → v{{
+                        selectedVersion
+                      }}
+                    </span>
+                    <span
+                      class="at-artifact-sidebar__diff-stat at-artifact-sidebar__diff-stat--add"
+                    >
+                      +{{ lineDiffResult.added }}
+                    </span>
+                    <span
+                      class="at-artifact-sidebar__diff-stat at-artifact-sidebar__diff-stat--del"
+                    >
+                      -{{ lineDiffResult.removed }}
+                    </span>
                   </div>
-                  <AtengCodeBlock
-                    :code="originalCode || '// 无前置版本'"
-                    :language="props.artifact.language"
-                  />
+                  <button
+                    type="button"
+                    class="at-artifact-sidebar__diff-filter-btn"
+                    :class="{ 'is-active': showChangedOnly }"
+                    @click="showChangedOnly = !showChangedOnly"
+                  >
+                    {{ showChangedOnly ? '显示全部行' : '仅看变更行' }}
+                  </button>
                 </div>
-                <div class="at-artifact-sidebar__diff-col">
-                  <div class="at-artifact-sidebar__diff-tag at-artifact-sidebar__diff-tag--mod">
-                    当前版本 (v{{ selectedVersion }})
+
+                <div v-if="visibleDiffRows.length === 0" class="at-artifact-sidebar__diff-empty">
+                  两个版本之间无代码差异
+                </div>
+
+                <div
+                  v-else
+                  class="at-artifact-sidebar__diff-table"
+                  role="region"
+                  aria-label="行级差异比对"
+                >
+                  <div
+                    v-for="(row, idx) in visibleDiffRows"
+                    :key="idx"
+                    class="at-artifact-sidebar__diff-row"
+                    :class="`at-artifact-sidebar__diff-row--${row.type}`"
+                  >
+                    <span class="at-artifact-sidebar__diff-ln">{{ row.oldLineNumber ?? '' }}</span>
+                    <span class="at-artifact-sidebar__diff-ln">{{ row.newLineNumber ?? '' }}</span>
+                    <span class="at-artifact-sidebar__diff-sign" aria-hidden="true">
+                      {{ row.type === 'insert' ? '+' : row.type === 'delete' ? '-' : ' ' }}
+                    </span>
+                    <span class="at-artifact-sidebar__diff-code">{{ row.content || ' ' }}</span>
                   </div>
-                  <AtengCodeBlock :code="modifiedCode" :language="props.artifact.language" />
                 </div>
               </div>
             </slot>
@@ -466,49 +609,49 @@ const cleanupDragListeners = (): void => {
 .at-artifact-sidebar-root {
   display: flex;
   height: 100%;
+  max-width: 100%;
 }
 
 .at-artifact-sidebar {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background-color: var(--at-chat-bg, #ffffff);
-  border-left: 1px solid var(--at-chat-border, #e2e8f0);
+  max-width: 100%;
+  background-color: var(--at-chat-bg);
+  border: 1px solid var(--at-chat-border);
+  border-radius: var(--at-chat-radius-lg, 12px);
   box-sizing: border-box;
   position: relative;
   z-index: 20;
+  overflow: hidden;
   transition: width 0.05s ease;
 }
 
 .at-artifact-sidebar--maximized {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  width: 100% !important;
-  z-index: 100;
-  border-left: none;
+  position: fixed;
+  inset: 16px;
+  width: auto;
+  height: auto;
+  z-index: 1000;
+  box-shadow: var(--at-chat-shadow-lg);
 }
 
 .at-artifact-sidebar--mobile {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 100% !important;
+  inset: 0;
+  width: 100%;
   max-width: 100vw;
+  border-radius: 0;
+  border: none;
   z-index: 1000;
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--at-chat-shadow-lg);
 }
 
 .at-artifact-sidebar__overlay {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background-color: rgba(0, 0, 0, 0.4);
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
   z-index: 999;
 }
 
@@ -524,7 +667,7 @@ const cleanupDragListeners = (): void => {
 }
 
 .at-artifact-sidebar__resizer:hover {
-  background-color: #2563eb;
+  background-color: var(--at-chat-primary);
 }
 
 .at-artifact-sidebar__header {
@@ -532,8 +675,8 @@ const cleanupDragListeners = (): void => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--at-chat-border, #e2e8f0);
-  background-color: var(--at-chat-surface, #f8fafc);
+  border-bottom: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-surface);
   gap: 10px;
   flex-wrap: wrap;
 }
@@ -550,13 +693,13 @@ const cleanupDragListeners = (): void => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2563eb;
+  color: var(--at-chat-primary);
 }
 
 .at-artifact-sidebar__title-text {
   font-size: 13px;
   font-weight: 600;
-  color: var(--at-chat-text-primary, #0f172a);
+  color: var(--at-chat-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -565,11 +708,11 @@ const cleanupDragListeners = (): void => {
 
 .at-artifact-sidebar__lang-pill {
   font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background-color: var(--at-chat-border, #e2e8f0);
-  color: var(--at-chat-text-secondary, #64748b);
-  font-family: monospace;
+  padding: 2px 6px;
+  border-radius: var(--at-chat-radius-sm, 4px);
+  background-color: var(--at-chat-surface-elevated);
+  color: var(--at-chat-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .at-artifact-sidebar__version-box {
@@ -580,19 +723,23 @@ const cleanupDragListeners = (): void => {
 .at-artifact-sidebar__version-select {
   padding: 4px 8px;
   font-size: 12px;
-  border-radius: 4px;
-  border: 1px solid var(--at-chat-border, #cbd5e1);
-  background-color: var(--at-chat-bg, #ffffff);
-  color: var(--at-chat-text-primary, #0f172a);
+  border-radius: var(--at-chat-radius-sm, 6px);
+  border: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-bg);
+  color: var(--at-chat-text);
   cursor: pointer;
   outline: none;
 }
 
+.at-artifact-sidebar__version-select:focus {
+  border-color: var(--at-chat-primary);
+}
+
 .at-artifact-sidebar__mode-group {
   display: flex;
-  background-color: var(--at-chat-border, #e2e8f0);
+  background-color: var(--at-chat-surface-elevated);
   padding: 2px;
-  border-radius: 6px;
+  border-radius: var(--at-chat-radius-md, 8px);
   gap: 2px;
 }
 
@@ -600,21 +747,27 @@ const cleanupDragListeners = (): void => {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   font-size: 12px;
   border: none;
   background: transparent;
-  color: var(--at-chat-text-secondary, #64748b);
-  border-radius: 4px;
+  color: var(--at-chat-text-secondary);
+  border-radius: var(--at-chat-radius-sm, 6px);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.at-artifact-sidebar__tab-btn:hover {
+  color: var(--at-chat-text);
 }
 
 .at-artifact-sidebar__tab-btn--active {
-  background-color: var(--at-chat-bg, #ffffff);
-  color: #2563eb;
+  background-color: var(--at-chat-bg);
+  color: var(--at-chat-primary);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--at-chat-shadow-xs);
 }
 
 .at-artifact-sidebar__actions {
@@ -629,33 +782,36 @@ const cleanupDragListeners = (): void => {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: var(--at-chat-radius-sm, 6px);
   border: none;
   background: transparent;
-  color: var(--at-chat-text-secondary, #64748b);
+  color: var(--at-chat-text-secondary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .at-artifact-sidebar__action-btn:hover {
-  background-color: rgba(0, 0, 0, 0.06);
-  color: var(--at-chat-text-primary, #0f172a);
+  background-color: var(--at-chat-hover-bg);
+  color: var(--at-chat-text);
 }
 
 .at-artifact-sidebar__check-icon {
-  color: #10b981;
+  color: var(--at-chat-success);
 }
 
 .at-artifact-sidebar__close-btn:hover {
-  background-color: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
+  background-color: var(--at-chat-danger-bg);
+  color: var(--at-chat-danger);
 }
 
 .at-artifact-sidebar__body {
   flex: 1;
   overflow: auto;
   position: relative;
-  background-color: var(--at-chat-bg, #ffffff);
+  background-color: var(--at-chat-bg);
+  min-height: 0;
 }
 
 .at-artifact-sidebar__preview-container,
@@ -665,59 +821,145 @@ const cleanupDragListeners = (): void => {
   box-sizing: border-box;
 }
 
+.at-artifact-sidebar__code-wrap,
+.at-artifact-sidebar__md-preview,
+.at-artifact-sidebar__preview-fallback {
+  padding: 14px;
+}
+
 .at-artifact-sidebar__iframe {
   width: 100%;
   height: 100%;
+  min-height: 440px;
   border: none;
   background-color: #ffffff;
 }
 
-.at-artifact-sidebar__svg-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-.at-artifact-sidebar__preview-fallback {
-  padding: 12px;
-}
-
 .at-artifact-sidebar__fallback-notice {
   font-size: 12px;
-  color: var(--at-chat-text-secondary, #64748b);
-  margin-bottom: 8px;
+  color: var(--at-chat-text-secondary);
+  margin-bottom: 10px;
 }
 
-.at-artifact-sidebar__diff-fallback {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 12px;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-.at-artifact-sidebar__diff-col {
+/* 内置纯 TS 行级 LCS Diff 视图 */
+.at-artifact-sidebar__lcs-diff {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  height: 100%;
 }
 
-.at-artifact-sidebar__diff-tag {
+.at-artifact-sidebar__diff-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-surface);
+  flex-wrap: wrap;
+}
+
+.at-artifact-sidebar__diff-versions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.at-artifact-sidebar__diff-pill {
+  padding: 2px 8px;
+  border-radius: var(--at-chat-radius-full, 9999px);
+  background-color: var(--at-chat-surface-elevated);
+  color: var(--at-chat-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   font-weight: 600;
-  padding: 4px 8px;
-  background-color: var(--at-chat-surface, #f1f5f9);
-  color: var(--at-chat-text-secondary, #64748b);
-  border-radius: 4px 4px 0 0;
 }
 
-.at-artifact-sidebar__diff-tag--mod {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #059669;
+.at-artifact-sidebar__diff-stat {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.at-artifact-sidebar__diff-stat--add {
+  color: var(--at-chat-success);
+}
+
+.at-artifact-sidebar__diff-stat--del {
+  color: var(--at-chat-danger);
+}
+
+.at-artifact-sidebar__diff-filter-btn {
+  padding: 3px 10px;
+  border-radius: var(--at-chat-radius-sm, 6px);
+  border: 1px solid var(--at-chat-border);
+  background-color: var(--at-chat-bg);
+  color: var(--at-chat-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.at-artifact-sidebar__diff-filter-btn:hover,
+.at-artifact-sidebar__diff-filter-btn.is-active {
+  border-color: var(--at-chat-primary);
+  color: var(--at-chat-primary);
+  background-color: var(--at-chat-primary-soft);
+}
+
+.at-artifact-sidebar__diff-table {
+  flex: 1;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.at-artifact-sidebar__diff-row {
+  display: grid;
+  grid-template-columns: 38px 38px 20px 1fr;
+  padding: 1px 10px 1px 4px;
+  white-space: pre;
+}
+
+.at-artifact-sidebar__diff-row--insert {
+  background-color: var(--at-chat-diff-add-bg);
+  color: var(--at-chat-diff-add-text);
+}
+
+.at-artifact-sidebar__diff-row--delete {
+  background-color: var(--at-chat-diff-del-bg);
+  color: var(--at-chat-diff-del-text);
+}
+
+.at-artifact-sidebar__diff-row--equal {
+  color: var(--at-chat-text-secondary);
+}
+
+.at-artifact-sidebar__diff-ln {
+  text-align: right;
+  padding-right: 8px;
+  color: var(--at-chat-text-muted);
+  user-select: none;
+  opacity: 0.75;
+}
+
+.at-artifact-sidebar__diff-sign {
+  text-align: center;
+  font-weight: 700;
+  user-select: none;
+}
+
+.at-artifact-sidebar__diff-code {
+  overflow-x: visible;
+}
+
+.at-artifact-sidebar__diff-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--at-chat-text-muted);
 }
 
 .at-artifact-sidebar__empty {
@@ -726,7 +968,7 @@ const cleanupDragListeners = (): void => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--at-chat-text-muted, #94a3b8);
+  color: var(--at-chat-text-muted);
   font-size: 13px;
   gap: 12px;
 }

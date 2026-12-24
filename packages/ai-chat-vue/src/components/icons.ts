@@ -542,3 +542,180 @@ export const IconTrash: FunctionalComponent = () => {
   );
 };
 IconTrash.displayName = 'IconTrash';
+
+export const IconSparkles: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '16',
+      height: '16',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('path', {
+        d: 'm12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z',
+      }),
+      h('path', { d: 'M5 3v4' }),
+      h('path', { d: 'M19 17v4' }),
+      h('path', { d: 'M3 5h4' }),
+      h('path', { d: 'M17 19h4' }),
+    ],
+  );
+};
+IconSparkles.displayName = 'IconSparkles';
+
+export const IconUser: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '15',
+      height: '15',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('path', { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' }),
+      h('circle', { cx: '12', cy: '7', r: '4' }),
+    ],
+  );
+};
+IconUser.displayName = 'IconUser';
+
+export const IconWrapText: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '13',
+      height: '13',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('line', { x1: '3', y1: '6', x2: '21', y2: '6' }),
+      h('path', { d: 'M3 12h15a3 3 0 1 1 0 6h-4' }),
+      h('polyline', { points: '16 16 14 18 16 20' }),
+      h('line', { x1: '3', y1: '18', x2: '10', y2: '18' }),
+    ],
+  );
+};
+IconWrapText.displayName = 'IconWrapText';
+
+export const IconCode: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '13',
+      height: '13',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [h('polyline', { points: '16 18 22 12 16 6' }), h('polyline', { points: '8 6 2 12 8 18' })],
+  );
+};
+IconCode.displayName = 'IconCode';
+
+export const IconZoomIn: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '13',
+      height: '13',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('circle', { cx: '11', cy: '11', r: '8' }),
+      h('line', { x1: '21', y1: '21', x2: '16.65', y2: '16.65' }),
+      h('line', { x1: '11', y1: '8', x2: '11', y2: '14' }),
+      h('line', { x1: '8', y1: '11', x2: '14', y2: '11' }),
+    ],
+  );
+};
+IconZoomIn.displayName = 'IconZoomIn';
+
+export const IconZoomOut: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '13',
+      height: '13',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('circle', { cx: '11', cy: '11', r: '8' }),
+      h('line', { x1: '21', y1: '21', x2: '16.65', y2: '16.65' }),
+      h('line', { x1: '8', y1: '11', x2: '14', y2: '11' }),
+    ],
+  );
+};
+IconZoomOut.displayName = 'IconZoomOut';
+
+export const IconHash: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '13',
+      height: '13',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('line', { x1: '4', y1: '9', x2: '20', y2: '9' }),
+      h('line', { x1: '4', y1: '15', x2: '20', y2: '15' }),
+      h('line', { x1: '10', y1: '3', x2: '8', y2: '21' }),
+      h('line', { x1: '16', y1: '3', x2: '14', y2: '21' }),
+    ],
+  );
+};
+IconHash.displayName = 'IconHash';
+
+export const IconTerminal: FunctionalComponent = () => {
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: '14',
+      height: '14',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    },
+    [
+      h('polyline', { points: '4 17 10 11 4 5' }),
+      h('line', { x1: '12', y1: '19', x2: '20', y2: '19' }),
+    ],
+  );
+};
+IconTerminal.displayName = 'IconTerminal';
