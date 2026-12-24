@@ -10,7 +10,7 @@
  * @since 2026-11-11
  */
 
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import type {
   AtengMapPickerProps,
   AtengMapPickerEmits,
@@ -188,6 +188,17 @@ watch(
   },
 );
 
+onBeforeUnmount(() => {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  if (copyFeedbackTimer) {
+    clearTimeout(copyFeedbackTimer);
+    copyFeedbackTimer = null;
+  }
+});
+
 defineExpose({
   selectedCoord,
   selectedAddress,
@@ -206,12 +217,27 @@ defineExpose({
     <!-- 顶部搜索与模式切换控制栏 -->
     <div class="at-map-picker__header">
       <div class="at-map-picker__search-box">
-        <span class="at-map-picker__search-icon" aria-hidden="true">🔍</span>
+        <span class="at-map-picker__search-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </span>
         <input
           type="text"
           class="at-map-picker__input"
           :value="searchKeyword"
           placeholder="搜索地名、POI 建筑物或直接输入经纬度 (如 116.40, 39.90)..."
+          aria-label="搜索地点或输入经纬度"
           @input="handleInput"
         />
         <button
@@ -219,9 +245,23 @@ defineExpose({
           type="button"
           class="at-map-picker__clear-btn"
           title="清空"
+          aria-label="清空搜索关键词"
           @click="handleClearSearch"
         >
-          ✕
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
         </button>
 
         <!-- 候选下拉列表 -->
@@ -251,7 +291,21 @@ defineExpose({
           :class="{ 'is-active': mode === 'marker' }"
           @click="handleToggleMode('marker')"
         >
-          📍 Pin 标记
+          <svg
+            viewBox="0 0 24 24"
+            width="13"
+            height="13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span>Pin 标记</span>
         </button>
         <button
           type="button"
@@ -259,7 +313,25 @@ defineExpose({
           :class="{ 'is-active': mode === 'crosshair' }"
           @click="handleToggleMode('crosshair')"
         >
-          🎯 准星十字
+          <svg
+            viewBox="0 0 24 24"
+            width="13"
+            height="13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="2" />
+            <line x1="12" y1="2" x2="12" y2="6" />
+            <line x1="12" y1="18" x2="12" y2="22" />
+            <line x1="2" y1="12" x2="6" y2="12" />
+            <line x1="18" y1="12" x2="22" y2="12" />
+          </svg>
+          <span>准星十字</span>
         </button>
       </div>
     </div>
@@ -315,7 +387,7 @@ defineExpose({
           :class="{ 'is-copied': isCopied }"
           @click="handleCopyCoordinate"
         >
-          {{ isCopied ? '✓ 已复制' : '📋 复制坐标' }}
+          {{ isCopied ? '已复制' : '复制坐标' }}
         </button>
         <button
           type="button"
@@ -361,41 +433,51 @@ defineExpose({
 
 .at-map-picker__search-box {
   flex: 1;
+  min-width: 0;
   position: relative;
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--at-map-toolbar-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
   display: flex;
   align-items: center;
 }
 
 .at-map-picker__search-icon {
+  display: inline-flex;
+  align-items: center;
   padding-left: 10px;
-  font-size: 14px;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
 }
 
 .at-map-picker__input {
   flex: 1;
+  min-width: 0;
   padding: 8px 10px;
   border: none;
   outline: none;
   font-size: 14px;
   background: transparent;
-  color: #1e293b;
+  color: var(--at-map-text-color, #1e293b);
+}
+
+.at-map-picker__input::placeholder {
+  color: var(--at-map-text-muted, #94a3b8);
 }
 
 .at-map-picker__clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 6px 10px;
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
   cursor: pointer;
-  font-size: 14px;
 }
 
 .at-map-picker__clear-btn:hover {
-  color: #475569;
+  color: var(--at-map-text-color, #475569);
 }
 
 .at-map-picker__dropdown {
@@ -403,9 +485,10 @@ defineExpose({
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
   max-height: 240px;
   overflow-y: auto;
   z-index: 1001;
@@ -415,48 +498,52 @@ defineExpose({
   padding: 12px;
   text-align: center;
   font-size: 13px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
 }
 
 .at-map-picker__dropdown-item {
   padding: 8px 12px;
   cursor: pointer;
-  border-bottom: 1px solid #f1f5f9;
-  transition: background 0.15s;
+  border-bottom: 1px solid var(--at-map-border, #f1f5f9);
 }
 
 .at-map-picker__dropdown-item:hover {
-  background: #f8fafc;
+  background: var(--at-map-hover-bg, #f8fafc);
 }
 
 .at-map-picker__item-title {
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .at-map-picker__item-desc {
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   margin-top: 2px;
 }
 
 .at-map-picker__mode-toggle {
   display: flex;
-  background: #ffffff;
+  flex-shrink: 0;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--at-map-toolbar-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
   overflow: hidden;
 }
 
 .at-map-picker__mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px;
   border: none;
   background: transparent;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
-  color: #475569;
-  transition: all 0.2s;
+  color: var(--at-map-text-color, #475569);
 }
 
 .at-map-picker__mode-btn.is-active {
@@ -492,31 +579,33 @@ defineExpose({
 }
 
 .at-map-picker__footer {
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
   border-top: 1px solid var(--at-map-border, #e2e8f0);
   padding: 10px 14px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   z-index: 1000;
 }
 
 .at-map-picker__info {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
 }
 
 .at-map-picker__coord {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
 }
 
 .at-map-picker__coord-badge {
-  background: #e2e8f0;
-  color: #475569;
+  background: var(--at-map-surface-muted, #e2e8f0);
+  color: var(--at-map-text-color, #475569);
   padding: 1px 6px;
   border-radius: 4px;
   font-size: 11px;
@@ -524,13 +613,13 @@ defineExpose({
 }
 
 .at-map-picker__coord-text {
-  color: #0f172a;
+  color: var(--at-map-text-color, #0f172a);
   font-family: monospace;
 }
 
 .at-map-picker__address {
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -538,11 +627,12 @@ defineExpose({
 }
 
 .at-map-picker__loading-text {
-  color: #3b82f6;
+  color: var(--at-map-primary, #3b82f6);
 }
 
 .at-map-picker__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -550,16 +640,15 @@ defineExpose({
   padding: 6px 12px;
   font-size: 13px;
   border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-text-color, #334155);
   cursor: pointer;
-  transition: all 0.2s;
   white-space: nowrap;
 }
 
 .at-map-picker__btn:hover {
-  background: #f8fafc;
+  background: var(--at-map-hover-bg, #f8fafc);
 }
 
 .at-map-picker__copy-btn.is-copied {
@@ -576,7 +665,18 @@ defineExpose({
 }
 
 .at-map-picker__confirm-btn:hover {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--at-map-primary-hover, #2563eb);
+  border-color: var(--at-map-primary-hover, #2563eb);
+}
+
+@media (max-width: 640px) {
+  .at-map-picker__header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .at-map-picker__mode-toggle {
+    align-self: flex-start;
+  }
 }
 </style>

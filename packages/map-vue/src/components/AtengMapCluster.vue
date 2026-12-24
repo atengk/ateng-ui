@@ -20,6 +20,7 @@ import type {
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from '../constants';
 import AtengMap from './AtengMap.vue';
 import { ClusterEngine } from '../engines/cluster-engine';
+import { createDefaultMarkerIcon } from '../adapters/leaflet-driver-adapter';
 
 const props = withDefaults(defineProps<AtengMapClusterProps>(), {
   markers: () => [],
@@ -43,13 +44,23 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 
 let clusterLayerGroup: L.LayerGroup | null = null;
 let spiderfyLayerGroup: L.LayerGroup | null = null;
+let boundRawMap: L.Map | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isDisposed = false;
+
+// 校验安全 CSS 颜色值，避免拼接 HTML 属性注入
+function sanitizeColor(raw: string | undefined, fallback = '#3b82f6'): string {
+  if (!raw || typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,\s%]+\)|[a-zA-Z]{3,20})$/.test(trimmed)
+    ? trimmed
+    : fallback;
+}
 
 // 聚合圈样式阶梯
 function getClusterBadgeStyle(count: number): { bg: string; size: number } {
   if (count < 10) {
-    return { bg: props.clusterColor || '#3b82f6', size: 36 };
+    return { bg: sanitizeColor(props.clusterColor), size: 36 };
   }
   if (count < 100) {
     return { bg: '#10b981', size: 44 };
@@ -153,6 +164,7 @@ function expandSpiderfy(cluster: ClusterGroup, rawMap: L.Map) {
     // 绘制散开 marker
     const marker = L.marker(targetLatLng, {
       title: item.marker.title,
+      icon: createDefaultMarkerIcon(),
     });
     marker.on('click', () => {
       emit('markerClick', item.marker);
@@ -208,6 +220,7 @@ function renderDomLayers(rawMap: L.Map) {
       if (single) {
         const marker = L.marker([single.coordinate.lat, single.coordinate.lng], {
           title: single.title,
+          icon: createDefaultMarkerIcon(),
         });
         marker.on('click', () => {
           emit('markerClick', single);
@@ -229,6 +242,7 @@ function renderCanvas() {
   if (!ctx) return;
 
   const size = rawMap.getSize();
+  if (!size || size.x <= 0 || size.y <= 0) return;
   const dpr = window.devicePixelRatio || 1;
 
   if (canvas.width !== size.x * dpr || canvas.height !== size.y * dpr) {
@@ -281,6 +295,7 @@ function handleReady(driver: MapDriverAdapter) {
   driverInstance.value = driver;
   const rawMap = driver.getRawInstance<L.Map>();
   if (rawMap && typeof rawMap.on === 'function') {
+    boundRawMap = rawMap;
     rawMap.on('zoomend moveend resize', scheduleCompute);
   }
   nextTick(() => {
@@ -316,6 +331,10 @@ onBeforeUnmount(() => {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
+  }
+  if (boundRawMap && typeof boundRawMap.off === 'function') {
+    boundRawMap.off('zoomend moveend resize', scheduleCompute);
+    boundRawMap = null;
   }
   if (clusterLayerGroup) {
     clusterLayerGroup.clearLayers();

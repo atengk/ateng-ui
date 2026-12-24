@@ -28,16 +28,54 @@ export interface AmapDriverOptions {
   plugins?: string[];
 }
 
+interface AmapMarkerInstance {
+  on: (event: string, handler: () => void) => void;
+  getPosition: () => unknown;
+}
+
+interface AmapInfoWindowInstance {
+  open: (map: AmapMapInstance, position: unknown) => void;
+}
+
+interface AmapMapInstance {
+  destroy: () => void;
+  panTo?: (center: [number, number]) => void;
+  setCenter: (center: [number, number]) => void;
+  setZoom: (zoom: number) => void;
+  setZoomAndCenter: (zoom: number, center: [number, number]) => void;
+  setBounds: (bounds: unknown) => void;
+  add: (marker: AmapMarkerInstance) => void;
+  remove: (target: AmapMarkerInstance | AmapMarkerInstance[]) => void;
+  resize?: () => void;
+}
+
+interface AmapMarkerOptions {
+  position: [number, number];
+  title?: string;
+  icon?: string | unknown;
+}
+
+interface AmapSdkNamespace {
+  Map: new (container: HTMLElement, options: Record<string, unknown>) => AmapMapInstance;
+  Bounds: new (sw: [number, number], ne: [number, number]) => unknown;
+  Marker: new (options: AmapMarkerOptions) => AmapMarkerInstance;
+  Icon: new (options: Record<string, unknown>) => unknown;
+  Size: new (width: number, height: number) => unknown;
+  Pixel: new (x: number, y: number) => unknown;
+  InfoWindow: new (options: Record<string, unknown>) => AmapInfoWindowInstance;
+}
+
+interface AmapWindow extends Window {
+  _AMapSecurityConfig?: { securityJsCode: string };
+}
+
 export class AmapDriverAdapter implements MapDriverAdapter {
   public readonly engineName = 'amap';
 
   private options: AmapDriverOptions;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private AMap: any = null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private map: any = null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private markerMap = new Map<string | number, any>();
+  private AMap: AmapSdkNamespace | null = null;
+  private map: AmapMapInstance | null = null;
+  private markerMap = new Map<string | number, AmapMarkerInstance>();
 
   constructor(options: AmapDriverOptions) {
     if (!options || !options.key) {
@@ -60,19 +98,18 @@ export class AmapDriverAdapter implements MapDriverAdapter {
 
     // 注入高德安全密钥
     if (this.options.securityJsCode && typeof window !== 'undefined') {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any)._AMapSecurityConfig = {
+      (window as AmapWindow)._AMapSecurityConfig = {
         securityJsCode: this.options.securityJsCode,
       };
     }
 
     // 动态按需加载高德 JSAPI Loader
     const loader = await import('@amap/amap-jsapi-loader');
-    this.AMap = await loader.load({
+    this.AMap = (await loader.load({
       key: this.options.key,
       version: this.options.version ?? '2.0',
       plugins: this.options.plugins ?? [],
-    });
+    })) as AmapSdkNamespace;
 
     const { center, zoom, minZoom = 3, maxZoom = 20, dark } = initOptions;
 
@@ -146,8 +183,7 @@ export class AmapDriverAdapter implements MapDriverAdapter {
 
     this.removeMarker(marker.id);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const markerOpts: any = {
+    const markerOpts: AmapMarkerOptions = {
       position: [marker.coordinate.lng, marker.coordinate.lat],
       title: marker.title,
     };
@@ -176,7 +212,9 @@ export class AmapDriverAdapter implements MapDriverAdapter {
         offset: new this.AMap.Pixel(0, -30),
       });
       amapMarker.on('click', () => {
-        infoWindow.open(this.map, amapMarker.getPosition());
+        if (this.map) {
+          infoWindow.open(this.map, amapMarker.getPosition());
+        }
       });
     }
 

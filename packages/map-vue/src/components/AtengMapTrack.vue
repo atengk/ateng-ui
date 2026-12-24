@@ -98,18 +98,38 @@ const initialCenter = computed<MapCoordinate>(() => {
   return props.center;
 });
 
+/**
+ * 校验自定义载具图标地址协议并转义属性字符，杜绝 HTML/XSS 注入。
+ */
+function sanitizeIconUrl(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const isSafe =
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('/');
+  if (!isSafe) return '';
+  return trimmed
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 // 构建车辆/移动图标
 function createVehicleIcon(heading: number): L.DivIcon {
   const customIcon = props.carIcon;
+  const safeHeading = Number.isFinite(heading) ? heading : 0;
+  const rawUrl = typeof customIcon === 'string' ? customIcon : customIcon?.url;
+  const safeUrl = sanitizeIconUrl(rawUrl);
   let innerHtml = '';
-  if (typeof customIcon === 'string') {
-    innerHtml = `<img src="${customIcon}" style="width: 100%; height: 100%; transform: rotate(${heading}deg); transform-origin: center center;" />`;
-  } else if (customIcon?.url) {
-    innerHtml = `<img src="${customIcon.url}" style="width: 100%; height: 100%; transform: rotate(${heading}deg); transform-origin: center center;" />`;
+  if (safeUrl) {
+    innerHtml = `<img src="${safeUrl}" alt="" style="width: 100%; height: 100%; transform: rotate(${safeHeading}deg); transform-origin: center center;" />`;
   } else {
     // 默认高质感小车 SVG 图标
     innerHtml = `
-      <div style="width: 32px; height: 32px; transform: rotate(${heading}deg); transform-origin: center center; display: flex; align-items: center; justify-content: center;">
+      <div style="width: 32px; height: 32px; transform: rotate(${safeHeading}deg); transform-origin: center center; display: flex; align-items: center; justify-content: center;">
         <svg viewBox="0 0 24 24" width="30" height="30" fill="none" xmlns="http://www.w3.org/2000/svg">
           <circle cx="12" cy="12" r="11" fill="#3b82f6" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5" />
           <path d="M12 4L17 17L12 14L7 17L12 4Z" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" />
@@ -327,26 +347,36 @@ defineExpose({
           type="button"
           class="at-map-track-btn at-map-track-play-btn"
           title="播放"
+          aria-label="播放轨迹"
           @click="play"
         >
-          ▶
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
         </button>
         <button
           v-else
           type="button"
           class="at-map-track-btn at-map-track-pause-btn"
           title="暂停"
+          aria-label="暂停轨迹"
           @click="pause"
         >
-          ⏸
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" />
+            <rect x="14" y="4" width="4" height="16" />
+          </svg>
         </button>
         <button
           type="button"
           class="at-map-track-btn at-map-track-stop-btn"
           title="停止并重置"
+          aria-label="停止并重置轨迹"
           @click="stop"
         >
-          ⏹
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+          </svg>
         </button>
       </div>
 
@@ -404,14 +434,15 @@ defineExpose({
   right: 16px;
   z-index: 1000;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   padding: 10px 16px;
   background: var(--at-map-panel-bg, rgba(255, 255, 255, 0.94));
   backdrop-filter: blur(8px);
   border: 1px solid var(--at-map-border-color, #e2e8f0);
   border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--at-map-toolbar-shadow, 0 4px 12px rgba(0, 0, 0, 0.08));
 }
 
 .at-map-track-actions {
@@ -427,31 +458,29 @@ defineExpose({
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  border: 1px solid var(--at-map-border-color, #cbd5e1);
-  background: #ffffff;
-  color: #1e293b;
-  font-size: 13px;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-text-color, #1e293b);
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .at-map-track-btn:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: var(--at-map-hover-bg, #f1f5f9);
 }
 
 .at-map-track-play-btn {
-  background: #3b82f6;
-  border-color: #2563eb;
+  background: var(--at-map-primary, #3b82f6);
+  border-color: var(--at-map-primary-hover, #2563eb);
   color: #ffffff;
 }
 
 .at-map-track-play-btn:hover {
-  background: #2563eb;
+  background: var(--at-map-primary-hover, #2563eb);
 }
 
 .at-map-track-progress-wrapper {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -460,19 +489,21 @@ defineExpose({
 .at-map-track-slider {
   width: 100%;
   cursor: pointer;
-  accent-color: #3b82f6;
+  accent-color: var(--at-map-primary, #3b82f6);
 }
 
 .at-map-track-metrics {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   font-family: monospace;
 }
 
 .at-map-track-speeds {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -482,20 +513,20 @@ defineExpose({
   border-radius: 4px;
   font-size: 11px;
   font-weight: 500;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
+  border: 1px solid var(--at-map-border, #e2e8f0);
+  background: var(--at-map-surface-muted, #f8fafc);
+  color: var(--at-map-text-color, #475569);
   cursor: pointer;
-  transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .at-map-track-speed-tag:hover {
-  background: #f1f5f9;
+  background: var(--at-map-hover-bg, #f1f5f9);
 }
 
 .at-map-track-speed-tag.is-active {
-  background: #3b82f6;
-  border-color: #2563eb;
+  background: var(--at-map-primary, #3b82f6);
+  border-color: var(--at-map-primary-hover, #2563eb);
   color: #ffffff;
 }
 </style>

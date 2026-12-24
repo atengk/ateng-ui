@@ -111,6 +111,25 @@ export interface UseMapReturn {
   getContainer: () => HTMLElement | null;
 }
 
+interface DriverEventPayload {
+  latlng?: { lng: number; lat: number };
+  lnglat?: { lng?: number; lat?: number; getLng?: () => number; getLat?: () => number };
+  originalEvent?: MouseEvent;
+}
+
+interface DriverCenterValue {
+  lng?: number;
+  lat?: number;
+  getLng?: () => number;
+  getLat?: () => number;
+}
+
+interface DriverEventEmitter {
+  on?: (event: string, handler: (e?: DriverEventPayload) => void) => void;
+  getCenter?: () => DriverCenterValue | undefined;
+  getZoom?: () => number;
+}
+
 export function useMap(options: UseMapOptions = {}): UseMapReturn {
   const ready = ref(false);
   const loading = ref(false);
@@ -155,41 +174,39 @@ export function useMap(options: UseMapOptions = {}): UseMapReturn {
   /**
    * 绑定底层原生引擎的交互事件。
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const bindDriverEvents = (raw: any): void => {
-    if (!raw || typeof raw.on !== 'function') return;
+  const bindDriverEvents = (raw: unknown): void => {
+    const emitter = raw as DriverEventEmitter | null;
+    if (!emitter || typeof emitter.on !== 'function') return;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    raw.on('click', (e: any) => {
+    emitter.on('click', e => {
       if (!e) return;
       const lng = e.latlng?.lng ?? e.lnglat?.getLng?.() ?? e.lnglat?.lng;
       const lat = e.latlng?.lat ?? e.lnglat?.getLat?.() ?? e.lnglat?.lat;
       if (lng !== undefined && lat !== undefined) {
         options.onMapClick?.({
           coordinate: { lng, lat, coordType: toValue(options.coordType) ?? 'GCJ02' },
-          originalEvent: e.originalEvent,
+          originalEvent: e.originalEvent as MouseEvent,
         });
       }
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    raw.on('dblclick', (e: any) => {
+    emitter.on('dblclick', e => {
       if (!e) return;
       const lng = e.latlng?.lng ?? e.lnglat?.getLng?.() ?? e.lnglat?.lng;
       const lat = e.latlng?.lat ?? e.lnglat?.getLat?.() ?? e.lnglat?.lat;
       if (lng !== undefined && lat !== undefined) {
         options.onMapDblClick?.({
           coordinate: { lng, lat, coordType: toValue(options.coordType) ?? 'GCJ02' },
-          originalEvent: e.originalEvent,
+          originalEvent: e.originalEvent as MouseEvent,
         });
       }
     });
 
-    raw.on('moveend', () => {
-      if (typeof raw.getCenter === 'function') {
-        const center = raw.getCenter();
-        const lng = center.lng ?? center.getLng?.();
-        const lat = center.lat ?? center.getLat?.();
+    emitter.on('moveend', () => {
+      if (typeof emitter.getCenter === 'function') {
+        const center = emitter.getCenter();
+        const lng = center?.lng ?? center?.getLng?.();
+        const lat = center?.lat ?? center?.getLat?.();
         if (lng !== undefined && lat !== undefined) {
           currentCenter.value = { lng, lat, coordType: toValue(options.coordType) ?? 'GCJ02' };
           options.onMapMoveEnd?.(currentCenter.value);
@@ -197,9 +214,9 @@ export function useMap(options: UseMapOptions = {}): UseMapReturn {
       }
     });
 
-    raw.on('zoomend', () => {
-      if (typeof raw.getZoom === 'function') {
-        const z = raw.getZoom();
+    emitter.on('zoomend', () => {
+      if (typeof emitter.getZoom === 'function') {
+        const z = emitter.getZoom();
         currentZoom.value = z;
         options.onMapZoomEnd?.(z);
       }

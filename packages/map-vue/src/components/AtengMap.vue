@@ -9,7 +9,7 @@
  * @since 2026-11-11
  */
 
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import type { AtengMapProps, AtengMapEmits, MapMarker } from '../types';
 import { TilePreset, DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from '../constants';
 import { useMap } from '../composables/use-map';
@@ -102,6 +102,10 @@ watch(
   { deep: true },
 );
 
+const shouldInvertTiles = computed(
+  () => isDark.value && props.tilePreset !== TilePreset.CARTODB_DARK,
+);
+
 let isUnmounted = false;
 
 onMounted(async () => {
@@ -139,7 +143,13 @@ defineExpose({
 </script>
 
 <template>
-  <div :class="['at-map-container', customClass, { 'is-dark': isDark }]">
+  <div
+    :class="[
+      'at-map-container',
+      customClass,
+      { 'is-dark': isDark, 'at-map-container--invert-tiles': shouldInvertTiles },
+    ]"
+  >
     <!-- 地图渲染挂载视口 -->
     <div ref="viewportRef" class="at-map-viewport"></div>
 

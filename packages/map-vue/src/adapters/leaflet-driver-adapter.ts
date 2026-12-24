@@ -20,23 +20,53 @@ import type {
 import { DEFAULT_MAP_ATTRIBUTION, TILE_URL_TEMPLATES, TilePreset } from '../constants';
 
 /**
- * 防御 Leaflet 缩放动画中由于图层移除/状态竞态产生的 _latLngToNewLayerPoint 空指针异常。
+ * 防御 Leaflet 缩放/销毁竞态中由于图层移除或 _mapPane 释放产生的 _leaflet_pos / _latLngToNewLayerPoint 空指针异常。
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const patchAnimateZoom = (targetProto: any) => {
+interface LeafletZoomableProto {
+  _animateZoom?: (this: { _map?: { _mapPane?: unknown } | null }, opt: unknown) => unknown;
+}
+
+const patchAnimateZoom = (targetProto: LeafletZoomableProto | undefined) => {
   if (targetProto && typeof targetProto._animateZoom === 'function') {
     const orig = targetProto._animateZoom;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    targetProto._animateZoom = function (this: any, opt: any) {
-      if (!this._map) return;
-      return orig.call(this, opt);
+    targetProto._animateZoom = function (
+      this: { _map?: { _mapPane?: unknown } | null },
+      opt: unknown,
+    ) {
+      if (!this._map || !this._map._mapPane) return;
+      try {
+        return orig.call(this, opt);
+      } catch {
+        return undefined;
+      }
     };
   }
 };
 
-patchAnimateZoom(L.Marker?.prototype);
-patchAnimateZoom(L.Popup?.prototype);
-patchAnimateZoom(L.Tooltip?.prototype);
+patchAnimateZoom(L.Marker?.prototype as unknown as LeafletZoomableProto);
+patchAnimateZoom(L.Popup?.prototype as unknown as LeafletZoomableProto);
+patchAnimateZoom(L.Tooltip?.prototype as unknown as LeafletZoomableProto);
+
+const DEFAULT_MARKER_PIN_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" width="28" height="36">' +
+  '<path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.1 12.5 20.5 12.5 20.5S26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5z" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>' +
+  '<circle cx="14" cy="14" r="5" fill="#ffffff"/>' +
+  '</svg>';
+
+const DEFAULT_MARKER_ICON_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(DEFAULT_MARKER_PIN_SVG)}`;
+
+/**
+ * 构建内置零外部依赖的 Leaflet 默认定位针图标（内联 SVG Data URI）。
+ * 避免 Vite 库打包模式下 Leaflet 默认 PNG 相对路径失效产生破图。
+ */
+export function createDefaultMarkerIcon(): L.Icon {
+  return L.icon({
+    iconUrl: DEFAULT_MARKER_ICON_URL,
+    iconSize: [28, 36],
+    iconAnchor: [14, 36],
+    popupAnchor: [0, -34],
+  });
+}
 
 export class LeafletDriverAdapter implements MapDriverAdapter {
   public readonly engineName = 'leaflet';
@@ -96,7 +126,13 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
     }
 
     if (this.map) {
-      this.map.remove();
+      try {
+        this.map.stop();
+        this.map.off();
+        this.map.remove();
+      } catch {
+        // 忽略动画帧销毁竞态异常
+      }
       this.map = null;
     }
   }
@@ -106,7 +142,11 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
    */
   public setCenter(coord: MapCoordinate, animate = true): void {
     if (!this.map) return;
-    this.map.panTo([coord.lat, coord.lng], { animate });
+    try {
+      this.map.panTo([coord.lat, coord.lng], { animate });
+    } catch {
+      // 忽略实例已释放或未就绪时的竞态异常
+    }
   }
 
   /**
@@ -114,7 +154,11 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
    */
   public setZoom(zoom: number, animate = true): void {
     if (!this.map) return;
-    this.map.setZoom(zoom, { animate });
+    try {
+      this.map.setZoom(zoom, { animate });
+    } catch {
+      // 忽略实例已释放或未就绪时的竞态异常
+    }
   }
 
   /**
@@ -122,8 +166,12 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
    */
   public setView(coord: MapCoordinate, zoom?: number, animate = true): void {
     if (!this.map) return;
-    const targetZoom = zoom !== undefined ? zoom : this.map.getZoom();
-    this.map.setView([coord.lat, coord.lng], targetZoom, { animate });
+    try {
+      const targetZoom = zoom !== undefined ? zoom : this.map.getZoom();
+      this.map.setView([coord.lat, coord.lng], targetZoom, { animate });
+    } catch {
+      // 忽略实例已释放或未就绪时的竞态异常
+    }
   }
 
   /**
@@ -157,11 +205,8 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
     const latLng: L.LatLngTuple = [marker.coordinate.lat, marker.coordinate.lng];
     const markerOptions: L.MarkerOptions = {
       title: marker.title,
+      icon: marker.icon ? this.resolveLeafletIcon(marker.icon) : createDefaultMarkerIcon(),
     };
-
-    if (marker.icon) {
-      markerOptions.icon = this.resolveLeafletIcon(marker.icon);
-    }
 
     const leafletMarker = L.marker(latLng, markerOptions);
 
@@ -199,7 +244,11 @@ export class LeafletDriverAdapter implements MapDriverAdapter {
    */
   public invalidateSize(): void {
     if (this.map) {
-      this.map.invalidateSize();
+      try {
+        this.map.invalidateSize({ animate: false });
+      } catch {
+        // 忽略容器销毁后的尺寸重算竞态
+      }
     }
   }
 

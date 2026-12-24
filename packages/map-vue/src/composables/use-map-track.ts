@@ -280,14 +280,19 @@ export function useMapTrack(options: UseMapTrackOptions) {
     }
   }
 
-  // 监听轨迹数据源变化
+  // 监听轨迹数据源变化（首次初始化仅计算一次位置，避免重复触发 onPointChange）
+  let isFirstTrackSync = true;
   watch(
     () => points.value,
     newPoints => {
-      stop();
-      if (newPoints.length > 0) {
-        calculateStateAtProgress(0);
+      if (isFirstTrackSync) {
+        isFirstTrackSync = false;
+        if (newPoints.length > 0) {
+          calculateStateAtProgress(progress.value);
+        }
+        return;
       }
+      stop();
     },
     { immediate: true },
   );

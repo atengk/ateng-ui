@@ -9,7 +9,7 @@
  * @since 2026-11-11
  */
 
-import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 import L from 'leaflet';
 import type {
   AtengMapToolbarProps,
@@ -64,6 +64,15 @@ function formatArea(sqm: number): string {
   return `${(sqm / 1_000_000).toFixed(2)} km²`;
 }
 
+// HTML 文本安全转义，避免标尺内容触发 XSS
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 // 创建拐点标尺 HTML
 function createRulerIcon(text: string, isTotal = false): L.DivIcon {
   return L.divIcon({
@@ -82,7 +91,7 @@ function createRulerIcon(text: string, isTotal = false): L.DivIcon {
         pointer-events: none;
         transform: translate(6px, -14px);
       ">
-        ${text}
+        ${escapeHtml(text)}
       </div>
     `,
     iconSize: [0, 0],
@@ -330,7 +339,7 @@ onBeforeUnmount(() => {
   }
 });
 
-const isActionEnabled = (act: ToolbarAction) => computed(() => props.actions.includes(act)).value;
+const isActionEnabled = (act: ToolbarAction): boolean => props.actions.includes(act);
 
 defineExpose({
   get measureMode() {
@@ -357,9 +366,22 @@ defineExpose({
           class="at-map-toolbar-btn"
           data-action="zoomIn"
           title="放大"
+          aria-label="放大地图"
           @click="handleAction('zoomIn')"
         >
-          ＋
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
         </button>
         <button
           v-if="isActionEnabled('zoomOut')"
@@ -367,9 +389,21 @@ defineExpose({
           class="at-map-toolbar-btn"
           data-action="zoomOut"
           title="缩小"
+          aria-label="缩小地图"
           @click="handleAction('zoomOut')"
         >
-          －
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
         </button>
       </div>
 
@@ -380,9 +414,26 @@ defineExpose({
           class="at-map-toolbar-btn"
           data-action="reset"
           title="重置中心视口"
+          aria-label="重置中心视口"
           @click="handleAction('reset')"
         >
-          🎯
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="2" />
+            <line x1="12" y1="2" x2="12" y2="5" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+            <line x1="2" y1="12" x2="5" y2="12" />
+            <line x1="19" y1="12" x2="22" y2="12" />
+          </svg>
         </button>
         <button
           v-if="isActionEnabled('measureDistance')"
@@ -390,9 +441,28 @@ defineExpose({
           :class="['at-map-toolbar-btn', { 'is-active': measureMode === 'distance' }]"
           data-action="measureDistance"
           title="折线连续测距"
+          aria-label="折线连续测距"
+          :aria-pressed="measureMode === 'distance'"
           @click="handleAction('measureDistance')"
         >
-          📏
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"
+            />
+            <path d="m14.5 12.5 2-2" />
+            <path d="m11.5 9.5 2-2" />
+            <path d="m8.5 6.5 2-2" />
+          </svg>
         </button>
         <button
           v-if="isActionEnabled('measureArea')"
@@ -400,9 +470,23 @@ defineExpose({
           :class="['at-map-toolbar-btn', { 'is-active': measureMode === 'area' }]"
           data-action="measureArea"
           title="多边形面积测面"
+          aria-label="多边形面积测面"
+          :aria-pressed="measureMode === 'area'"
           @click="handleAction('measureArea')"
         >
-          📐
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polygon points="4 20 20 20 4 4 4 20" />
+          </svg>
         </button>
         <button
           v-if="isActionEnabled('clear') && (measureMode !== 'none' || measuredPoints.length > 0)"
@@ -410,9 +494,25 @@ defineExpose({
           class="at-map-toolbar-btn"
           data-action="clear"
           title="清除测量标尺"
+          aria-label="清除测量标尺"
           @click="handleAction('clear')"
         >
-          🧹
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14H6L5 6" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+          </svg>
         </button>
       </div>
 
@@ -422,9 +522,25 @@ defineExpose({
           class="at-map-toolbar-btn"
           data-action="fullscreen"
           title="全屏切换"
+          aria-label="切换地图全屏"
+          :aria-pressed="isFullscreen"
           @click="handleAction('fullscreen')"
         >
-          ⛶
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
+            />
+          </svg>
         </button>
       </div>
     </slot>
@@ -480,19 +596,16 @@ defineExpose({
   height: 34px;
   border: none;
   background: transparent;
-  color: #334155;
-  font-size: 14px;
+  color: var(--at-map-text-color, #334155);
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .at-map-toolbar-btn:hover {
-  background: rgba(241, 245, 249, 0.9);
-  color: #0f172a;
+  background: var(--at-map-hover-bg, rgba(241, 245, 249, 0.9));
 }
 
 .at-map-toolbar-btn.is-active {
-  background: #3b82f6;
+  background: var(--at-map-primary, #3b82f6);
   color: #ffffff;
 }
 

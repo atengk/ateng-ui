@@ -36,6 +36,7 @@
 ## 4. 全真自动化回归命令
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/map-vue --filter sample-map-vue typecheck && \
 pnpm --filter @atengk/map-vue --filter sample-map-vue lint && \
 pnpm --filter @atengk/map-vue --filter sample-map-vue test && \

@@ -9,12 +9,14 @@
  * @since 2026-11-11
  */
 
-import { watch } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
+import L from 'leaflet';
 import type {
   AtengMapFenceProps,
   AtengMapFenceEmits,
   FenceDrawMode,
   MapCoordinate,
+  MapDriverAdapter,
 } from '../types';
 import { DEFAULT_MAP_CENTER } from '../constants';
 import AtengMap from './AtengMap.vue';
@@ -142,10 +144,125 @@ function handleClearAll() {
   emit('update:fences', []);
 }
 
+const driverInstance = ref<MapDriverAdapter | null>(null);
+let fenceLayerGroup: L.LayerGroup | null = null;
+let patrolLayerGroup: L.LayerGroup | null = null;
+let isDisposed = false;
+
+/**
+ * 将电子围栏集合与当前绘制预览同步渲染至 Leaflet 地图图层。
+ */
+const syncFenceLayers = (): void => {
+  if (!driverInstance.value || isDisposed) return;
+  const rawMap = driverInstance.value.getRawInstance<L.Map>();
+  if (!rawMap || typeof rawMap.addLayer !== 'function') return;
+
+  if (!fenceLayerGroup) {
+    fenceLayerGroup = L.layerGroup().addTo(rawMap);
+  } else {
+    fenceLayerGroup.clearLayers();
+  }
+
+  for (const fence of fences.value) {
+    const isActive = fence.id === activeId.value;
+    const stroke = fence.strokeColor ?? '#3b82f6';
+    const fill = fence.fillColor ?? stroke;
+    const weight = isActive ? (fence.strokeWidth ?? 2) + 1.5 : (fence.strokeWidth ?? 2);
+    const fillOpacity = isActive
+      ? Math.min(0.45, (fence.fillOpacity ?? 0.2) + 0.12)
+      : (fence.fillOpacity ?? 0.2);
+
+    if (fence.shape === 'circle' && fence.center && typeof fence.radius === 'number') {
+      const circle = L.circle([fence.center.lat, fence.center.lng], {
+        radius: fence.radius,
+        color: stroke,
+        fillColor: fill,
+        weight,
+        fillOpacity,
+      });
+      circle.bindTooltip(fence.name || '圆形围栏');
+      circle.on('click', () => handleSelectFence(fence.id));
+      circle.addTo(fenceLayerGroup);
+    } else if (
+      (fence.shape === 'polygon' || fence.shape === 'rectangle') &&
+      Array.isArray(fence.points) &&
+      fence.points.length >= 3
+    ) {
+      const poly = L.polygon(
+        fence.points.map(pt => [pt.lat, pt.lng] as L.LatLngTuple),
+        {
+          color: stroke,
+          fillColor: fill,
+          weight,
+          fillOpacity,
+        },
+      );
+      poly.bindTooltip(fence.name || '多边形围栏');
+      poly.on('click', () => handleSelectFence(fence.id));
+      poly.addTo(fenceLayerGroup);
+    }
+  }
+
+  // 绘制进行中的临时顶点预览
+  if (drawingPoints.value.length > 0) {
+    const draftLatLngs = drawingPoints.value.map(pt => [pt.lat, pt.lng] as L.LatLngTuple);
+    L.polyline(draftLatLngs, {
+      color: '#2563eb',
+      weight: 2,
+      dashArray: '5, 5',
+    }).addTo(fenceLayerGroup);
+    for (const pt of draftLatLngs) {
+      L.circleMarker(pt, {
+        radius: 4,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: '#2563eb',
+        fillOpacity: 1,
+      }).addTo(fenceLayerGroup);
+    }
+  }
+};
+
+/**
+ * 在地图上渲染动态巡检目标点位。
+ */
+const syncPatrolMarkers = (points?: MapCoordinate | MapCoordinate[]): void => {
+  if (!driverInstance.value || isDisposed) return;
+  const rawMap = driverInstance.value.getRawInstance<L.Map>();
+  if (!rawMap || typeof rawMap.addLayer !== 'function') return;
+
+  if (!patrolLayerGroup) {
+    patrolLayerGroup = L.layerGroup().addTo(rawMap);
+  } else {
+    patrolLayerGroup.clearLayers();
+  }
+
+  if (!points) return;
+  const list = Array.isArray(points) ? points : [points];
+  for (const pt of list) {
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: '#0ea5e9',
+      fillOpacity: 1,
+    })
+      .bindTooltip('巡检目标')
+      .addTo(patrolLayerGroup);
+  }
+};
+
+const handleMapReady = (driver: MapDriverAdapter): void => {
+  driverInstance.value = driver;
+  syncFenceLayers();
+  syncPatrolMarkers(props.checkPoints);
+};
+
 // 监听外部巡检点位流传入
 watch(
   () => props.checkPoints,
   points => {
+    syncPatrolMarkers(points);
     if (!points) return;
     if (Array.isArray(points)) {
       points.forEach(pt => checkPoint(pt));
@@ -155,6 +272,22 @@ watch(
   },
   { deep: true, immediate: true },
 );
+
+watch([fences, activeId, drawingPoints], syncFenceLayers, { deep: true });
+
+onBeforeUnmount(() => {
+  isDisposed = true;
+  if (fenceLayerGroup) {
+    fenceLayerGroup.clearLayers();
+    fenceLayerGroup.remove();
+    fenceLayerGroup = null;
+  }
+  if (patrolLayerGroup) {
+    patrolLayerGroup.clearLayers();
+    patrolLayerGroup.remove();
+    patrolLayerGroup = null;
+  }
+});
 
 defineExpose({
   fences,
@@ -184,7 +317,7 @@ defineExpose({
           :class="{ 'is-active': drawMode === 'circle' }"
           @click="handleSetMode('circle')"
         >
-          ⭕ 标绘圆形
+          标绘圆形
         </button>
         <button
           type="button"
@@ -192,7 +325,7 @@ defineExpose({
           :class="{ 'is-active': drawMode === 'polygon' }"
           @click="handleSetMode('polygon')"
         >
-          ⬡ 标绘多边形
+          标绘多边形
         </button>
         <button
           type="button"
@@ -200,7 +333,7 @@ defineExpose({
           :class="{ 'is-active': drawMode === 'rectangle' }"
           @click="handleSetMode('rectangle')"
         >
-          ▭ 标绘矩形
+          标绘矩形
         </button>
       </div>
 
@@ -219,10 +352,10 @@ defineExpose({
           class="at-map-fence__finish-btn"
           @click="handleFinishDrawing"
         >
-          ✓ 完成标绘
+          完成标绘
         </button>
         <button type="button" class="at-map-fence__cancel-btn" @click="handleCancelDrawing">
-          ✕ 取消
+          取消
         </button>
       </div>
 
@@ -233,7 +366,7 @@ defineExpose({
           class="at-map-fence__btn at-map-fence__clear-btn"
           @click="handleClearAll"
         >
-          🗑 清空围栏
+          清空围栏
         </button>
       </div>
     </div>
@@ -245,6 +378,7 @@ defineExpose({
         :zoom="zoom"
         :dark="dark"
         :tile-preset="tilePreset"
+        @ready="handleMapReady"
         @map-click="handleMapClick"
       />
 
@@ -267,10 +401,24 @@ defineExpose({
               <button
                 type="button"
                 class="at-map-fence__del-btn"
-                title="删除"
+                title="删除围栏"
+                aria-label="删除围栏"
                 @click.stop="handleDeleteFence(fence.id)"
               >
-                ✕
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
             <div v-if="showRuler" class="at-map-fence__ruler-info">
@@ -303,17 +451,25 @@ defineExpose({
   right: 12px;
   z-index: 1000;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.at-map-fence__draw-btns,
+.at-map-fence__drawing-tip,
+.at-map-fence__extra-btns {
   pointer-events: auto;
-  gap: 10px;
 }
 
 .at-map-fence__draw-btns {
   display: flex;
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--at-map-toolbar-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
   overflow: hidden;
 }
 
@@ -322,13 +478,13 @@ defineExpose({
   border: none;
   background: transparent;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
-  color: #475569;
-  transition: all 0.2s;
+  color: var(--at-map-text-color, #475569);
 }
 
 .at-map-fence__btn:hover {
-  background: #f8fafc;
+  background: var(--at-map-hover-bg, #f8fafc);
 }
 
 .at-map-fence__btn--mode.is-active {
@@ -338,15 +494,17 @@ defineExpose({
 }
 
 .at-map-fence__drawing-tip {
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
   padding: 4px 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--at-map-toolbar-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #2563eb;
+  color: var(--at-map-primary, #2563eb);
 }
 
 .at-map-fence__finish-btn {
@@ -356,25 +514,28 @@ defineExpose({
   border: none;
   border-radius: 4px;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
   font-weight: 600;
 }
 
 .at-map-fence__cancel-btn {
   padding: 4px 8px;
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--at-map-surface-muted, #f1f5f9);
+  color: var(--at-map-text-muted, #64748b);
   border: none;
   border-radius: 4px;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .at-map-fence__clear-btn {
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  color: #ef4444;
+  box-shadow: var(--at-map-toolbar-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
+  color: var(--at-map-danger-color, #ef4444);
 }
 
 .at-map-fence__viewport {
@@ -387,11 +548,12 @@ defineExpose({
 
 .at-map-fence__sidebar {
   position: absolute;
-  top: 60px;
+  top: 58px;
   right: 12px;
-  width: 260px;
-  max-height: calc(100% - 72px);
-  background: rgba(255, 255, 255, 0.95);
+  width: 248px;
+  max-height: calc(100% - 70px);
+  background: var(--at-map-panel-bg, rgba(255, 255, 255, 0.95));
+  border: 1px solid var(--at-map-border, #e2e8f0);
   backdrop-filter: blur(4px);
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
@@ -405,8 +567,8 @@ defineExpose({
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
-  border-bottom: 1px solid #f1f5f9;
+  color: var(--at-map-text-color, #1e293b);
+  border-bottom: 1px solid var(--at-map-border, #f1f5f9);
 }
 
 .at-map-fence__card-list {
@@ -419,20 +581,19 @@ defineExpose({
 
 .at-map-fence__card {
   padding: 8px 10px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--at-map-surface, #ffffff);
   cursor: pointer;
-  transition: all 0.15s;
 }
 
 .at-map-fence__card:hover {
-  border-color: #3b82f6;
+  border-color: var(--at-map-primary, #3b82f6);
 }
 
 .at-map-fence__card.is-active {
-  border-color: #3b82f6;
-  background: #eff6ff;
+  border-color: var(--at-map-primary, #3b82f6);
+  background: var(--at-map-hover-bg, #eff6ff);
 }
 
 .at-map-fence__card-header {
@@ -444,8 +605,8 @@ defineExpose({
 
 .shape-badge {
   font-size: 10px;
-  background: #e2e8f0;
-  color: #475569;
+  background: var(--at-map-surface-muted, #e2e8f0);
+  color: var(--at-map-text-muted, #475569);
   padding: 1px 4px;
   border-radius: 3px;
   text-transform: uppercase;
@@ -455,30 +616,48 @@ defineExpose({
   flex: 1;
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-map-text-color, #1e293b);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .at-map-fence__del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
   cursor: pointer;
-  font-size: 13px;
   padding: 2px 4px;
 }
 
 .at-map-fence__del-btn:hover {
-  color: #ef4444;
+  color: var(--at-map-danger-color, #ef4444);
 }
 
 .at-map-fence__ruler-info {
   margin-top: 4px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   display: flex;
   gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .at-map-fence__sidebar {
+    top: auto;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 160px;
+  }
+
+  .at-map-fence__btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
 }
 </style>

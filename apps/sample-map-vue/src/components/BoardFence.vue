@@ -8,7 +8,7 @@
  * @since 2026-11-11
  */
 
-import { ref, onBeforeUnmount } from 'vue';
+import { ref, inject, onBeforeUnmount, type Ref } from 'vue';
 import {
   AtengMapFence,
   type MapCoordinate,
@@ -16,6 +16,9 @@ import {
   type FenceDrawMode,
   type FenceAlarmPayload,
 } from '@atengk/map-vue';
+import SampleIcon from './SampleIcon.vue';
+
+const globalDark = inject<Ref<boolean>>('mapDemoTheme', ref(false));
 
 const demoFences = ref<FenceRecord[]>([
   {
@@ -44,7 +47,6 @@ const demoFences = ref<FenceRecord[]>([
 
 const activeFenceId = ref<string | number | null>('fence-circle-01');
 const fenceDrawMode = ref<FenceDrawMode>('none');
-const fenceDark = ref<boolean>(false);
 const isPatrolling = ref<boolean>(false);
 const patrolPoint = ref<MapCoordinate>({ lng: 116.395, lat: 39.9042 });
 const fenceAlarmLogs = ref<Array<{ time: string; text: string; type: string }>>([]);
@@ -60,15 +62,15 @@ function logFenceAlarm(type: 'enter' | 'inside' | 'leave', text: string) {
 }
 
 function onPointEnter(p: FenceAlarmPayload) {
-  logFenceAlarm('enter', `🚨 [入侵报警] 巡检目标已穿透进入围栏【${p.fence.name}】！`);
+  logFenceAlarm('enter', `[入侵报警] 巡检目标已穿透进入围栏【${p.fence.name}】`);
 }
 
 function onPointInside(p: FenceAlarmPayload) {
-  logFenceAlarm('inside', `⚠️ [滞留监视] 目标持续位于【${p.fence.name}】内部`);
+  logFenceAlarm('inside', `[滞留监视] 目标持续位于【${p.fence.name}】内部`);
 }
 
 function onPointLeave(p: FenceAlarmPayload) {
-  logFenceAlarm('leave', `🟢 [移出提示] 巡检目标已离开围栏【${p.fence.name}】`);
+  logFenceAlarm('leave', `[移出提示] 巡检目标已离开围栏【${p.fence.name}】`);
 }
 
 function togglePatrolSimulation() {
@@ -106,14 +108,13 @@ onBeforeUnmount(() => {
       <h2>空间电子围栏与越界告警看板</h2>
       <div class="toolbar">
         <button
+          type="button"
           class="btn-action"
           :class="{ 'btn-active': isPatrolling }"
           @click="togglePatrolSimulation"
         >
-          {{ isPatrolling ? '⏸ 停止巡检模拟' : '▶ 启动目标巡检模拟 (穿越围栏)' }}
-        </button>
-        <button class="btn-toggle" :class="{ active: fenceDark }" @click="fenceDark = !fenceDark">
-          {{ fenceDark ? '🌙 暗黑模式' : '☀️ 浅色模式' }}
+          <SampleIcon :name="isPatrolling ? 'pause' : 'play'" :size="13" />
+          <span>{{ isPatrolling ? '停止巡检模拟' : '启动目标巡检模拟 (穿越围栏)' }}</span>
         </button>
       </div>
     </div>
@@ -125,8 +126,8 @@ onBeforeUnmount(() => {
           v-model:draw-mode="fenceDrawMode"
           v-model:active-id="activeFenceId"
           :check-points="patrolPoint"
-          :dark="fenceDark"
-          height="540px"
+          :dark="globalDark"
+          height="100%"
           @point-enter="onPointEnter"
           @point-inside="onPointInside"
           @point-leave="onPointLeave"
@@ -136,8 +137,9 @@ onBeforeUnmount(() => {
       <div class="log-panel">
         <div class="log-header">
           <h3>空间入侵与告警感知看板</h3>
-          <span class="status-indicator ready">
-            {{ isPatrolling ? '● 模拟目标巡航中' : '○ 待机' }}
+          <span class="status-indicator" :class="{ ready: isPatrolling }">
+            <span class="status-dot" />
+            {{ isPatrolling ? '模拟目标巡航中' : '待机' }}
           </span>
         </div>
 
@@ -173,11 +175,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .board-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .card-header {
@@ -193,6 +195,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .toolbar {
@@ -202,48 +205,44 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.btn-toggle,
 .btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  transition: all 0.15s;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-text-color, #334155);
 }
 
-.btn-toggle:hover,
 .btn-action:hover {
-  background: #f1f5f9;
-}
-
-.btn-toggle.active {
-  background: #0f172a;
-  color: #fff;
-  border-color: #0f172a;
+  background: var(--at-map-hover-bg, #f1f5f9);
 }
 
 .btn-action.btn-active {
-  background: #ef4444;
+  background: var(--at-map-danger-color, #ef4444);
   color: #ffffff;
-  border-color: #dc2626;
+  border-color: var(--at-map-danger-color, #dc2626);
   font-weight: 600;
 }
 
 .map-container-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
 }
 
 .map-wrapper {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-bg, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   overflow: hidden;
-  height: 540px;
+  height: 520px;
+  min-width: 0;
 }
 
 .picker-box {
@@ -251,18 +250,20 @@ onBeforeUnmount(() => {
 }
 
 .log-panel {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-surface, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .log-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -270,28 +271,41 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
-  color: #94a3b8;
+  white-space: nowrap;
+  color: var(--at-map-text-muted, #94a3b8);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .status-indicator.ready {
-  color: #10b981;
+  color: var(--at-map-success-color, #10b981);
 }
 
 .patrol-info {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--at-map-surface-muted, #f8fafc);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
   padding: 10px;
   font-size: 12px;
+  color: var(--at-map-text-color, #1e293b);
   line-height: 1.6;
 }
 
 .patrol-tip {
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   font-size: 11px;
   margin-top: 4px;
 }
@@ -299,7 +313,7 @@ onBeforeUnmount(() => {
 .log-list {
   flex: 1;
   overflow-y: auto;
-  max-height: 380px;
+  max-height: 360px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -307,33 +321,47 @@ onBeforeUnmount(() => {
 
 .log-item {
   font-size: 12px;
-  color: #334155;
-  background: #f8fafc;
+  color: var(--at-map-text-color, #334155);
+  background: var(--at-map-surface-muted, #f8fafc);
   padding: 6px 8px;
   border-radius: 4px;
-  border-left: 3px solid #cbd5e1;
+  border-left: 3px solid var(--at-map-border-strong, #cbd5e1);
   word-break: break-all;
 }
 
 .log-item.alarm-enter {
   border-left-color: #ef4444;
-  background: #fef2f2;
+  background: rgba(239, 68, 68, 0.12);
 }
 
 .log-item.alarm-inside {
   border-left-color: #f59e0b;
-  background: #fffbeb;
+  background: rgba(245, 158, 11, 0.12);
 }
 
 .log-item.alarm-leave {
   border-left-color: #10b981;
-  background: #f0fdf4;
+  background: rgba(16, 185, 129, 0.12);
 }
 
 .log-empty {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
   text-align: center;
   padding: 24px 0;
+}
+
+@media (max-width: 1024px) {
+  .board-card {
+    padding: 14px;
+  }
+
+  .map-container-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .map-wrapper {
+    height: 440px;
+  }
 }
 </style>

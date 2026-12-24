@@ -27,17 +27,51 @@ export interface UseMapThemeSyncReturn {
 }
 
 /**
- * 嗅探当前宿主 HTML 根节点是否带有暗黑标记。
+ * 解析宿主 HTML/body 是否已显式声明明暗主题（优先于系统 prefers-color-scheme）。
+ */
+function readExplicitHostTheme(): 'dark' | 'light' | null {
+  if (typeof document === 'undefined') return null;
+  const docEl = document.documentElement;
+  const body = document.body;
+
+  if (docEl.classList.contains('dark') || body?.classList.contains('dark')) return 'dark';
+  if (docEl.classList.contains('light') || body?.classList.contains('light')) return 'light';
+
+  const attr = (
+    docEl.getAttribute('data-theme') ||
+    body?.getAttribute('data-theme') ||
+    ''
+  ).toLowerCase();
+  if (attr === 'dark') return 'dark';
+  if (attr === 'light') return 'light';
+
+  const cs = (docEl.style?.colorScheme || body?.style?.colorScheme || '').toLowerCase();
+  if (cs === 'dark') return 'dark';
+  if (cs === 'light') return 'light';
+
+  return null;
+}
+
+/**
+ * 嗅探当前宿主环境是否处于暗黑模式。
+ * 显式 class / data-theme / style.colorScheme 优先于系统 prefers-color-scheme。
  */
 export function detectHostIsDark(): boolean {
   if (typeof document === 'undefined') return false;
-  const docEl = document.documentElement;
-  return docEl.classList.contains('dark') || docEl.getAttribute('data-theme') === 'dark';
+  const explicit = readExplicitHostTheme();
+  if (explicit === 'dark') return true;
+  if (explicit === 'light') return false;
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  return false;
 }
 
 export function useMapThemeSync(options: UseMapThemeSyncOptions = {}): UseMapThemeSyncReturn {
   const isDark = ref(false);
   let mutationObserver: MutationObserver | null = null;
+  let mediaQueryList: MediaQueryList | null = null;
+  let mediaHandler: ((e: MediaQueryListEvent) => void) | null = null;
 
   const updateState = (darkVal: boolean): void => {
     if (isDark.value !== darkVal) {
@@ -58,25 +92,41 @@ export function useMapThemeSync(options: UseMapThemeSyncOptions = {}): UseMapThe
   };
 
   const initObserver = (): void => {
-    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+    if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+      mutationObserver = new MutationObserver(() => {
+        const rawTheme = toValue(options.theme);
+        if (rawTheme === 'auto' || rawTheme === undefined) {
+          checkDarkNow();
+        }
+      });
 
-    mutationObserver = new MutationObserver(() => {
-      const rawTheme = toValue(options.theme);
-      if (rawTheme === 'auto' || rawTheme === undefined) {
-        checkDarkNow();
-      }
-    });
+      mutationObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme', 'style'],
+      });
+    }
 
-    mutationObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'data-theme'],
-    });
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)');
+      mediaHandler = (e: MediaQueryListEvent) => {
+        const rawTheme = toValue(options.theme);
+        if ((rawTheme === 'auto' || rawTheme === undefined) && readExplicitHostTheme() === null) {
+          updateState(e.matches);
+        }
+      };
+      mediaQueryList.addEventListener?.('change', mediaHandler);
+    }
   };
 
   const dispose = (): void => {
     if (mutationObserver) {
       mutationObserver.disconnect();
       mutationObserver = null;
+    }
+    if (mediaQueryList && mediaHandler) {
+      mediaQueryList.removeEventListener?.('change', mediaHandler);
+      mediaQueryList = null;
+      mediaHandler = null;
     }
   };
 

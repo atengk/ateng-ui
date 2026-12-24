@@ -8,7 +8,7 @@
  * @since 2026-11-11
  */
 
-import { ref } from 'vue';
+import { ref, inject, type Ref } from 'vue';
 import {
   AtengMapTrack,
   AtengMapCluster,
@@ -20,7 +20,9 @@ import {
   type GeoJSONGeometryData,
   type AtengMapMaskInstance,
 } from '@atengk/map-vue';
+import SampleIcon from './SampleIcon.vue';
 
+const globalDark = inject<Ref<boolean>>('mapDemoTheme', ref(false));
 const subTab = ref<'track' | 'cluster' | 'mask'>('track');
 
 // 1. 轨迹回放状态
@@ -46,7 +48,6 @@ const demoTrackPoints = ref<TrackPoint[]>([
 
 const trackProgress = ref<number>(0);
 const trackSpeedRate = ref<number>(1);
-const trackDark = ref<boolean>(false);
 const trackLogs = ref<string[]>([]);
 
 function logTrackEvent(msg: string) {
@@ -69,7 +70,7 @@ function onTrackPointChange(payload: {
 }
 
 function onTrackFinish() {
-  logTrackEvent('🏁 轨迹回放已顺利到达终点！');
+  logTrackEvent('轨迹回放已顺利到达终点');
 }
 
 // 2. 海量点聚合状态
@@ -92,7 +93,6 @@ function generateClusterMockData(count: number): ClusterMarker[] {
 
 const clusterMarkers = ref<ClusterMarker[]>(generateClusterMockData(3000));
 const clusterRenderMode = ref<'dom' | 'canvas'>('dom');
-const clusterDark = ref<boolean>(false);
 const clusterLogs = ref<string[]>([]);
 
 function logClusterEvent(msg: string) {
@@ -140,7 +140,6 @@ const demoMaskGeoData = ref<GeoJSONGeometryData>({
   },
 });
 
-const maskDark = ref<boolean>(false);
 const maskColor = ref<string>('rgba(15, 23, 42, 0.75)');
 const maskBoundaryColor = ref<string>('#38bdf8');
 const maskRef = ref<AtengMapMaskInstance | null>(null);
@@ -173,25 +172,31 @@ function handleFitMask() {
       <div class="toolbar">
         <div class="sub-tab-group">
           <button
+            type="button"
             class="btn-subtab"
             :class="{ active: subTab === 'track' }"
             @click="subTab = 'track'"
           >
-            🚀 历史轨迹平滑回放
+            <SampleIcon name="route" :size="14" />
+            <span>历史轨迹平滑回放</span>
           </button>
           <button
+            type="button"
             class="btn-subtab"
             :class="{ active: subTab === 'cluster' }"
             @click="subTab = 'cluster'"
           >
-            🌐 海量点网格聚合
+            <SampleIcon name="globe" :size="14" />
+            <span>海量点网格聚合</span>
           </button>
           <button
+            type="button"
             class="btn-subtab"
             :class="{ active: subTab === 'mask' }"
             @click="subTab = 'mask'"
           >
-            🗺️ 行政区划反向遮罩
+            <SampleIcon name="layers" :size="14" />
+            <span>行政区划反向遮罩</span>
           </button>
         </div>
       </div>
@@ -204,8 +209,8 @@ function handleFitMask() {
           v-model:progress="trackProgress"
           v-model:speed-rate="trackSpeedRate"
           :track-points="demoTrackPoints"
-          :dark="trackDark"
-          height="540px"
+          :dark="globalDark"
+          height="100%"
           @point-change="onTrackPointChange"
           @finish="onTrackFinish"
         />
@@ -214,9 +219,6 @@ function handleFitMask() {
       <div class="log-panel">
         <div class="log-header">
           <h3>轨迹回放配置与车况监控</h3>
-          <button class="btn-toggle" :class="{ active: trackDark }" @click="trackDark = !trackDark">
-            {{ trackDark ? '🌙 暗黑模式' : '☀️ 浅色模式' }}
-          </button>
         </div>
 
         <div class="track-summary">
@@ -246,7 +248,7 @@ function handleFitMask() {
             {{ log }}
           </div>
           <div v-if="trackLogs.length === 0" class="log-empty">
-            点击左侧地图底栏【▶ 播放】按键开始轨迹推演...
+            点击左侧地图底栏播放按键开始轨迹推演...
           </div>
         </div>
       </div>
@@ -258,8 +260,8 @@ function handleFitMask() {
         <AtengMapCluster
           :markers="clusterMarkers"
           :render-mode="clusterRenderMode"
-          :dark="clusterDark"
-          height="540px"
+          :dark="globalDark"
+          height="100%"
           @cluster-click="onClusterClick"
           @marker-click="onMarkerClick"
         />
@@ -268,13 +270,6 @@ function handleFitMask() {
       <div class="log-panel">
         <div class="log-header">
           <h3>海量点聚合沙箱控制</h3>
-          <button
-            class="btn-toggle"
-            :class="{ active: clusterDark }"
-            @click="clusterDark = !clusterDark"
-          >
-            {{ clusterDark ? '🌙 暗黑模式' : '☀️ 浅色模式' }}
-          </button>
         </div>
 
         <div class="cluster-controls">
@@ -352,8 +347,8 @@ function handleFitMask() {
           :geo-data="demoMaskGeoData"
           :mask-color="maskColor"
           :boundary-color="maskBoundaryColor"
-          :dark="maskDark"
-          height="540px"
+          :dark="globalDark"
+          height="100%"
           @mask-click="onMaskClick"
         />
       </div>
@@ -361,15 +356,13 @@ function handleFitMask() {
       <div class="log-panel">
         <div class="log-header">
           <h3>行政区划镂空遮罩控制</h3>
-          <button class="btn-toggle" :class="{ active: maskDark }" @click="maskDark = !maskDark">
-            {{ maskDark ? '🌙 暗黑模式' : '☀️ 浅色模式' }}
-          </button>
         </div>
 
         <div class="mask-controls">
           <div class="control-row">
-            <button class="btn-action" @click="handleFitMask">
-              🎯 视口自适应包围盒 (fitMaskBounds)
+            <button type="button" class="btn-action" @click="handleFitMask">
+              <SampleIcon name="target" :size="14" />
+              <span>视口自适应包围盒 (fitMaskBounds)</span>
             </button>
           </div>
 
@@ -423,11 +416,11 @@ function handleFitMask() {
 
 <style scoped>
 .board-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .card-header {
@@ -443,6 +436,7 @@ function handleFitMask() {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .toolbar {
@@ -450,74 +444,76 @@ function handleFitMask() {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .sub-tab-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  background: #f1f5f9;
+  background: var(--at-map-surface-muted, #f1f5f9);
   padding: 3px;
   border-radius: 8px;
 }
 
 .btn-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .btn-subtab:hover {
-  color: #0f172a;
+  color: var(--at-map-text-color, #0f172a);
 }
 
 .btn-subtab.active {
-  background: #ffffff;
-  color: #2563eb;
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-primary, #2563eb);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
-.btn-toggle,
 .btn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  transition: all 0.15s;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-text-color, #334155);
 }
 
-.btn-toggle:hover,
 .btn-action:hover {
-  background: #f1f5f9;
-}
-
-.btn-toggle.active {
-  background: #0f172a;
-  color: #fff;
-  border-color: #0f172a;
+  background: var(--at-map-hover-bg, #f1f5f9);
 }
 
 .map-container-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
 }
 
 .map-wrapper {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-bg, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   overflow: hidden;
-  height: 540px;
+  height: 520px;
+  min-width: 0;
 }
 
 .picker-box {
@@ -525,12 +521,13 @@ function handleFitMask() {
 }
 
 .log-panel {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-surface, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .log-header {
@@ -544,13 +541,14 @@ function handleFitMask() {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .track-summary,
 .cluster-controls,
 .mask-controls {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--at-map-surface-muted, #f8fafc);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 6px;
   padding: 12px;
   display: flex;
@@ -561,20 +559,21 @@ function handleFitMask() {
 .metric-row {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
 }
 
 .metric-row .lbl {
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
 }
 
 .metric-row .val {
   font-weight: 500;
-  color: #1e293b;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .metric-row .val.highlight {
-  color: #2563eb;
+  color: var(--at-map-primary, #2563eb);
   font-weight: 700;
   font-family: monospace;
 }
@@ -587,39 +586,40 @@ function handleFitMask() {
 }
 
 .control-row label {
-  color: #475569;
+  color: var(--at-map-text-muted, #475569);
   font-weight: 500;
 }
 
 .btn-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .btn-sm {
   padding: 4px 10px;
   font-size: 11px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
+  white-space: nowrap;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
+  background: var(--at-map-surface, #ffffff);
+  color: var(--at-map-text-color, #334155);
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .btn-sm:hover {
-  background: #f1f5f9;
+  background: var(--at-map-hover-bg, #f1f5f9);
 }
 
 .btn-sm.active {
-  background: #3b82f6;
-  border-color: #2563eb;
+  background: var(--at-map-primary, #3b82f6);
+  border-color: var(--at-map-primary-hover, #2563eb);
   color: #ffffff;
   font-weight: 600;
 }
 
 .patrol-tip {
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   font-size: 11px;
   margin-top: 4px;
 }
@@ -635,18 +635,32 @@ function handleFitMask() {
 
 .log-item {
   font-size: 12px;
-  color: #334155;
-  background: #f8fafc;
+  color: var(--at-map-text-color, #334155);
+  background: var(--at-map-surface-muted, #f8fafc);
   padding: 6px 8px;
   border-radius: 4px;
-  border-left: 3px solid #3b82f6;
+  border-left: 3px solid var(--at-map-primary, #3b82f6);
   word-break: break-all;
 }
 
 .log-empty {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
   text-align: center;
   padding: 24px 0;
+}
+
+@media (max-width: 1024px) {
+  .board-card {
+    padding: 14px;
+  }
+
+  .map-container-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .map-wrapper {
+    height: 420px;
+  }
 }
 </style>

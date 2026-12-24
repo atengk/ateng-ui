@@ -10,7 +10,7 @@ import type { MapCoordinate } from '../types';
 /**
  * 子包版本号常量。
  */
-export const MAP_VUE_VERSION = '1.0.0';
+export const MAP_VUE_VERSION = '1.2.0';
 
 /**
  * 标准开箱即用瓦片源预设枚举常量。

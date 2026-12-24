@@ -8,7 +8,7 @@
  * @since 2026-11-11
  */
 
-import { ref } from 'vue';
+import { ref, inject, type Ref } from 'vue';
 import {
   AtengMapPicker,
   type MapCoordinate,
@@ -16,11 +16,12 @@ import {
   type PickerMode,
   type CoordType,
 } from '@atengk/map-vue';
+import SampleIcon from './SampleIcon.vue';
 
+const globalDark = inject<Ref<boolean>>('mapDemoTheme', ref(false));
 const pickerCoord = ref<MapCoordinate>({ lng: 116.4074, lat: 39.9042, coordType: 'GCJ02' });
 const pickerMode = ref<PickerMode>('marker');
 const pickerCoordType = ref<CoordType>('GCJ02');
-const pickerDark = ref<boolean>(false);
 const lastPickerResult = ref<PickerResult | null>(null);
 const pickerLogs = ref<string[]>([]);
 
@@ -56,26 +57,18 @@ function onPickerReset() {
     <div class="card-header">
       <h2>坐标拾取与逆地理纠偏看板</h2>
       <div class="toolbar">
-        <label class="control-label">选点模式：</label>
-        <select v-model="pickerMode" class="select-box">
-          <option value="marker">📍 自由图钉拖拽 (marker)</option>
-          <option value="crosshair">🎯 中心十字准星 (crosshair)</option>
+        <label class="control-label" for="picker-mode-select">选点模式：</label>
+        <select id="picker-mode-select" v-model="pickerMode" class="select-box">
+          <option value="marker">自由图钉拖拽 (marker)</option>
+          <option value="crosshair">中心十字准星 (crosshair)</option>
         </select>
 
-        <label class="control-label">输出坐标系：</label>
-        <select v-model="pickerCoordType" class="select-box">
+        <label class="control-label" for="picker-coord-select">输出坐标系：</label>
+        <select id="picker-coord-select" v-model="pickerCoordType" class="select-box">
           <option value="GCJ02">GCJ02 (国测局火星坐标)</option>
           <option value="WGS84">WGS84 (GPS/OSM 国际标准)</option>
           <option value="BD09">BD09 (百度二次加密)</option>
         </select>
-
-        <button
-          class="btn-toggle"
-          :class="{ active: pickerDark }"
-          @click="pickerDark = !pickerDark"
-        >
-          {{ pickerDark ? '🌙 暗黑模式' : '☀️ 浅色模式' }}
-        </button>
       </div>
     </div>
 
@@ -85,8 +78,8 @@ function onPickerReset() {
           v-model="pickerCoord"
           :mode="pickerMode"
           :coord-type="pickerCoordType"
-          :dark="pickerDark"
-          height="540px"
+          :dark="globalDark"
+          height="100%"
           @change="onPickerChange"
           @confirm="onPickerConfirm"
           @reset="onPickerReset"
@@ -99,7 +92,10 @@ function onPickerReset() {
         </div>
 
         <div v-if="lastPickerResult" class="result-card">
-          <div class="result-title">🎯 确认交付结果</div>
+          <div class="result-title">
+            <SampleIcon name="target" :size="14" />
+            <span>确认交付结果</span>
+          </div>
           <div class="result-row">
             <span class="k">详细地址：</span>
             <span class="v highlight">{{
@@ -160,11 +156,11 @@ function onPickerReset() {
 
 <style scoped>
 .board-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #e2e8f0);
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .card-header {
@@ -180,6 +176,7 @@ function onPickerReset() {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .toolbar {
@@ -191,47 +188,33 @@ function onPickerReset() {
 
 .control-label {
   font-size: 13px;
-  color: #475569;
+  white-space: nowrap;
+  color: var(--at-map-text-muted, #475569);
 }
 
 .select-box {
   padding: 6px 10px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--at-map-border-strong, #cbd5e1);
   border-radius: 6px;
   font-size: 13px;
-  background: #fff;
+  background: var(--at-map-surface, #fff);
+  color: var(--at-map-text-color, #1e293b);
   cursor: pointer;
-}
-
-.btn-toggle {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  transition: all 0.15s;
-}
-
-.btn-toggle.active {
-  background: #0f172a;
-  color: #fff;
-  border-color: #0f172a;
 }
 
 .map-container-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
 }
 
 .map-wrapper {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-bg, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   overflow: hidden;
-  height: 540px;
+  height: 520px;
+  min-width: 0;
 }
 
 .picker-box {
@@ -239,12 +222,13 @@ function onPickerReset() {
 }
 
 .log-panel {
-  background: #fff;
-  border: 1px solid #cbd5e1;
+  background: var(--at-map-surface, #fff);
+  border: 1px solid var(--at-map-border, #cbd5e1);
   border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .log-header {
@@ -258,11 +242,12 @@ function onPickerReset() {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .result-card {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.35);
   border-radius: 6px;
   padding: 12px;
   font-size: 12px;
@@ -272,8 +257,11 @@ function onPickerReset() {
 }
 
 .result-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
-  color: #166534;
+  color: var(--at-map-success-color, #166534);
   margin-bottom: 4px;
 }
 
@@ -283,24 +271,23 @@ function onPickerReset() {
 }
 
 .result-row .k {
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   width: 70px;
   flex-shrink: 0;
 }
 
 .result-row .v {
-  color: #1e293b;
+  color: var(--at-map-text-color, #1e293b);
 }
 
 .result-row .v.highlight {
   font-weight: 600;
-  color: #0f172a;
 }
 
 .coords-box {
   margin-top: 10px;
-  background: #ffffff;
-  border: 1px solid #dcfce7;
+  background: var(--at-map-surface, #ffffff);
+  border: 1px solid var(--at-map-border, #dcfce7);
   border-radius: 4px;
   padding: 8px;
 }
@@ -308,32 +295,34 @@ function onPickerReset() {
 .coords-header {
   font-size: 11px;
   font-weight: 600;
-  color: #15803d;
+  color: var(--at-map-success-color, #15803d);
   margin-bottom: 6px;
 }
 
 .coord-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 4px;
   font-size: 11px;
 }
 
 .coord-line .tag {
-  background: #e2e8f0;
-  padding: 1px 4px;
+  background: var(--at-map-surface-muted, #e2e8f0);
+  color: var(--at-map-text-color, #1e293b);
+  padding: 1px 5px;
   border-radius: 3px;
   font-family: monospace;
 }
 
 .result-empty {
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background: var(--at-map-surface-muted, #f8fafc);
+  border: 1px dashed var(--at-map-border-strong, #cbd5e1);
   border-radius: 6px;
   padding: 16px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--at-map-text-muted, #64748b);
   text-align: center;
   line-height: 1.5;
 }
@@ -349,18 +338,32 @@ function onPickerReset() {
 
 .log-item {
   font-size: 12px;
-  color: #334155;
-  background: #f8fafc;
+  color: var(--at-map-text-color, #334155);
+  background: var(--at-map-surface-muted, #f8fafc);
   padding: 6px 8px;
   border-radius: 4px;
-  border-left: 3px solid #10b981;
+  border-left: 3px solid var(--at-map-success-color, #10b981);
   word-break: break-all;
 }
 
 .log-empty {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--at-map-text-muted, #94a3b8);
   text-align: center;
   padding: 24px 0;
+}
+
+@media (max-width: 1024px) {
+  .board-card {
+    padding: 14px;
+  }
+
+  .map-container-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .map-wrapper {
+    height: 440px;
+  }
 }
 </style>
