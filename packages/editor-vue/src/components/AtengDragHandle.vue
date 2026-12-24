@@ -54,6 +54,9 @@ const currentPos = ref<number | null>(null);
 const currentNode = ref<PMNode | null>(null);
 const currentDom = ref<HTMLElement | null>(null);
 
+// 缓存已绑定事件的 DOM 引用，确保切换 editor 时精准解绑旧实例
+let attachedEditorDom: HTMLElement | null = null;
+
 // 绑定全局鼠标事件监听
 const attachListeners = () => {
   if (!props.editor || props.disabled) return;
@@ -63,13 +66,14 @@ const attachListeners = () => {
   editorDom.addEventListener('mousemove', handleMouseMove);
   editorDom.addEventListener('mouseleave', handleMouseLeave);
   document.addEventListener('click', handleGlobalClick);
+  attachedEditorDom = editorDom;
 };
 
 const detachListeners = () => {
-  const editorDom = props.editor?.view?.dom;
-  if (editorDom) {
-    editorDom.removeEventListener('mousemove', handleMouseMove);
-    editorDom.removeEventListener('mouseleave', handleMouseLeave);
+  if (attachedEditorDom) {
+    attachedEditorDom.removeEventListener('mousemove', handleMouseMove);
+    attachedEditorDom.removeEventListener('mouseleave', handleMouseLeave);
+    attachedEditorDom = null;
   }
   document.removeEventListener('click', handleGlobalClick);
 };

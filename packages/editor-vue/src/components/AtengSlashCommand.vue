@@ -250,40 +250,49 @@ watch(
   },
 );
 
+// 缓存已绑定的编辑器实例与 DOM 引用，防止切换或提前销毁时泄漏监听
+let attachedEditor: NonNullable<typeof props.editor> | null = null;
+let attachedDom: HTMLElement | null = null;
+
+const attachEditorListeners = (target: typeof props.editor): void => {
+  if (!target?.view?.dom) return;
+  attachedEditor = target;
+  attachedDom = target.view.dom;
+  attachedDom.addEventListener('keydown', handleKeyDown, true);
+  attachedEditor.on('selectionUpdate', handleEditorUpdate);
+  attachedEditor.on('update', handleEditorUpdate);
+};
+
+const detachEditorListeners = (): void => {
+  if (attachedDom) {
+    attachedDom.removeEventListener('keydown', handleKeyDown, true);
+    attachedDom = null;
+  }
+  if (attachedEditor) {
+    attachedEditor.off('selectionUpdate', handleEditorUpdate);
+    attachedEditor.off('update', handleEditorUpdate);
+    attachedEditor = null;
+  }
+};
+
 // 注册键盘与编辑器监听
 onMounted(() => {
   if (props.editor) {
     isMenuVisible.value = defaultShouldShow({ editor: props.editor });
   }
-  if (props.editor?.view?.dom) {
-    props.editor.view.dom.addEventListener('keydown', handleKeyDown, true);
-    props.editor.on('selectionUpdate', handleEditorUpdate);
-    props.editor.on('update', handleEditorUpdate);
-  }
+  attachEditorListeners(props.editor);
 });
 
 watch(
   () => props.editor,
-  (newEditor, oldEditor) => {
-    if (oldEditor?.view?.dom) {
-      oldEditor.view.dom.removeEventListener('keydown', handleKeyDown, true);
-      oldEditor.off('selectionUpdate', handleEditorUpdate);
-      oldEditor.off('update', handleEditorUpdate);
-    }
-    if (newEditor?.view?.dom) {
-      newEditor.view.dom.addEventListener('keydown', handleKeyDown, true);
-      newEditor.on('selectionUpdate', handleEditorUpdate);
-      newEditor.on('update', handleEditorUpdate);
-    }
+  newEditor => {
+    detachEditorListeners();
+    attachEditorListeners(newEditor);
   },
 );
 
 onBeforeUnmount(() => {
-  if (props.editor?.view?.dom) {
-    props.editor.view.dom.removeEventListener('keydown', handleKeyDown, true);
-    props.editor.off('selectionUpdate', handleEditorUpdate);
-    props.editor.off('update', handleEditorUpdate);
-  }
+  detachEditorListeners();
 });
 </script>
 

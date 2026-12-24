@@ -315,16 +315,18 @@ defineExpose({
 .at-page-canvas__ruler-wrapper {
   width: 100%;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   background-color: var(--at-editor-docx-bg, #eaedf1);
-  padding: 8px 0 2px 0;
+  padding: 8px 12px 2px 12px;
   box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: 10;
+  overflow-x: auto;
 }
 
 .at-page-canvas__ruler-container {
+  flex-shrink: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
@@ -332,7 +334,7 @@ defineExpose({
 .at-page-canvas__stage {
   width: 100%;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   padding: 16px 20px 48px 20px;
   box-sizing: border-box;
   overflow-x: auto;
@@ -340,6 +342,7 @@ defineExpose({
 
 /* A4 仿真纸张主体 */
 .at-page-canvas__sheet {
+  flex-shrink: 0;
   background-color: #ffffff;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.05),

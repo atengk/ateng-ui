@@ -49,6 +49,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   resizeObserver?.disconnect();
+  resizeObserver = null;
   document.removeEventListener('click', handleGlobalClick);
 });
 

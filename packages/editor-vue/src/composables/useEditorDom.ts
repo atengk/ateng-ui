@@ -119,29 +119,60 @@ export function useEditorDom(options: UseEditorDomOptions): UseEditorDomReturn {
     resizeObserver.observe(rootRef.value);
   };
 
-  // MutationObserver 监听 html.dark 无损热跟随
+  // 监听 html.dark / data-theme / 系统配色偏好无损热跟随
   let mutationObserver: MutationObserver | null = null;
+  let mediaQuery: MediaQueryList | null = null;
+
+  const resolveIsDark = (): boolean => {
+    if (typeof document === 'undefined') return false;
+    const root = document.documentElement;
+    if (root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark') {
+      return true;
+    }
+    if (root.classList.contains('light') || root.getAttribute('data-theme') === 'light') {
+      return false;
+    }
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  };
+
+  const checkTheme = (): void => {
+    onThemeChange?.(resolveIsDark());
+  };
 
   const initMutationObserver = (): void => {
-    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
-    const checkTheme = (): void => {
-      const isDark = document.documentElement.classList.contains('dark');
-      onThemeChange?.(isDark);
-    };
+    if (typeof document === 'undefined') return;
     checkTheme();
 
-    mutationObserver = new MutationObserver(mutations => {
-      for (const mutation of mutations) {
-        if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
-          checkTheme();
+    if (typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(mutations => {
+        for (const mutation of mutations) {
+          if (
+            mutation.type === 'attributes' &&
+            (mutation.attributeName === 'class' || mutation.attributeName === 'data-theme')
+          ) {
+            checkTheme();
+          }
         }
-      }
-    });
+      });
 
-    mutationObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
+      mutationObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme'],
+      });
+    }
+
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', checkTheme);
+      } else if (typeof mediaQuery.addListener === 'function') {
+        mediaQuery.addListener(checkTheme);
+      }
+    }
   };
 
   const setupListeners = (): void => {
@@ -161,12 +192,22 @@ export function useEditorDom(options: UseEditorDomOptions): UseEditorDomReturn {
       mutationObserver.disconnect();
       mutationObserver = null;
     }
+    if (mediaQuery) {
+      if (typeof mediaQuery.removeEventListener === 'function') {
+        mediaQuery.removeEventListener('change', checkTheme);
+      } else if (typeof mediaQuery.removeListener === 'function') {
+        mediaQuery.removeListener(checkTheme);
+      }
+      mediaQuery = null;
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', handleEscKeyDown);
     }
     if (isFullscreen.value && rootRef.value?.parentNode === document.body) {
       document.body.removeChild(rootRef.value);
     }
+    originalParent = null;
+    originalNextSibling = null;
   };
 
   if (getCurrentInstance()) {

@@ -44,9 +44,15 @@
   --at-editor-callout-success-border: rgba(103, 194, 58, 0.35);
   --at-editor-toggle-caret-color: var(--el-text-color-secondary, #909399);
   --at-editor-toggle-caret-hover-bg: var(--el-fill-color, #e9ecef);
+  --at-editor-primary: var(--el-color-primary, #409eff);
+  --at-editor-hover-bg: var(--at-editor-btn-hover-bg);
+  --at-editor-text-color-secondary: var(--at-editor-statusbar-text);
+  --at-editor-docx-bg: var(--el-fill-color-light, #eaedf1);
+  --at-editor-docx-ruler-bg: var(--el-fill-color, #f3f4f6);
 }
 
-html.dark {
+html.dark,
+html[data-theme='dark'] {
   --at-editor-bg-color: var(--el-bg-color, #141414);
   --at-editor-text-color: var(--el-text-color-primary, #e5eaf3);
   --at-editor-border-color: var(--el-border-color, #414243);
@@ -79,6 +85,11 @@ html.dark {
   --at-editor-callout-success-border: rgba(103, 194, 58, 0.45);
   --at-editor-toggle-caret-color: var(--el-text-color-secondary, #8d9095);
   --at-editor-toggle-caret-hover-bg: var(--el-fill-color, #262727);
+  --at-editor-primary: var(--el-color-primary, #409eff);
+  --at-editor-hover-bg: var(--at-editor-btn-hover-bg);
+  --at-editor-text-color-secondary: var(--at-editor-statusbar-text);
+  --at-editor-docx-bg: var(--el-bg-color-page, #1b1d20);
+  --at-editor-docx-ruler-bg: var(--el-fill-color-darker, #262729);
 }
 
 /* 编辑器根容器 */
@@ -121,8 +132,8 @@ html.dark {
   inset: 0 !important;
   z-index: 3000 !important;
   border-radius: 0 !important;
-  height: 100vh !important;
-  width: 100vw !important;
+  height: 100dvh !important;
+  width: 100dvw !important;
   max-height: none !important;
 }
 
@@ -401,7 +412,8 @@ html.dark {
   z-index: 100;
 }
 
-html.dark .at-editor-table-menu {
+html.dark .at-editor-table-menu,
+html[data-theme='dark'] .at-editor-table-menu {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }
 
@@ -581,7 +593,8 @@ html.dark .at-editor-table-menu {
   user-select: none;
 }
 
-html.dark .at-editor-slash-menu {
+html.dark .at-editor-slash-menu,
+html[data-theme='dark'] .at-editor-slash-menu {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 

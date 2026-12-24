@@ -217,8 +217,9 @@ const handlePageCountChange = (count: number): void => {
 
 .intro-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .intro-title h2 {
@@ -285,20 +286,44 @@ const handlePageCountChange = (count: number): void => {
 .left-controls {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.left-controls :deep(.el-radio-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .right-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  max-width: 100%;
+}
+
+.right-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .docx-editor-wrapper {
   width: 100%;
   display: flex;
   flex-direction: column;
+}
+
+@media (max-width: 768px) {
+  .scenario-intro {
+    padding: 14px;
+  }
+
+  .left-controls :deep(.el-radio-button__inner) {
+    border-radius: var(--el-border-radius-base);
+    border-left: var(--el-border);
+  }
 }
 
 @media print {

@@ -18,6 +18,7 @@ import { useEditorDom } from '../src';
 describe('useEditorDom 视口与全屏状态机', () => {
   afterEach(() => {
     document.documentElement.className = '';
+    document.documentElement.removeAttribute('data-theme');
     document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
@@ -103,5 +104,37 @@ describe('useEditorDom 视口与全屏状态机', () => {
       expect(onThemeChange).toHaveBeenCalledWith(true);
     });
     scope.stop();
+  });
+
+  it('data-theme="light" 应显式覆盖系统暗黑偏好，并响应 data-theme 切换', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation(() => ({
+      matches: true,
+      media: '(prefers-color-scheme: dark)',
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    const scope = effectScope();
+    try {
+      document.documentElement.setAttribute('data-theme', 'light');
+      const onThemeChange = vi.fn();
+
+      scope.run(() => {
+        const rootEl = document.createElement('div');
+        const rootRef = ref<HTMLElement | null>(rootEl);
+        const editor = shallowRef<Editor | null>(null);
+        useEditorDom({ rootRef, editor, onThemeChange });
+      });
+
+      expect(onThemeChange).toHaveBeenCalledWith(false);
+    } finally {
+      scope.stop();
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

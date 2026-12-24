@@ -198,6 +198,15 @@ const handleToggleFullscreen = () => {
   color: var(--el-text-color-secondary);
 }
 
+.header-actions {
+  max-width: 100%;
+}
+
+.header-actions :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
 .scenario-toolbar {
   display: flex;
   justify-content: space-between;
@@ -212,8 +221,16 @@ const handleToggleFullscreen = () => {
 
 .toolbar-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
+  max-width: 100%;
+}
+
+.toolbar-item :deep(.el-radio-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .toolbar-item .label {
@@ -246,5 +263,19 @@ const handleToggleFullscreen = () => {
   color: var(--el-text-color-primary);
   padding: 12px;
   border-radius: 4px;
+}
+@media (max-width: 768px) {
+  .notion-editor-scenario {
+    padding: 4px 0;
+  }
+
+  .canvas-wrapper {
+    padding: 14px 10px;
+  }
+
+  .toolbar-item :deep(.el-radio-button__inner) {
+    border-radius: var(--el-border-radius-base);
+    border-left: var(--el-border);
+  }
 }
 </style>

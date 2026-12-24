@@ -97,6 +97,7 @@ export function startUpload(
 
   // 2. 成功完成并置换为真实图片节点
   const handleSuccess = (url: string, alt?: string) => {
+    if (view.isDestroyed) return;
     const finalAlt = alt || file.name || '图片';
     const decos = uploadPluginKey.getState(view.state) as DecorationSet | undefined;
     if (!decos) return;
@@ -125,6 +126,7 @@ export function startUpload(
 
   // 3. 失败并清理占位装饰器
   const handleError = (error: Error) => {
+    if (view.isDestroyed) return;
     const cleanTr = view.state.tr.setMeta(uploadPluginKey, { remove: { id } });
     view.dispatch(cleanTr);
     options.onUploadError?.(error, file);

@@ -335,5 +335,47 @@ describe('AI 智能体无头 SPI 与离线打字机体系 (Agent AI Stream & Typ
       await expect(streamPromise).rejects.toThrow();
       expect(streamState!.isStreaming.value).toBe(false);
     });
+
+    it('外部 AbortSignal 已提前 abort 时应立即终止，且流重入时旧流不覆盖新流状态', async () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+
+      activeEditor = new Editor({
+        element: container,
+        extensions: [StarterKit, AiStreamingExtension],
+        content: '<p>起点</p>',
+      });
+
+      activeScope = effectScope();
+      let streamState: ReturnType<typeof useAiStream> | null = null;
+
+      activeScope.run(() => {
+        streamState = useAiStream({
+          editor: activeEditor,
+          handler: createMockAiStreamHandler({
+            delayMs: 20,
+            responseResolver: '并发竞态守护长文本输出',
+          }),
+        });
+      });
+
+      const abortedController = new AbortController();
+      abortedController.abort();
+      await expect(
+        streamState!.startStream({ prompt: '已取消请求', signal: abortedController.signal }),
+      ).rejects.toThrow(/aborted/i);
+      expect(streamState!.isStreaming.value).toBe(false);
+
+      const streamA = streamState!.startStream({ prompt: '旧流A' });
+      const streamB = streamState!.startStream({ prompt: '新流B' });
+
+      await expect(streamA).rejects.toThrow(/aborted/i);
+      // 旧流 A 被中止后，新流 B 仍应保持活跃生成状态
+      expect(streamState!.isStreaming.value).toBe(true);
+
+      const resultB = await streamB;
+      expect(resultB).toBe('并发竞态守护长文本输出');
+      expect(streamState!.isStreaming.value).toBe(false);
+    });
   });
 });

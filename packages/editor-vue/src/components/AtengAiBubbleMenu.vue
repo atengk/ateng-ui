@@ -180,7 +180,6 @@ const computedTippyOptions = computed(() => ({
             type="text"
             class="at-ai-bubble-menu__input"
             placeholder="输入针对选中文字的创作指令（Enter 发送）..."
-            autofocus
             @keydown.enter.prevent="handleCustomSubmit"
             @keydown.esc="isCustomPromptOpen = false"
           />
@@ -208,7 +207,10 @@ const computedTippyOptions = computed(() => ({
 <style scoped>
 .at-ai-bubble-menu {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: calc(100dvw - 16px);
+  box-sizing: border-box;
   background-color: var(--at-editor-toolbar-bg, #ffffff);
   border: 1px solid var(--at-editor-border-color, #dcdfe6);
   border-radius: 8px;
@@ -220,6 +222,7 @@ const computedTippyOptions = computed(() => ({
 
 .at-ai-bubble-menu__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
@@ -282,7 +285,7 @@ const computedTippyOptions = computed(() => ({
 }
 
 .at-ai-bubble-menu__input {
-  width: 240px;
+  width: min(240px, calc(100dvw - 120px));
   border: 1px solid var(--at-editor-border-color, #dcdfe6);
   border-radius: 4px;
   padding: 4px 8px;

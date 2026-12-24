@@ -21,6 +21,7 @@ import {
   type AtengEditorInstance,
   type UploadHandler,
 } from '../src';
+import { isSafeLinkUrl } from '../src/utils/link';
 
 describe('媒体资产上传拦截 SPI 与微浮层 (Asset Upload & Bubble Menus)', () => {
   let wrapper: ReturnType<typeof mount> | null = null;
@@ -253,5 +254,41 @@ describe('媒体资产上传拦截 SPI 与微浮层 (Asset Upload & Bubble Menus
     await nextTick();
     expect(wrapper.find('.custom-image-menu-slot').exists()).toBe(true);
     expect(wrapper.find('.custom-link-menu-slot').exists()).toBe(true);
+  });
+
+  it('isSafeLinkUrl 应拦截危险协议并放行安全链接', () => {
+    expect(isSafeLinkUrl('https://github.com/atengk/ateng-ui')).toBe(true);
+    expect(isSafeLinkUrl('http://localhost:3009')).toBe(true);
+    expect(isSafeLinkUrl('mailto:dev@example.com')).toBe(true);
+    expect(isSafeLinkUrl('/docs/readme')).toBe(true);
+    expect(isSafeLinkUrl('#section-1')).toBe(true);
+    expect(isSafeLinkUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeLinkUrl('vbscript:msgbox(1)')).toBe(false);
+    expect(isSafeLinkUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+  });
+
+  it('编辑器销毁后异步 uploadHandler 再决议不应抛出异常', async () => {
+    let resolvePromise: (value: { url: string; alt: string }) => void = () => {};
+    const deferred = new Promise<{ url: string; alt: string }>(resolve => {
+      resolvePromise = resolve;
+    });
+
+    wrapper = mount(AtengEditor, {
+      props: {
+        modelValue: '<p>提前销毁</p>',
+        uploadHandler: () => deferred,
+      },
+    });
+    await nextTick();
+    const instance = wrapper.vm as unknown as AtengEditorInstance;
+    instance.uploadImage(new File(['x'], 'late.png', { type: 'image/png' }));
+
+    wrapper.unmount();
+    wrapper = null;
+
+    expect(() =>
+      resolvePromise({ url: 'https://example.com/late.png', alt: 'late' }),
+    ).not.toThrow();
+    await new Promise(resolve => setTimeout(resolve, 20));
   });
 });

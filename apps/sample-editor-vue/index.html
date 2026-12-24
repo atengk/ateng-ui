@@ -3,7 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Cpath d='M9 23h14M12 19l8-8 3 3-8 8H12v-3z' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
     <title>sample-editor-vue - @atengk/editor-vue 自验展厅</title>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var stored = null;
+        try {
+          stored = localStorage.getItem('color-scheme');
+        } catch (e) {
+          stored = null;
+        }
+        var prefersDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var mode =
+          stored === 'dark' || stored === 'light' ? stored : prefersDark ? 'dark' : 'light';
+        root.classList.toggle('dark', mode === 'dark');
+        root.classList.toggle('light', mode === 'light');
+        root.setAttribute('data-theme', mode);
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta && (stored === 'dark' || stored === 'light')) {
+          meta.setAttribute('content', stored);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -10,6 +10,28 @@
 
 import type { Editor } from '@tiptap/vue-3';
 
+const ALLOWED_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+/**
+ * 校验超链接协议是否安全，阻断 javascript:/vbscript:/data: 等潜在 XSS 注入。
+ *
+ * @param url 原始链接字符串
+ * @returns 是否允许写入文档链接属性
+ */
+export function isSafeLinkUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^(\/|#|\.\.?\/)/.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return ALLOWED_LINK_PROTOCOLS.has(parsed.protocol.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 弹出输入框并为当前选区或光标所在节点安全设置超链接。
  *
@@ -25,9 +47,14 @@ export function promptAndSetLink(editor: Editor | null): void {
   const trimmed = href.trim();
   if (trimmed === '' || trimmed === 'https://' || trimmed === 'http://') {
     unsetLinkSafe(editor);
-  } else {
-    editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
+    return;
   }
+
+  if (!isSafeLinkUrl(trimmed)) {
+    return;
+  }
+
+  editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
 }
 
 /**

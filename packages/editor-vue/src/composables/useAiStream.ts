@@ -92,11 +92,22 @@ export function useAiStream(options: UseAiStreamOptions = {}): UseAiStreamReturn
   const error = shallowRef<Error | null>(null);
 
   let activeAbortController: AbortController | null = null;
+  let activeExternalSignal: AbortSignal | null = null;
+  let activeExternalAbortHandler: (() => void) | null = null;
+
+  const detachExternalAbort = (): void => {
+    if (activeExternalSignal && activeExternalAbortHandler) {
+      activeExternalSignal.removeEventListener('abort', activeExternalAbortHandler);
+    }
+    activeExternalSignal = null;
+    activeExternalAbortHandler = null;
+  };
 
   /**
    * 停止当前流式请求并清理状态。
    */
   const stopStream = (): void => {
+    detachExternalAbort();
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
@@ -126,9 +137,19 @@ export function useAiStream(options: UseAiStreamOptions = {}): UseAiStreamReturn
     const controller = new AbortController();
     activeAbortController = controller;
 
-    // 若外部传入了 signal，双向联动
-    if (payload.signal) {
-      payload.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    // 若外部传入了 signal，双向联动（已取消则立即 abort，结束时确定性解绑）
+    const externalSignal = payload.signal;
+    const onExternalAbort = (): void => {
+      controller.abort();
+    };
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        activeExternalSignal = externalSignal;
+        activeExternalAbortHandler = onExternalAbort;
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
     }
 
     const mergedPayload: AiStreamPayload = {
@@ -195,8 +216,10 @@ export function useAiStream(options: UseAiStreamOptions = {}): UseAiStreamReturn
         throw abortErr;
       }
 
-      isStreaming.value = false;
-      activeAbortController = null;
+      if (activeAbortController === controller) {
+        isStreaming.value = false;
+        activeAbortController = null;
+      }
 
       if (onFinish) {
         onFinish(accumulated);
@@ -205,15 +228,26 @@ export function useAiStream(options: UseAiStreamOptions = {}): UseAiStreamReturn
       return accumulated;
     } catch (err) {
       const typedErr = err instanceof Error ? err : new Error(String(err));
-      error.value = typedErr;
-      isStreaming.value = false;
-      activeAbortController = null;
+      // 仅当当前控制器仍是活跃流时才回写状态，防止已中断旧流覆盖新流状态
+      if (activeAbortController === controller) {
+        error.value = typedErr;
+        isStreaming.value = false;
+        activeAbortController = null;
+      }
 
       if (onError && typedErr.name !== 'AbortError') {
         onError(typedErr);
       }
 
       throw typedErr;
+    } finally {
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+      if (activeExternalSignal === externalSignal) {
+        activeExternalSignal = null;
+        activeExternalAbortHandler = null;
+      }
     }
   };
 

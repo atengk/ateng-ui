@@ -22,6 +22,13 @@ import {
 } from '@atengk/editor-vue';
 import { ElMessage } from 'element-plus';
 
+const buildOfflineDemoImage = (label: string, color: string): string => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="220" viewBox="0 0 480 220"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${color}"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs><rect width="480" height="220" rx="12" fill="url(#g)"/><text x="240" y="106" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="22" font-weight="600">${label}</text><text x="240" y="138" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="13">ateng-ui · 100% 离线自洽示例图片</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
+const initialDemoImage = buildOfflineDemoImage('媒体资产示例图', '#2563eb');
+
 // 初始富文本内容（预置图文混排与超链接）
 const initialContent = `
 <h2>🖼️ 媒体资产上传与上下文微浮层演示</h2>
@@ -31,7 +38,7 @@ const initialContent = `
 </p>
 <p>点击下方图片可激活图片对齐与删除微浮层：</p>
 <p style="text-align: center;">
-  <img src="https://picsum.photos/400/200?random=1" alt="演示随机图片" />
+  <img src="${initialDemoImage}" alt="演示离线图片" />
 </p>
 <p>💡 <b>测试方式</b>：</p>
 <ul>
@@ -89,9 +96,9 @@ const customUploadHandler: UploadHandler = async (file: File) => {
     throw new Error(`模拟服务器 500 错误：上传图片 [${file.name}] 失败`);
   }
 
-  // 模拟成功返回服务器 CDN 地址或高保真图片地址
+  // 模拟成功返回离线自洽 SVG Data URL（零外部网络依赖）
   const randomId = Math.floor(Math.random() * 1000);
-  const cdnUrl = `https://picsum.photos/600/300?random=${randomId}`;
+  const cdnUrl = buildOfflineDemoImage(`模拟上传成功 #${randomId}`, '#059669');
 
   return {
     url: cdnUrl,
@@ -283,8 +290,10 @@ const clearLogs = () => {
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .card-title {
@@ -353,5 +362,11 @@ const clearLogs = () => {
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1 1 auto;
+}
+
+@media (max-width: 960px) {
+  .scenario-layout {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

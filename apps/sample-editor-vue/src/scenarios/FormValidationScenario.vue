@@ -126,7 +126,7 @@ const handleReset = (): void => {
             <el-select
               v-model="form.category"
               placeholder="请选择文章所属分类"
-              style="width: 240px"
+              style="width: min(100%, 240px)"
             >
               <el-option label="技术基础设施 (Infrastructure)" value="tech" />
               <el-option label="产品设计规范 (Design Specs)" value="design" />

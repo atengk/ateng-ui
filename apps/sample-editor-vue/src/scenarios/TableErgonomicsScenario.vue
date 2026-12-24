@@ -245,8 +245,22 @@ const resetContent = () => {
 
 .header-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.header-actions :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
 }
 
 .title-text {

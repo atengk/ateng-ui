@@ -213,7 +213,7 @@ const handleSaveModelConfig = (): void => {
     <el-drawer
       v-model="isConfigDrawerVisible"
       title="⚙️ 大模型通信网关配置 (瞬态内存沙箱)"
-      size="480px"
+      size="min(94vw, 480px)"
       direction="rtl"
     >
       <el-form label-position="top">
@@ -279,8 +279,9 @@ const handleSaveModelConfig = (): void => {
 
 .intro-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .intro-title h2 {
@@ -369,5 +370,11 @@ const handleSaveModelConfig = (): void => {
   background: var(--el-bg-color, #ffffff);
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+@media (max-width: 768px) {
+  .scenario-intro {
+    padding: 14px;
+  }
 }
 </style>

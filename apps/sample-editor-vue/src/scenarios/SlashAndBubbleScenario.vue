@@ -241,7 +241,7 @@ const resetContent = (): void => {
 }
 
 .custom-slash-badge {
-  width: 320px;
+  width: min(90vw, 320px);
   background-color: var(--el-bg-color-overlay, #ffffff);
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);

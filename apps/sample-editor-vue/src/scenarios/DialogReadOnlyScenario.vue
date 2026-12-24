@@ -49,8 +49,8 @@ const handleDialogFullscreen = (): void => {
       <!-- 操控栏 -->
       <div class="scenario-controls">
         <div class="controls-left">
-          <el-button type="primary" size="small" @click="openDialog">
-            🪟 打开对话框中的富文本编辑器 (Dialog 0x0 几何自愈)
+          <el-button type="primary" size="small" class="open-dialog-btn" @click="openDialog">
+            🪟 打开对话框编辑器 (0x0 自愈)
           </el-button>
           <div class="switch-item">
             <span class="switch-label">文章阅读器模式 (readOnly)：</span>
@@ -78,7 +78,7 @@ const handleDialogFullscreen = (): void => {
       <el-dialog
         v-model="dialogVisible"
         title="模态弹窗中的富文本编辑器 (0x0 尺寸自愈与脱壳全屏)"
-        width="800px"
+        width="min(94vw, 800px)"
         destroy-on-close
       >
         <div class="dialog-editor-container">
@@ -137,6 +137,15 @@ const handleDialogFullscreen = (): void => {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.open-dialog-btn {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  line-height: 1.4;
+  padding: 6px 10px;
 }
 
 .switch-item {
@@ -179,6 +188,7 @@ const handleDialogFullscreen = (): void => {
 
 .dialog-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 }

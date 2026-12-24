@@ -210,8 +210,16 @@ const handleCopyHtml = async () => {
 
 .control-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+}
+
+.control-group :deep(.el-radio-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .control-label {
@@ -221,18 +229,14 @@ const handleCopyHtml = async () => {
 
 .switch-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 10px;
 }
 
 .switch-label {
   font-size: 13px;
   color: var(--el-text-color-regular, #606266);
-  margin-left: 8px;
-}
-
-.switch-label:first-child {
-  margin-left: 0;
 }
 
 .editor-wrapper {
@@ -247,13 +251,26 @@ const handleCopyHtml = async () => {
 .code-view {
   margin: 0;
   padding: 12px;
-  background-color: var(--el-fill-color-dark, #1e1e1e);
-  color: var(--el-text-color-regular, #abb2bf);
+  background-color: var(--el-fill-color-light, #f5f7fa);
+  border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  color: var(--el-text-color-regular, #303133);
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.5;
   max-height: 200px;
   overflow: auto;
   font-family: 'Fira Code', Consolas, Monaco, monospace;
+}
+
+@media (max-width: 768px) {
+  .control-panel {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .control-group :deep(.el-radio-button__inner) {
+    border-radius: var(--el-border-radius-base);
+    border-left: var(--el-border);
+  }
 }
 </style>

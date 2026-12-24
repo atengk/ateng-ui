@@ -63,19 +63,19 @@ const contentWidthMm = computed(() =>
   <div class="at-page-ruler" :class="[`at-page-ruler--${orientation}`]" data-test="page-ruler">
     <svg
       class="at-page-ruler__svg"
-      :viewBox="`0 0 ${totalMm} 22`"
+      :viewBox="`0 0 ${totalMm} 24`"
       preserveAspectRatio="none"
       aria-hidden="true"
     >
       <!-- 左侧边距阴影区 -->
-      <rect :x="0" :y="0" :width="leftMarginMm" height="22" class="at-page-ruler__margin-zone" />
+      <rect :x="0" :y="0" :width="leftMarginMm" height="24" class="at-page-ruler__margin-zone" />
 
       <!-- 正文有效排版区（高亮白底） -->
       <rect
         :x="leftMarginMm"
         :y="0"
         :width="contentWidthMm"
-        height="22"
+        height="24"
         class="at-page-ruler__content-zone"
       />
 
@@ -84,60 +84,62 @@ const contentWidthMm = computed(() =>
         :x="totalMm - rightMarginMm"
         :y="0"
         :width="rightMarginMm"
-        height="22"
+        height="24"
         class="at-page-ruler__margin-zone"
       />
 
       <!-- 底部分割线 -->
-      <line :x1="0" y1="21.5" :x2="totalMm" y2="21.5" class="at-page-ruler__baseline" />
+      <line :x1="0" y1="23.5" :x2="totalMm" y2="23.5" class="at-page-ruler__baseline" />
 
-      <!-- 刻度线与文字 -->
+      <!-- 刻度线 -->
       <g class="at-page-ruler__ticks">
-        <template v-for="tick in ticks" :key="tick.mm">
-          <!-- 刻度线 -->
-          <line
-            :x1="tick.mm"
-            :y1="tick.isMajor ? 10 : tick.isMedium ? 13 : 16"
-            :x2="tick.mm"
-            y2="21"
-            class="at-page-ruler__tick-line"
-            :class="{
-              'at-page-ruler__tick-line--major': tick.isMajor,
-              'at-page-ruler__tick-line--medium': tick.isMedium,
-            }"
-          />
-          <!-- 厘米数字标注 -->
-          <text
-            v-if="tick.isMajor && tick.label !== undefined"
-            :x="tick.mm"
-            y="9"
-            class="at-page-ruler__tick-text"
-            text-anchor="middle"
-          >
-            {{ tick.label }}
-          </text>
-        </template>
+        <line
+          v-for="tick in ticks"
+          :key="tick.mm"
+          :x1="tick.mm"
+          :y1="tick.isMajor ? 12 : tick.isMedium ? 15 : 18"
+          :x2="tick.mm"
+          y2="23"
+          class="at-page-ruler__tick-line"
+          :class="{
+            'at-page-ruler__tick-line--major': tick.isMajor,
+            'at-page-ruler__tick-line--medium': tick.isMedium,
+          }"
+        />
       </g>
 
       <!-- 左边距游标滑块 -->
       <polygon
-        :points="`${leftMarginMm - 2.5},21 ${leftMarginMm + 2.5},21 ${leftMarginMm},17`"
+        :points="`${leftMarginMm - 2.5},23 ${leftMarginMm + 2.5},23 ${leftMarginMm},19`"
         class="at-page-ruler__marker"
       />
 
       <!-- 右边距游标滑块 -->
       <polygon
-        :points="`${totalMm - rightMarginMm - 2.5},21 ${totalMm - rightMarginMm + 2.5},21 ${totalMm - rightMarginMm},17`"
+        :points="`${totalMm - rightMarginMm - 2.5},23 ${totalMm - rightMarginMm + 2.5},23 ${totalMm - rightMarginMm},19`"
         class="at-page-ruler__marker"
       />
     </svg>
+
+    <!-- HTML 独立数字标注层，避免 preserveAspectRatio="none" 导致文字横向拉伸与顶部裁切 -->
+    <div class="at-page-ruler__labels" aria-hidden="true">
+      <span
+        v-for="tick in ticks.filter(item => item.isMajor && item.label !== undefined)"
+        :key="`label-${tick.mm}`"
+        class="at-page-ruler__tick-text"
+        :style="{ left: `${(tick.mm / totalMm) * 100}%` }"
+      >
+        {{ tick.label }}
+      </span>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .at-page-ruler {
+  position: relative;
   width: 100%;
-  height: 22px;
+  height: 24px;
   background-color: var(--at-editor-docx-ruler-bg, #f3f4f6);
   user-select: none;
   overflow: hidden;
@@ -178,11 +180,32 @@ const contentWidthMm = computed(() =>
   stroke-width: 0.3;
 }
 
+.at-page-ruler__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .at-page-ruler__tick-text {
-  font-size: 5px;
-  fill: #64748b;
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: #475569;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.at-page-ruler__tick-text:first-child {
+  transform: translateX(0);
+  padding-left: 2px;
+}
+
+.at-page-ruler__tick-text:last-child {
+  transform: translateX(-100%);
+  padding-right: 2px;
 }
 
 .at-page-ruler__marker {

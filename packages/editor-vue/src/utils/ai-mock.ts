@@ -86,7 +86,11 @@ export function createMockAiStreamHandler(
 
           if (delayMs > 0) {
             await new Promise<void>((resolve, reject) => {
+              let onAbort: (() => void) | null = null;
               const timer = setTimeout(() => {
+                if (onAbort) {
+                  payload.signal?.removeEventListener('abort', onAbort);
+                }
                 if (payload.signal?.aborted) {
                   const abortErr = new Error('This operation was aborted');
                   abortErr.name = 'AbortError';
@@ -98,9 +102,9 @@ export function createMockAiStreamHandler(
 
               // 注册 abort 监听以便在等待时立即中断
               if (payload.signal) {
-                const onAbort = () => {
+                onAbort = () => {
                   clearTimeout(timer);
-                  payload.signal?.removeEventListener('abort', onAbort);
+                  payload.signal?.removeEventListener('abort', onAbort as () => void);
                   const abortErr = new Error('This operation was aborted');
                   abortErr.name = 'AbortError';
                   reject(abortErr);

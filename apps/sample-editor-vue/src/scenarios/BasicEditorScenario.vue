@@ -13,7 +13,7 @@
  * @since 2026-10-30
  */
 
-import { ref } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { AtengEditor, type AtengEditorInstance } from '@atengk/editor-vue';
 
@@ -78,14 +78,24 @@ const handleClear = (): void => {
 };
 
 const isAppending = ref(false);
+let appendTimer: ReturnType<typeof setTimeout> | null = null;
 const handleAsyncAppend = (): void => {
   isAppending.value = true;
-  setTimeout(() => {
+  if (appendTimer) clearTimeout(appendTimer);
+  appendTimer = setTimeout(() => {
+    appendTimer = null;
     htmlContent.value = `${htmlContent.value}<p>⚡ [外部异步追加] 于 ${new Date().toLocaleTimeString()} 插入的内容（实测光标不跳回首行）</p>`;
     isAppending.value = false;
     ElMessage.success('外部异步数据追加成功，当前选区与光标已保全！');
   }, 600);
 };
+
+onUnmounted(() => {
+  if (appendTimer) {
+    clearTimeout(appendTimer);
+    appendTimer = null;
+  }
+});
 
 // 复制完整离线 HTML 文档至剪贴板
 const copyFullHtml = async (): Promise<void> => {
@@ -106,8 +116,10 @@ const downloadFullHtml = (): void => {
   const a = document.createElement('a');
   a.href = url;
   a.download = `ateng-editor-export-${Date.now()}.html`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 150);
   ElMessage.success('已下载独立 HTML 文档，可在本地离线双击查看！');
 };
 </script>
@@ -240,8 +252,15 @@ const downloadFullHtml = (): void => {
 
 .control-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+}
+
+.control-group :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: wrap;
 }
 
 .control-label {

@@ -338,7 +338,7 @@ defineExpose<DocxEditorExpose>({
   display: flex;
   flex-direction: column;
   width: 100%;
-  border: 1px solid var(--at-editor-border, #e2e8f0);
+  border: 1px solid var(--at-editor-border-color, #e2e8f0);
   border-radius: 8px;
   background-color: var(--at-editor-docx-bg, #eaedf1);
   overflow: hidden;
@@ -357,22 +357,25 @@ defineExpose<DocxEditorExpose>({
   z-index: 9999 !important;
   border-radius: 0 !important;
   border: none !important;
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100dvw !important;
+  height: 100dvh !important;
 }
 
 .at-docx-editor__toolbar-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px;
   background-color: var(--at-editor-toolbar-bg, #ffffff);
-  border-bottom: 1px solid var(--at-editor-border, #e2e8f0);
+  border-bottom: 1px solid var(--at-editor-border-color, #e2e8f0);
 }
 
 .at-docx-editor__actions {
-  padding-right: 8px;
+  padding: 4px 8px;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .at-docx-editor__export-btn {
@@ -383,17 +386,20 @@ defineExpose<DocxEditorExpose>({
   font-size: 12px;
   font-weight: 500;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  background-color: #f8fafc;
-  color: #334155;
+  border: 1px solid var(--at-editor-border-color, #cbd5e1);
+  background-color: var(--at-editor-bg-color, #f8fafc);
+  color: var(--at-editor-text-color, #334155);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .at-docx-editor__export-btn:hover {
-  background-color: #2563eb;
+  background-color: var(--at-editor-border-color-focus, #2563eb);
   color: #ffffff;
-  border-color: #2563eb;
+  border-color: var(--at-editor-border-color-focus, #2563eb);
 }
 
 .at-docx-editor__export-icon {
