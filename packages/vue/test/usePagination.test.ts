@@ -746,5 +746,36 @@ describe('usePagination', () => {
 
       scope.stop();
     });
+
+    it('should clamp NaN/Infinity page, size and total values safely', async () => {
+      const service = vi.fn(async (_params: PageQuery) => ({
+        records: [{ id: 1, name: 'Safe' }],
+        total: Number.POSITIVE_INFINITY,
+      }));
+      const scope = effectScope();
+      let result!: ReturnType<typeof usePagination<TestUser>>;
+
+      scope.run(() => {
+        result = usePagination(service, {
+          defaultCurrent: Number.NaN,
+          defaultSize: Number.POSITIVE_INFINITY,
+        });
+      });
+
+      expect(result.current.value).toBe(1);
+      expect(result.size.value).toBe(10);
+
+      await vi.runAllTimersAsync();
+      expect(result.total.value).toBe(1);
+
+      result.changePage(Number.POSITIVE_INFINITY);
+      expect(result.current.value).toBe(1);
+
+      result.changePageSize(Number.NaN);
+      expect(result.size.value).toBe(10);
+
+      await vi.runAllTimersAsync();
+      scope.stop();
+    });
   });
 });

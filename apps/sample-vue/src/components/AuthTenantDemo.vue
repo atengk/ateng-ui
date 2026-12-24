@@ -95,7 +95,7 @@ const handleTenantSelect = (event: Event) => {
 
 <template>
   <section class="card">
-    <h2>6. 响应式鉴权与多租户切片自验 (useAuth & useTenant)</h2>
+    <h2>9. 响应式鉴权与多租户切片自验 (useAuth & useTenant)</h2>
     <p class="desc">
       响应式桥接
       <code>AuthManager</code>

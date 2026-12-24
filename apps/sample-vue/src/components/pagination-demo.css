@@ -129,6 +129,7 @@ h2 {
 
 .adversarial-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
@@ -187,7 +188,7 @@ h2 {
 .table-wrapper {
   border: 1px solid #e2e8f0;
   border-radius: 6px;
-  overflow: hidden;
+  overflow-x: auto;
   margin-bottom: 12px;
 }
 
@@ -258,6 +259,7 @@ h2 {
 
 .page-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

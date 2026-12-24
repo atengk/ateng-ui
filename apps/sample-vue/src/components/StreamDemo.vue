@@ -147,7 +147,7 @@ const handleReset = (): void => {
 
 <template>
   <section class="card">
-    <h2>10. SSE 大模型打字机流式响应自验 (useStream)</h2>
+    <h2>12. SSE 大模型打字机流式响应自验 (useStream)</h2>
     <p class="desc">
       响应式桥接 StreamClient，提供纯 Web 原生 ReadableStream 与 SSE
       规范解析、大模型打字机文本增量累积、手动中断与生命周期确定性断连。
@@ -241,7 +241,7 @@ const handleReset = (): void => {
         <span class="terminal-title">ateng-llm-stream-terminal</span>
       </div>
       <div class="typewriter-content">
-        <span v-if="!stream.text.value && !stream.isStreaming.value" style="color: #64748b">
+        <span v-if="!stream.text.value && !stream.isStreaming.value" style="color: #94a3b8">
           [终端就绪] 点击上方“开始流式生成”按钮，即可体验大模型打字机增量响应效果...
         </span>
         <span v-else>{{ stream.text.value }}</span>

@@ -113,7 +113,7 @@ const toggleCurrentPageAll = () => {
 
 <template>
   <section id="card-selection" class="card">
-    <h2>5. 契约跨页多选状态机自验 (useSelection)</h2>
+    <h2>6. 契约跨页多选状态机自验 (useSelection)</h2>
     <p class="desc">
       验证无头响应式选择状态机对 64 位雪花 Long ID
       大数字符串的安全归一化、跨页记忆勾选、单选/全选/反选与排他操作。

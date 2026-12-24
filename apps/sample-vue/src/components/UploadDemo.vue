@@ -151,7 +151,7 @@ const isUploadDisabled = computed(() => {
 
 <template>
   <section class="card">
-    <h2>9. 大文件分片切片与受控并发上传自验 (useUpload)</h2>
+    <h2>11. 大文件分片切片与受控并发上传自验 (useUpload)</h2>
     <p class="desc">
       响应式桥接 UploadCoordinator，支持纯原生切片计算、受控并发排队（默认
       3）、切片级状态与加权进度统计、暂停/恢复断点续传、局部退避重试与生命周期防泄漏。

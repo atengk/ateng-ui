@@ -11,13 +11,15 @@
 | **基础导出**   | 基线版本标识      | `VERSION`                                   | `string`                                                    | 导出当前模块编译版本基线                                                                                         | [index.test.ts](./test/index.test.ts)                                                                                                       |
 | **全局上下文** | 插件安装器        | `createAtengVue(options?)`                  | `AtengVueOptions -> Plugin`                                 | 向 Vue 应用实例全局注入默认配置上下文（默认分页大小、HTTP 实例等）                                               | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
 | **全局上下文** | 局部配置覆盖      | `provideAtengConfig(options)`               | `AtengVueOptions -> void`                                   | 在组件子树层级局部覆盖上下文配置（Provider 依赖注入）                                                            | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
-| **全局上下文** | 配置解析 Hook     | `useAtengConfig()`                          | `() -> AtengVueContext`                                     | 响应式获取当前生效的配置上下文，自动回退安全默认值与全局单例                                                     | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
+| **全局上下文** | 配置解析 Hook     | `useAtengConfig()` / `useAtengContext()`    | `() -> AtengVueContext`                                     | 响应式获取当前生效的配置上下文（含可选 `locale`/`setLocale`），自动回退安全默认值与全局单例                      | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
 | **全局上下文** | 非 Setup 配置解析 | `resolveAtengConfig(provides?)`             | `(provides?) -> AtengVueContext`                            | 从组件实例或 `AppContext.provides` 解析生效配置，支持自定义指令等无注入上下文场景                                | [context.test.ts](./test/context.test.ts) / [ConfigDemo.vue](../../apps/sample-vue/src/components/ConfigDemo.vue)                           |
 | **生命周期**   | 安全作用域销毁    | `tryOnScopeDispose(fn)`                     | `(() -> void) -> boolean`                                   | 在活跃 effectScope 内安全挂载注销清理钩子，非作用域环境安全降级                                                  | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 原生防抖包装      | `useDebounceFn(fn, wait)`                   | `(fn, number) -> DebouncedFn`                               | 具备 cancel 与 flush 能力的原生防抖函数，在作用域注销时确定性清理                                                | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 原生节流包装      | `useThrottleFn(fn, interval)`               | `(fn, number) -> ThrottledFn`                               | 具备 cancel 能力的原生节流函数，在作用域注销时确定性回收定时器                                                   | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **受管微工具** | 全局事件监听      | `useEventListener(target, event, listener)` | `(Target, Event, Listener) -> void`                         | 宿主安全事件监听绑定，组件或作用域销毁时 100% 自动解绑                                                           | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
-| **异步请求**   | 请求状态机        | `useRequest(service, options?)`             | `(Service, Options) -> UseRequestResult`                    | 提供 loading/data/error 只读状态机、防抖/节流/轮询、响应式依赖自动刷新 (`refreshDeps`) 与本地乐观更新 (`mutate`) | [useRequest.test.ts](./test/useRequest.test.ts) / [RequestDemo.vue](../../apps/sample-vue/src/components/RequestDemo.vue)                   |
+| **受管微工具** | 原生防抖包装      | `useDebounceFn(fn, delay?)`                 | `(fn, number?) -> ControlledFn`                             | 具备 `cancel` 能力的原生防抖函数（非有限延迟安全归零），在作用域注销时确定性清理                                 | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **受管微工具** | 原生节流包装      | `useThrottleFn(fn, interval?)`              | `(fn, number?) -> ControlledFn`                             | 具备 `cancel` 能力的原生节流函数（非有限间隔安全归零），在作用域注销时确定性回收定时器                           | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **受管微工具** | 全局事件监听      | `useEventListener(target, event, listener)` | `(Target, Event, Listener) -> () => void`                   | 宿主安全事件监听绑定，组件或作用域销毁时 100% 自动解绑                                                           | [utils.test.ts](./test/utils.test.ts) / [UtilsDemo.vue](../../apps/sample-vue/src/components/UtilsDemo.vue)                                 |
+| **异步请求**   | 请求状态机        | `useRequest(service, options?)`             | `(Service, Options) -> UseRequestResult`                    | 提供 loading/data/error/params 只读状态机、防抖/节流/轮询、响应式依赖刷新 (`refreshDeps`) 与乐观更新 (`mutate`)  | [useRequest.test.ts](./test/useRequest.test.ts) / [RequestDemo.vue](../../apps/sample-vue/src/components/RequestDemo.vue)                   |
+| **异步任务**   | 退避轮询状态机    | `useAsyncTask(options)`                     | `(Options) -> UseAsyncTaskResult`                           | “提交/接管 ➔ 渐进退避轮询 ➔ 终态自停 / `isFailed` / 失焦暂停 ➔ 物理取消与清理”完整闭环                           | [useAsyncTask.test.ts](./test/useAsyncTask.test.ts) / [AsyncTaskDemo.vue](../../apps/sample-vue/src/components/AsyncTaskDemo.vue)           |
+| **异步任务**   | 退避延迟工具      | `resolveAsyncTaskBackoffDelay` / 常量       | `(Strategy, number, number?) -> number`                     | 导出退避策略延迟计算工具、`DEFAULT_ASYNC_TASK_BACKOFF` (`[1000,2000,5000]`) 与 `DEFAULT_ASYNC_TASK_MAX_INTERVAL` | [useAsyncTask.test.ts](./test/useAsyncTask.test.ts) / [AsyncTaskDemo.vue](../../apps/sample-vue/src/components/AsyncTaskDemo.vue)           |
 | **契约分页**   | 分页调度状态机    | `usePagination(service, options?)`          | `(Service, Options) -> UsePaginationResult`                 | 双向绑定 PageQuery/PageResult，五维原子动作（翻页/改条数/搜索/排序/重置）、依赖刷新与空数组保底防御              | [usePagination.test.ts](./test/usePagination.test.ts) / [PaginationDemo.vue](../../apps/sample-vue/src/components/PaginationDemo.vue)       |
 | **跨页多选**   | 多选状态机        | `useSelection(options?)`                    | `(Options) -> UseSelectionResult<T>`                        | 响应式跨页多选状态机，支持 `selectedKeys`/`selectedRows`/`selectedCount`，雪花 Long ID 大数字符串安全归一化      | [useSelection.test.ts](./test/useSelection.test.ts) / [SelectionDemo.vue](../../apps/sample-vue/src/components/SelectionDemo.vue)           |
 | **时序竞态**   | 异步竞态双重防御  | `useLatest(asyncFn, options?)`              | `(AsyncFn, Options) -> UseLatestResult`                     | “物理中断 (`AbortController`) + 逻辑过期丢弃”双重协同防御，彻底根绝高频操作时序倒挂脏写                          | [useLatest.test.ts](./test/useLatest.test.ts) / [LatestDemo.vue](../../apps/sample-vue/src/components/LatestDemo.vue)                       |
@@ -61,7 +63,7 @@ flowchart TD
     subgraph L1["@atengk/vue 无头响应式基础设施 (L1)"]
         direction TB
         CONTEXT["全局上下文与微工具<br/>createAtengVue / useAtengConfig / useDebounceFn"]
-        REQUEST["响应式异步请求状态机<br/>useRequest / mutate / refreshDeps"]
+        REQUEST["响应式异步请求与任务轮询<br/>useRequest / useAsyncTask / refreshDeps"]
         PAGINATION["契约分页与跨页多选<br/>usePagination / useSelection"]
         RACE["时序竞态防御与防刷锁<br/>useLatest / useIdempotent"]
         AUTH["凭据鉴权与多租户切片<br/>useAuth / useTenant"]
@@ -129,10 +131,15 @@ export interface AtengVueOptions {
   autoConnectStream?: boolean;
   /** 是否在挂载时自动连接全局 WebSocket 客户端 @default true */
   autoConnectWebSocket?: boolean;
+  /** 可选全局或子树响应式语种标识（如 'zh-CN'、'en-US'） */
+  locale?: MaybeRefOrGetter<string | undefined>;
+  /** 可选语种切换回调函数 */
+  onLocaleChange?: (locale: string) => void;
 }
 
 export function createAtengVue(options?: AtengVueOptions): Plugin;
 export function useAtengConfig(): AtengVueContext;
+export const useAtengContext: () => AtengVueContext;
 export function resolveAtengConfig(provides?: Record<PropertyKey, unknown> | null): AtengVueContext;
 ```
 
@@ -218,27 +225,26 @@ provideAtengConfig({
 
 ### 3.3 原生受管防抖与节流包装 (useDebounceFn & useThrottleFn)
 
-纯原生闭环实现的受管防抖与节流微工具，具备 `cancel` 与 `flush` 操作门面，并在组件作用域注销时自动回收定时器。
+纯原生闭环实现的受管防抖与节流微工具，具备 `cancel` 操作门面（非有限延迟/间隔安全归零），并在组件作用域注销时自动回收定时器。
 
 #### 专属 TypeScript 契约片段
 
 ```ts
-export interface DebouncedFn<T extends (...args: any[]) => any> {
-  (...args: Parameters<T>): void;
-  /** 立即取消未决的防抖定时器 */
+export type ControlledFn<T extends (...args: never[]) => unknown> = ((
+  ...args: Parameters<T>
+) => void) & {
+  /** 立即取消未决的防抖或节流定时器 */
   cancel: () => void;
-  /** 立即执行未决的防抖回调 */
-  flush: () => void;
-}
+};
 
-export function useDebounceFn<T extends (...args: any[]) => any>(
-  fn: T,
-  wait?: number,
-): DebouncedFn<T>;
-export function useThrottleFn<T extends (...args: any[]) => any>(
-  fn: T,
+export function useDebounceFn<TArgs extends unknown[], TReturn = void>(
+  fn: (...args: TArgs) => TReturn,
+  delay?: number,
+): ((...args: TArgs) => void) & { cancel: () => void };
+export function useThrottleFn<TArgs extends unknown[], TReturn = void>(
+  fn: (...args: TArgs) => TReturn,
   interval?: number,
-): ThrottledFn<T>;
+): ((...args: TArgs) => void) & { cancel: () => void };
 ```
 
 #### 实战业务代码示例 (UtilsDemo.vue)
@@ -332,27 +338,42 @@ useEventListener(window, 'click', () => {
 
 ```ts
 export interface UseRequestOptions<TData, TParams extends unknown[]> {
-  /** 是否在初始化时自动发起请求 @default true */
+  /** 是否手动执行 @default false（初始化时自动执行） */
   manual?: boolean;
-  /** 默认初始入参 */
+  /** 默认自动执行时传入的参数 */
   defaultParams?: TParams;
+  /** 请求就绪守卫（支持 Ref / Getter） */
+  ready?: MaybeRefOrGetter<boolean>;
+  /** 防抖延迟毫秒数（仅接受正有限数） */
+  debounceInterval?: number;
+  /** 节流间隔毫秒数（仅接受正有限数） */
+  throttleInterval?: number;
+  /** 轮询间隔毫秒数（仅接受正有限数） */
+  pollingInterval?: number;
   /** 响应式依赖自动刷新源 */
   refreshDeps?: WatchSource<unknown> | WatchSource<unknown>[];
-  /** 轮询间隔（毫秒） */
-  pollingInterval?: number;
+  /** 并发时是否取消并丢弃前序未决请求 @default true */
+  cancelPrevious?: boolean;
+  /** 初始默认数据 */
+  initialData?: TData;
   /** 请求成功回调 */
   onSuccess?: (data: TData, params: TParams) => void;
   /** 请求异常回调 */
-  onError?: (error: BusinessException, params: TParams) => void;
+  onError?: (error: BusinessException | unknown, params: TParams) => void;
+  /** 请求结束回调 */
+  onFinally?: (params: TParams) => void;
 }
 
 export interface UseRequestResult<TData, TParams extends unknown[]> {
-  loading: Readonly<Ref<boolean>>;
-  data: Readonly<Ref<TData | undefined>>;
-  error: Readonly<Ref<BusinessException | null>>;
-  run: (...params: TParams) => Promise<TData>;
-  refresh: () => Promise<TData>;
-  mutate: (mutator: TData | ((prev: TData | undefined) => TData | undefined)) => void;
+  data: DeepReadonly<Ref<TData | undefined>>;
+  loading: DeepReadonly<Ref<boolean>>;
+  error: DeepReadonly<Ref<BusinessException | unknown>>;
+  params: DeepReadonly<Ref<TParams | []>>;
+  run: (...args: TParams) => Promise<TData | undefined>;
+  runAsync: (...args: TParams) => Promise<TData>;
+  refresh: () => Promise<TData | undefined>;
+  refreshAsync: () => Promise<TData>;
+  mutate: (updater: TData | ((prev: TData | undefined) => TData | undefined)) => void;
   cancel: () => void;
 }
 ```
@@ -436,6 +457,72 @@ const deptRequest = useRequest(() => fetchUsersByDept(activeDeptId.value), {
 #### 核心机制与生产边界说明
 
 - **不可变单向流**：`mutate` 接受当前数据的副本并返回新实体，内部通过不可变对象替换触发 Vue 响应式更新，杜绝深层属性直接突变导致的脏状态残留。
+
+---
+
+### 4.3 通用异步任务轮询与渐进退避状态机 (useAsyncTask)
+
+提供业务中立的“提交 (`submit`) / 断点接管 (`attach`) ➔ 渐进退避轮询 (`[1000, 2000, 5000]ms`) ➔ 终态自停 / `isFailed` 失败判定 / 页面不可见暂停与回前台校准 ➔ 物理取消 (`cancel`) 与作用域销毁清理”完整闭环。
+
+#### 专属 TypeScript 契约片段
+
+```ts
+export type AsyncTaskBackoffStrategy =
+  number | readonly number[] | AsyncTaskExponentialBackoff | ((attempt: number) => number);
+
+export interface UseAsyncTaskOptions<
+  TTask,
+  TTaskId = string,
+  TSubmitArgs extends unknown[] = [],
+  TStatus extends string = string,
+> {
+  submitFn?: (...args: TSubmitArgs) => Promise<TTaskId>;
+  pollFn: (taskId: TTaskId, signal: AbortSignal, ctx: AsyncTaskPollContext) => Promise<TTask>;
+  cancelFn?: (taskId: TTaskId) => Promise<void> | void;
+  stopWhen: (task: TTask) => boolean;
+  isFailed?: (task: TTask) => boolean;
+  getProgress?: (task: TTask) => number;
+  getStatus?: (task: TTask) => TStatus;
+  backoff?: AsyncTaskBackoffStrategy;
+  maxInterval?: number;
+  immediatePoll?: MaybeRefOrGetter<boolean>;
+  pauseWhenHidden?: MaybeRefOrGetter<boolean>;
+  maxConsecutiveErrors?: MaybeRefOrGetter<number>;
+}
+
+export const DEFAULT_ASYNC_TASK_BACKOFF: readonly number[]; // [1000, 2000, 5000]
+export const DEFAULT_ASYNC_TASK_MAX_INTERVAL: number; // 30000
+export function resolveAsyncTaskBackoffDelay(
+  strategy: AsyncTaskBackoffStrategy,
+  attempt: number,
+  maxInterval?: number,
+): number;
+```
+
+#### 实战业务代码示例 (AsyncTaskDemo.vue)
+
+```ts
+import { useAsyncTask } from '@atengk/vue';
+
+const task = useAsyncTask({
+  backoff: [400, 700, 1000],
+  submitFn: async (name: string) => await submitExportJob(name),
+  pollFn: async (id, signal) => await fetchJobStatus(id, signal),
+  cancelFn: async id => await cancelJob(id),
+  stopWhen: snapshot => snapshot.state === 'DONE',
+  isFailed: snapshot => snapshot.state === 'FAILED',
+  getProgress: snapshot => snapshot.percent,
+  getStatus: snapshot => snapshot.state,
+});
+
+await task.submit('年度报表');
+```
+
+#### 核心机制与生产边界说明
+
+- **退避策略预编译与 Fail-Fast**：配置阶段一次性校验并编译固定间隔、阶段数组、指数退避或自定义策略函数，拦截非正或非有限数值。
+- **后台失焦暂停与回前台补偿**：监听 `document.visibilitychange`，标签页隐藏时暂停定时器，恢复可见后立即拉取校准。
+- **作用域卸载安全**：`tryOnScopeDispose` 中止在途轮询并清理定时器，但**不会误触发远端 `cancelFn`**，避免切页导致后台导出任务被误取消。
 
 ---
 
@@ -682,16 +769,21 @@ const onInput = (keyword: string) => {
 #### 专属 TypeScript 契约片段
 
 ```ts
-export interface UseIdempotentOptions {
-  /** 互斥锁超时时间（毫秒），超时后自动释放防止死锁 @default 10000 */
-  timeout?: number;
-  /** 重复触发被拦截时的告警回调 */
-  onDuplicate?: () => void;
+export interface UseIdempotentOptions<TResult = unknown, TArgs extends unknown[] = unknown[]> {
+  /** 互斥锁超时时间（毫秒，支持 MaybeRefOrGetter；仅正有限数生效，未设置则不自动超时） */
+  timeout?: MaybeRefOrGetter<number | undefined>;
+  /** 并发调用被互斥锁拦截时的回调 */
+  onBlocked?: (args: TArgs) => void;
+  onSuccess?: (result: TResult, args: TArgs) => void;
+  onError?: (error: unknown, args: TArgs) => void;
+  onFinally?: (args: TArgs) => void;
 }
 
-export interface UseIdempotentResult<TArgs extends unknown[], TResult> {
-  executing: Readonly<Ref<boolean>>;
+export interface UseIdempotentResult<TResult, TArgs extends unknown[]> {
+  executing: DeepReadonly<Ref<boolean>>;
+  error: DeepReadonly<Ref<unknown>>;
   run: (...args: TArgs) => Promise<TResult | undefined>;
+  runAsync: (...args: TArgs) => Promise<TResult>;
   unlock: () => void;
 }
 ```
@@ -708,7 +800,7 @@ const submitOrder = async (orderId: string) => {
 
 const { executing, run: handlePay } = useIdempotent(submitOrder, {
   timeout: 5000,
-  onDuplicate: () => {
+  onBlocked: () => {
     alert('正在处理中，请勿重复点击！');
   },
 });
@@ -887,13 +979,26 @@ const { tenantId, setTenantId } = useTenant();
 ```ts
 export interface UseExcelOptions {
   httpClient?: HttpClient;
-  onSuccess?: (filename: string) => void;
-  onError?: (error: BusinessException) => void;
+  defaultFilename?: string;
+  defaultFeedbackFilename?: string;
+  revokeDelay?: number;
+  onSuccess?: (blob: Blob, filename: string) => void;
+  onError?: (error: unknown) => void;
+  onFinally?: () => void;
 }
 
 export interface UseExcelResult {
-  exporting: Readonly<Ref<boolean>>;
-  exportExcel: (url: string, params?: unknown, filename?: string) => Promise<boolean>;
+  exporting: DeepReadonly<Ref<boolean>>;
+  error: DeepReadonly<Ref<unknown>>;
+  exportExcel: (
+    target: UseExcelRequestTarget,
+    filenameOrOptions?: string | UseExcelActionOptions,
+  ) => Promise<string>;
+  downloadFeedback: (
+    target: UseExcelRequestTarget | Blob,
+    filenameOrOptions?: string | UseExcelActionOptions,
+  ) => Promise<string>;
+  abort: () => void;
 }
 ```
 
@@ -904,12 +1009,12 @@ export interface UseExcelResult {
 import { useExcel } from '@atengk/vue';
 
 const { exporting, exportExcel } = useExcel({
-  onSuccess: filename => alert(`导出成功: ${filename}`),
-  onError: err => alert(`导出失败: ${err.message}`),
+  onSuccess: (_blob, filename) => alert(`导出成功: ${filename}`),
+  onError: err => alert(`导出失败: ${String(err)}`),
 });
 
 const onExport = () => {
-  exportExcel('/api/finance/monthly-ledger/export', { month: '2026-10' });
+  exportExcel('/api/finance/monthly-ledger/export', { params: { month: '2026-10' } });
 };
 </script>
 
@@ -934,21 +1039,34 @@ const onExport = () => {
 #### 专属 TypeScript 契约片段
 
 ```ts
-export interface UseUploadOptions {
-  uploadUrl: string;
+export interface UseUploadOptions<T = unknown> {
   chunkSize?: number; // 分片大小（字节）默认 5MB
   concurrency?: number; // 最大并发连接数 默认 3
-  onSuccess?: (response: unknown) => void;
+  maxRetries?: number; // 单片最大重试次数 默认 3
+  retryDelay?: number; // 单片重试基础延迟 默认 1000ms
+  uploadChunk: (chunk: UploadChunkItem<T>, signal?: AbortSignal) => Promise<T>;
+  onProgress?: (progress: number, loadedBytes: number, totalBytes: number) => void;
+  onChunkSuccess?: (chunk: UploadChunkItem<T>, result: T) => void;
+  onChunkError?: (chunk: UploadChunkItem<T>, error: unknown) => void;
+  onSuccess?: (results: UploadChunkResult<T>[]) => void;
   onError?: (error: unknown) => void;
+  onStatusChange?: (status: UploadStatus) => void;
 }
 
-export interface UseUploadResult {
-  uploading: Readonly<Ref<boolean>>;
-  progress: Readonly<Ref<number>>; // 0~100 单调递增
-  upload: (file: File) => Promise<void>;
+export interface UseUploadResult<T = unknown> {
+  status: DeepReadonly<Ref<UploadStatus>>;
+  uploading: DeepReadonly<Ref<boolean>>;
+  progress: DeepReadonly<Ref<number>>; // 0~100 单调递增
+  loadedBytes: DeepReadonly<Ref<number>>;
+  totalBytes: DeepReadonly<Ref<number>>;
+  chunks: DeepReadonly<Ref<UploadChunkItem<T>[]>>;
+  error: DeepReadonly<Ref<unknown>>;
+  upload: (file: File | Blob) => Promise<UploadChunkResult<T>[]>;
   pause: () => void;
-  resume: () => Promise<void>;
+  resume: () => Promise<UploadChunkResult<T>[]>;
   cancel: () => void;
+  abort: () => void;
+  reset: () => void;
 }
 ```
 
@@ -959,9 +1077,15 @@ export interface UseUploadResult {
 import { useUpload } from '@atengk/vue';
 
 const { uploading, progress, upload, pause, cancel } = useUpload({
-  uploadUrl: '/api/files/chunk-upload',
   chunkSize: 5 * 1024 * 1024, // 5MB 分片
   concurrency: 3, // 受控 3 并发
+  uploadChunk: async (item, signal) => {
+    const form = new FormData();
+    form.append('chunk', item.chunk);
+    form.append('index', String(item.index));
+    const res = await fetch('/api/files/chunk-upload', { method: 'POST', body: form, signal });
+    return res.json();
+  },
 });
 
 const onFileChange = (e: Event) => {
@@ -1000,19 +1124,30 @@ const onFileChange = (e: Event) => {
 
 ```ts
 export interface UseStreamOptions {
-  method?: 'GET' | 'POST';
-  body?: unknown;
+  streamClient?: StreamClient;
+  method?: string;
   headers?: Record<string, string>;
-  onMessage?: (event: SseEvent) => void;
+  body?: MaybeRefOrGetter<unknown>;
+  sse?: boolean;
+  autoConnect?: boolean;
+  autoStart?: boolean;
+  reconnect?: boolean;
+  maxRetries?: number;
+  retryDelay?: number;
+  onMessage?: (data: string, event?: SseEvent) => void;
   onError?: (error: unknown) => void;
-  onFinish?: () => void;
+  onDone?: (fullText: string) => void;
 }
 
 export interface UseStreamResult {
-  streaming: Readonly<Ref<boolean>>;
-  text: Readonly<Ref<string>>;
-  start: () => Promise<void>;
+  text: DeepReadonly<Ref<string>>;
+  isStreaming: DeepReadonly<Ref<boolean>>;
+  event: DeepReadonly<Ref<SseEvent | undefined>>;
+  error: DeepReadonly<Ref<unknown>>;
+  start: (overrideOptions?: Partial<StreamRequestOptions>) => Promise<string>;
+  abort: () => void;
   stop: () => void;
+  reset: () => void;
 }
 ```
 
@@ -1022,7 +1157,7 @@ export interface UseStreamResult {
 <script setup lang="ts">
 import { useStream } from '@atengk/vue';
 
-const { streaming, text, start, stop } = useStream('/api/ai/diagnose/stream', {
+const { isStreaming, text, start, stop } = useStream('/api/ai/diagnose/stream', {
   method: 'POST',
   body: { prompt: '分析当前微服务集群实时性能瓶颈' },
 });
@@ -1030,12 +1165,12 @@ const { streaming, text, start, stop } = useStream('/api/ai/diagnose/stream', {
 
 <template>
   <div>
-    <button :disabled="streaming" @click="start">开始 AI 诊断问答</button>
-    <button :disabled="!streaming" @click="stop">中断生成</button>
+    <button :disabled="isStreaming" @click="start()">开始 AI 诊断问答</button>
+    <button :disabled="!isStreaming" @click="stop">中断生成</button>
 
     <div class="typewriter-output">
       <p>{{ text }}</p>
-      <span v-if="streaming" class="cursor">|</span>
+      <span v-if="isStreaming" class="cursor">|</span>
     </div>
   </div>
 </template>
@@ -1224,14 +1359,20 @@ export interface UseTabsNavReturn {
   tabs: Ref<TabItem[]>;
   activeKey: Ref<string>;
   cachedViews: ComputedRef<string[]>; // 传递给 <KeepAlive :include="cachedViews">
+  isMaximized: Ref<boolean>;
+  refreshingKey: Ref<string | null>;
   openTab: (tab: TabItem) => void;
   closeTab: (key: string) => void;
   closeOthers: (key?: string) => void;
   closeLeft: (key?: string) => void;
   closeRight: (key?: string) => void;
   closeAll: () => void;
-  refreshTab: (key?: string) => Promise<void>;
+  moveTab: (fromIndex: number, toIndex: number) => void;
   pinTab: (key: string, pinned?: boolean) => void;
+  refreshTab: (key?: string) => Promise<void>;
+  setTabs: (newTabs: TabItem[]) => void;
+  setActiveKey: (key: string) => void;
+  toggleMaximize: (val?: boolean) => void;
 }
 ```
 
@@ -1296,6 +1437,8 @@ export interface AtengVueOptions {
   onError?: (error: BusinessException | unknown) => void;
   autoConnectStream?: boolean;
   autoConnectWebSocket?: boolean;
+  locale?: MaybeRefOrGetter<string | undefined>;
+  onLocaleChange?: (locale: string) => void;
 }
 
 export interface AtengVueContext {
@@ -1307,6 +1450,8 @@ export interface AtengVueContext {
   onError?: (error: BusinessException | unknown) => void;
   autoConnectStream: boolean;
   autoConnectWebSocket: boolean;
+  locale?: Readonly<Ref<string | undefined>>;
+  setLocale?: (locale: string) => void;
 }
 
 // 1.1 鉴权状态机
@@ -1319,10 +1464,16 @@ export interface UseAuthOptions {
 export interface UseRequestOptions<TData, TParams extends unknown[]> {
   manual?: boolean;
   defaultParams?: TParams;
-  refreshDeps?: WatchSource<unknown> | WatchSource<unknown>[];
+  ready?: MaybeRefOrGetter<boolean>;
+  debounceInterval?: number;
+  throttleInterval?: number;
   pollingInterval?: number;
+  refreshDeps?: WatchSource<unknown> | WatchSource<unknown>[];
+  cancelPrevious?: boolean;
+  initialData?: TData;
   onSuccess?: (data: TData, params: TParams) => void;
-  onError?: (error: BusinessException, params: TParams) => void;
+  onError?: (error: BusinessException | unknown, params: TParams) => void;
+  onFinally?: (params: TParams) => void;
 }
 
 // 3. 契约分页状态机
@@ -1347,9 +1498,12 @@ export interface UseLatestOptions<TResult> {
 }
 
 // 6. 防刷防重互斥锁
-export interface UseIdempotentOptions {
-  timeout?: number;
-  onDuplicate?: () => void;
+export interface UseIdempotentOptions<TResult = unknown, TArgs extends unknown[] = unknown[]> {
+  timeout?: MaybeRefOrGetter<number | undefined>;
+  onBlocked?: (args: TArgs) => void;
+  onSuccess?: (result: TResult, args: TArgs) => void;
+  onError?: (error: unknown, args: TArgs) => void;
+  onFinally?: (args: TArgs) => void;
 }
 
 // 7. 防闪烁时序状态机

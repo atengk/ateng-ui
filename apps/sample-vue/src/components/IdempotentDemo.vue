@@ -79,7 +79,7 @@ const clearStats = () => {
 
 <template>
   <section class="card">
-    <h2>7. 前端提交防刷与幂等互斥锁自验 (useIdempotent)</h2>
+    <h2>8. 前端提交防刷与幂等互斥锁自验 (useIdempotent)</h2>
     <p class="desc">
       针对按钮点击、表单提交、支付扣款等高风险写操作场景，提供前端执行中互斥锁
       <code>executing</code>

@@ -149,4 +149,19 @@ describe('useAntiFlicker', () => {
     // 定时器已被销毁，isPending 不会被异步翻转
     expect(isPending.value).toBe(false);
   });
+
+  it('边界防御：脱离 effectScope 调用不告警且非有限 delay/minDuration 安全归零', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const active = ref(false);
+    const isPending = useAntiFlicker(active, {
+      delay: Number.NaN,
+      minDuration: Number.POSITIVE_INFINITY,
+    });
+
+    expect(warnSpy).not.toHaveBeenCalled();
+    active.value = true;
+    expect(isPending.value).toBe(true);
+    active.value = false;
+    expect(isPending.value).toBe(false);
+  });
 });

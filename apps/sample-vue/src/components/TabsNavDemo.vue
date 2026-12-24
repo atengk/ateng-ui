@@ -12,31 +12,40 @@ import { ref } from 'vue';
 import { useTabsNav } from '@atengk/vue';
 
 // 初始化多标签页状态机（设定上限 maxTabs: 5 测试 FIFO 自动淘汰）
-const { tabs, activeKey, cachedViews, openTab, closeTab, closeOthers, closeAll, refreshTab } =
-  useTabsNav({
-    defaultActiveKey: '/workbench',
-    defaultTabs: [
-      {
-        key: '/workbench',
-        title: '工作台首页',
-        affix: true,
-        componentName: 'WorkbenchView',
-      },
-      {
-        key: '/product/sku',
-        title: '商品中心',
-        closable: true,
-        componentName: 'ProductSkuView',
-      },
-      {
-        key: '/order/audit',
-        title: '订单审核',
-        closable: true,
-        componentName: 'OrderAuditView',
-      },
-    ],
-    maxTabs: 5,
-  });
+const {
+  tabs,
+  activeKey,
+  cachedViews,
+  openTab,
+  closeTab,
+  closeOthers,
+  closeAll,
+  refreshTab,
+  setActiveKey,
+} = useTabsNav({
+  defaultActiveKey: '/workbench',
+  defaultTabs: [
+    {
+      key: '/workbench',
+      title: '工作台首页',
+      affix: true,
+      componentName: 'WorkbenchView',
+    },
+    {
+      key: '/product/sku',
+      title: '商品中心',
+      closable: true,
+      componentName: 'ProductSkuView',
+    },
+    {
+      key: '/order/audit',
+      title: '订单审核',
+      closable: true,
+      componentName: 'OrderAuditView',
+    },
+  ],
+  maxTabs: 5,
+});
 
 const refreshMsg = ref('');
 const handleRefresh = async () => {
@@ -75,7 +84,7 @@ const candidateTabs = [
 
 <template>
   <section id="card-tabs-nav" class="card">
-    <h2>13. 多标签页与 KeepAlive 缓存状态机自验 (useTabsNav)</h2>
+    <h2>15. 多标签页与 KeepAlive 缓存状态机自验 (useTabsNav)</h2>
     <p class="desc">
       验证无头响应式标签调度、Affix 固钉保护（不可关闭）、容量超限 FIFO 自动淘汰与 KeepAlive
       视图白名单 (cachedViews) 自动同步。
@@ -88,7 +97,7 @@ const candidateTabs = [
           v-for="tab in tabs"
           :key="tab.key"
           :class="['tab-pill', { 'tab-active': tab.key === activeKey }]"
-          @click="activeKey = tab.key"
+          @click="setActiveKey(tab.key)"
         >
           <span v-if="tab.affix" class="affix-icon">📌</span>
           {{ tab.title }}

@@ -145,6 +145,10 @@ describe('useAuth & useTenant', () => {
       expect(auth.hasPermission(['order:refund:view', 'order:refund:edit'], 'every')).toBe(false);
       expect(auth.hasPermission(['order:refund:view', 'order:pay:view'], 'every')).toBe(true);
 
+      // 6. 空字符串权限规则与空目标绝不误匹配放行
+      auth.setPermissions(['']);
+      expect(auth.hasPermission('')).toBe(false);
+
       scope.stop();
     });
 

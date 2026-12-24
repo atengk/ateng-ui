@@ -78,6 +78,9 @@ function getOrCreateAuthState<TUser>(manager: AuthManager): AuthInternalState<TU
  * @returns 是否匹配通过
  */
 export function matchSinglePermission(owned: string, target: string): boolean {
+  if (!owned || !target) {
+    return false;
+  }
   if (owned === '*' || owned === '*:*:*' || owned === target) {
     return true;
   }

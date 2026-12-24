@@ -29,6 +29,17 @@ import type {
 } from './types';
 
 /**
+ * 规范化正整数分页参数（页码 / 每页条数），拦截 NaN、Infinity 与非正数。
+ */
+function normalizePositiveInt(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return fallback;
+  }
+  const floored = Math.floor(raw);
+  return floored >= 1 ? floored : fallback;
+}
+
+/**
  * 规范化多字段排序规则列表，过滤空白字段并生成防御性副本。
  */
 function normalizeSorts(raw?: SortItem[] | null): SortItem[] {
@@ -75,9 +86,14 @@ export function usePagination<TItem, TParams extends PageQuery = PageQuery>(
   const resolvedDefaultParams = toValue(options.defaultParams);
   const resolvedDefaultSorts = toValue(options.defaultSorts);
 
-  const initialCurrent = Math.max(1, resolvedDefaultCurrent ?? resolvedDefaultParams?.current ?? 1);
-  const initialSize =
-    resolvedDefaultSize ?? resolvedDefaultParams?.size ?? globalConfig.defaultSize ?? 10;
+  const initialCurrent = normalizePositiveInt(
+    resolvedDefaultCurrent ?? resolvedDefaultParams?.current,
+    1,
+  );
+  const initialSize = normalizePositiveInt(
+    resolvedDefaultSize ?? resolvedDefaultParams?.size,
+    normalizePositiveInt(globalConfig.defaultSize, 10),
+  );
   const initialSorts = normalizeSorts(resolvedDefaultSorts ?? resolvedDefaultParams?.sorts);
   const initialExtraParams = { ...(resolvedDefaultParams || {}) } as Partial<TParams>;
 
@@ -114,10 +130,10 @@ export function usePagination<TItem, TParams extends PageQuery = PageQuery>(
   const applyOverrideParams = (override?: Partial<TParams>): void => {
     if (!override) return;
     if (override.current !== undefined) {
-      current.value = Math.max(1, Math.floor(override.current));
+      current.value = normalizePositiveInt(override.current, 1);
     }
     if (override.size !== undefined) {
-      size.value = Math.max(1, Math.floor(override.size));
+      size.value = normalizePositiveInt(override.size, initialSize);
     }
     if ('sorts' in override) {
       sorts.value = normalizeSorts(override.sorts);
@@ -138,7 +154,7 @@ export function usePagination<TItem, TParams extends PageQuery = PageQuery>(
       // 空安全硬性保底：无论服务端返回 null、undefined 还是缺少 records 属性，100% 保底返回 []
       const safeRecords = Array.isArray(res?.records) ? res.records : [];
       const safeTotal =
-        typeof res?.total === 'number' && !Number.isNaN(res.total) && res.total >= 0
+        typeof res?.total === 'number' && Number.isFinite(res.total) && res.total >= 0
           ? res.total
           : safeRecords.length;
 
@@ -183,7 +199,7 @@ export function usePagination<TItem, TParams extends PageQuery = PageQuery>(
    * 翻页动作：修改 current 并发起请求。
    */
   const changePage = (page: number): Promise<PageResult<TItem> | undefined> => {
-    const safePage = Math.max(1, Math.floor(page || 1));
+    const safePage = normalizePositiveInt(page, 1);
     current.value = safePage;
     return request.run(buildCurrentParams({ current: safePage } as Partial<TParams>));
   };
@@ -192,7 +208,7 @@ export function usePagination<TItem, TParams extends PageQuery = PageQuery>(
    * 修改每页条数动作：更新 size，将 current 归 1 并重新发起请求。
    */
   const changePageSize = (nextSize: number): Promise<PageResult<TItem> | undefined> => {
-    const safeSize = Math.max(1, Math.floor(nextSize || 10));
+    const safeSize = normalizePositiveInt(nextSize, 10);
     size.value = safeSize;
     current.value = 1;
     return request.run(buildCurrentParams({ current: 1, size: safeSize } as Partial<TParams>));

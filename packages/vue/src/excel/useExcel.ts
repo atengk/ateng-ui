@@ -139,6 +139,9 @@ export function useExcel(options: UseExcelOptions = {}): UseExcelResult {
         rawDisposition = extracted.disposition;
       } else if (typeof target === 'function') {
         const result = await (target as () => Promise<unknown>)();
+        if (activeAbortController !== abortController) {
+          return '';
+        }
         const extracted = extractBlobAndDisposition(result);
         blob = extracted.blob;
         rawDisposition = extracted.disposition;
@@ -174,6 +177,9 @@ export function useExcel(options: UseExcelOptions = {}): UseExcelResult {
         }
 
         const response = await client.request(requestConfig);
+        if (activeAbortController !== abortController) {
+          return '';
+        }
         const extracted = extractBlobAndDisposition(response);
         blob = extracted.blob;
         rawDisposition = extracted.disposition;
@@ -182,6 +188,9 @@ export function useExcel(options: UseExcelOptions = {}): UseExcelResult {
       // 3. Blob-JSON 双态异常校验防御（防御未经过拦截器解包的裸错误流）
       const blobContentType = blob && 'type' in blob ? (blob as Blob).type : undefined;
       await checkBlobForJsonError(blob, blobContentType, 200);
+      if (activeAbortController !== abortController) {
+        return '';
+      }
 
       // 4. 三级文件名决策树 (Explicit Param > RFC 5987 Header > Fallback)
       const explicitFilename = actionOpts.filename || targetSpecifiedFilename || undefined;

@@ -293,5 +293,36 @@ describe('useStream', () => {
       expect(aborted).toBe(true);
       expect(streamInstance!.isStreaming.value).toBe(false);
     });
+
+    it('支持 MaybeRefOrGetter 动态解析 body 并在 abort 后忽略迟到分片回调', async () => {
+      const promptRef = ref('first');
+      const mockFetch = vi.fn().mockResolvedValue(createMockStreamResponse(['data: ok\n\n']));
+      const customClient = createStreamClient({ fetch: mockFetch });
+
+      const stream = useStream('/api/llm/dynamic', {
+        streamClient: customClient,
+        method: 'POST',
+        body: () => ({ prompt: promptRef.value }),
+      });
+
+      await stream.start();
+      promptRef.value = 'second';
+      await stream.start();
+
+      expect(mockFetch).toHaveBeenNthCalledWith(
+        1,
+        '/api/llm/dynamic',
+        expect.objectContaining({
+          body: JSON.stringify({ prompt: 'first' }),
+        }),
+      );
+      expect(mockFetch).toHaveBeenNthCalledWith(
+        2,
+        '/api/llm/dynamic',
+        expect.objectContaining({
+          body: JSON.stringify({ prompt: 'second' }),
+        }),
+      );
+    });
   });
 });

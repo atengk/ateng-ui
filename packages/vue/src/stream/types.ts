@@ -5,7 +5,7 @@
  * @since 2026-10-21
  */
 
-import type { DeepReadonly, Ref } from 'vue';
+import type { DeepReadonly, MaybeRefOrGetter, Ref } from 'vue';
 import type { SseEvent, StreamClient, StreamRequestOptions } from '@atengk/core';
 
 /**
@@ -28,9 +28,9 @@ export interface UseStreamOptions {
   headers?: Record<string, string>;
 
   /**
-   * 请求体载荷（POST 等请求场景）。
+   * 请求体载荷（POST 等请求场景，支持静态值、Ref 或 Getter 动态解析）。
    */
-  body?: unknown;
+  body?: MaybeRefOrGetter<unknown>;
 
   /**
    * 是否按 SSE 规范逐行解析事件。

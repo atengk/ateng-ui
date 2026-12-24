@@ -39,7 +39,7 @@ const triggerRequest = (duration: number, desc: string) => {
 
 <template>
   <section id="card-anti-flicker" class="card">
-    <h2>12. 视觉防抖时序状态机自验 (useAntiFlicker)</h2>
+    <h2>14. 视觉防抖时序状态机自验 (useAntiFlicker)</h2>
     <p class="desc">
       测试 150ms 静默延迟（耗时 &lt; 150ms 加载不露头）与 300ms
       最小展示期（突破阈值后保证平滑展示，彻底根绝 1 帧闪烁震颤）。

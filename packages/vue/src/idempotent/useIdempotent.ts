@@ -73,10 +73,10 @@ export function useIdempotent<TResult, TArgs extends unknown[] = []>(
     error.value = undefined;
     const seq = ++currentSeq;
 
-    // 调度安全超时自动释放
+    // 调度安全超时自动释放（拦截 Infinity 防止 setTimeout 溢出 32 位整型立即触发解锁）
     clearTimer();
     const timeoutMs = toValue(options.timeout);
-    if (timeoutMs && timeoutMs > 0) {
+    if (typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0) {
       timeoutTimer = setTimeout(() => {
         if (seq === currentSeq) {
           unlock();

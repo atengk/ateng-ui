@@ -431,5 +431,31 @@ describe('useExcel', () => {
 
       scope.stop();
     });
+
+    it('should not download file when an in-flight export is aborted before resolving', async () => {
+      let resolveExport!: (value: Blob) => void;
+      const scope = effectScope();
+      let result!: ReturnType<typeof useExcel>;
+
+      scope.run(() => {
+        result = useExcel();
+      });
+
+      const pending = result.exportExcel(
+        () =>
+          new Promise<Blob>(resolve => {
+            resolveExport = resolve;
+          }),
+      );
+      result.abort();
+
+      resolveExport(new Blob(['stale-excel']));
+      const filename = await pending;
+
+      expect(filename).toBe('');
+      expect(createdObjectUrls.length).toBe(0);
+
+      scope.stop();
+    });
   });
 });

@@ -143,7 +143,7 @@ const clearLogs = (): void => {
 
 <template>
   <section class="card">
-    <h2>8. Fesod 流式 Excel 导出与批注回写自验 (useExcel)</h2>
+    <h2>10. Fesod 流式 Excel 导出与批注回写自验 (useExcel)</h2>
     <p class="desc">
       支持流式 Excel 导出、RFC 5987 / UTF-8 中文文件名双向解析、Blob-JSON
       双态异常精准识别（绝不下载损坏伪文件）、以及 Fesod

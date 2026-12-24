@@ -124,7 +124,7 @@ const clearLogs = () => {
 
 <template>
   <section class="card">
-    <h2>5. 异步时序竞态双重防御自验 (useLatest)</h2>
+    <h2>7. 异步时序竞态双重防御自验 (useLatest)</h2>
     <p class="desc">
       采用“物理中断 +
       逻辑过期”双重协同防御机制：后发快请求到达时，即使先发慢请求稍后完成，其结果也将被确定性丢弃，彻底根绝数据时序倒挂脏写。

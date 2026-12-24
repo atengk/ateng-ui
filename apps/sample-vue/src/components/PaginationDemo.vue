@@ -188,7 +188,7 @@ const restoreNormal = () => {
 
 <template>
   <section class="card">
-    <h2>4. 契约分页状态机自验 (usePagination)</h2>
+    <h2>5. 契约分页状态机自验 (usePagination)</h2>
     <p class="desc">
       双向绑定标准
       <code>PageQuery</code>

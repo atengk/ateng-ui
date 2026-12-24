@@ -27,6 +27,7 @@ export function useDebounceFn<TArgs extends unknown[], TReturn = void>(
   fn: (...args: TArgs) => TReturn,
   delay: number = 200,
 ): ((...args: TArgs) => void) & { cancel: () => void } {
+  const safeDelay = Number.isFinite(delay) && delay > 0 ? delay : 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const cancel = () => {
@@ -41,7 +42,7 @@ export function useDebounceFn<TArgs extends unknown[], TReturn = void>(
     timer = setTimeout(() => {
       timer = null;
       fn(...args);
-    }, delay);
+    }, safeDelay);
   };
 
   debounced.cancel = cancel;
@@ -61,6 +62,7 @@ export function useThrottleFn<TArgs extends unknown[], TReturn = void>(
   fn: (...args: TArgs) => TReturn,
   interval: number = 200,
 ): ((...args: TArgs) => void) & { cancel: () => void } {
+  const safeInterval = Number.isFinite(interval) && interval > 0 ? interval : 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastTime = 0;
 
@@ -73,9 +75,9 @@ export function useThrottleFn<TArgs extends unknown[], TReturn = void>(
 
   const throttled = (...args: TArgs) => {
     const now = Date.now();
-    const remaining = interval - (now - lastTime);
+    const remaining = safeInterval - (now - lastTime);
 
-    if (remaining <= 0 || remaining > interval) {
+    if (remaining <= 0 || remaining > safeInterval) {
       cancel();
       lastTime = now;
       fn(...args);

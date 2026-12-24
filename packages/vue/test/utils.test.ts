@@ -189,5 +189,20 @@ describe('utils: lifecycle & timing', () => {
       scope.stop();
       vi.advanceTimersByTime(300);
     });
+
+    it('should clamp non-finite delay and interval safely to 0', () => {
+      const debouncedFn = vi.fn();
+      const throttledFn = vi.fn();
+
+      const debounced = useDebounceFn(debouncedFn, Number.POSITIVE_INFINITY);
+      debounced('ok');
+      vi.advanceTimersByTime(0);
+      expect(debouncedFn).toHaveBeenCalledWith('ok');
+
+      const throttled = useThrottleFn(throttledFn, Number.NaN);
+      throttled('a');
+      throttled('b');
+      expect(throttledFn).toHaveBeenCalledTimes(2);
+    });
   });
 });

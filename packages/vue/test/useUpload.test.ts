@@ -379,5 +379,32 @@ describe('useUpload', () => {
       expect(aborted).toBe(true);
       expect(uploadInstance!.status.value).toBe('canceled');
     });
+
+    it('在途上传未完成时提交 0 字节文件应先取消旧任务并重置错误态', async () => {
+      let aborted = false;
+      const upload = useUpload({
+        chunkSize: 1024 * 1024,
+        uploadChunk: async (_chunk, signal) => {
+          await new Promise<void>((_resolve, reject) => {
+            signal?.addEventListener('abort', () => {
+              aborted = true;
+              reject(new Error('Aborted by empty upload'));
+            });
+          });
+          return true;
+        },
+      });
+
+      const pending = upload.upload(createDummyBlob(1024 * 1024));
+      pending.catch(() => {});
+      expect(upload.uploading.value).toBe(true);
+
+      const emptyResults = await upload.upload(createDummyBlob(0));
+      expect(aborted).toBe(true);
+      expect(emptyResults).toEqual([]);
+      expect(upload.status.value).toBe('success');
+      expect(upload.progress.value).toBe(100);
+      expect(upload.error.value).toBeUndefined();
+    });
   });
 });

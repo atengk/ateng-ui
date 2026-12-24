@@ -56,9 +56,12 @@ export function useRequest<TData, TParams extends unknown[] = []>(
     }
   };
 
+  const isValidPositiveMs = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+
   const schedulePoll = () => {
     stopPolling();
-    if (options.pollingInterval && options.pollingInterval > 0) {
+    if (isValidPositiveMs(options.pollingInterval)) {
       pollTimer = setTimeout(() => {
         execute(...(params.value as TParams)).catch(() => {});
       }, options.pollingInterval);
@@ -113,14 +116,14 @@ export function useRequest<TData, TParams extends unknown[] = []>(
 
   // 3. 构建防抖与节流包装器
   let debouncedRun: (((...args: TParams) => void) & { cancel: () => void }) | null = null;
-  if (options.debounceInterval && options.debounceInterval > 0) {
+  if (isValidPositiveMs(options.debounceInterval)) {
     debouncedRun = useDebounceFn((...args: TParams) => {
       execute(...args).catch(() => {});
     }, options.debounceInterval);
   }
 
   let throttledRun: (((...args: TParams) => void) & { cancel: () => void }) | null = null;
-  if (options.throttleInterval && options.throttleInterval > 0) {
+  if (isValidPositiveMs(options.throttleInterval)) {
     throttledRun = useThrottleFn((...args: TParams) => {
       execute(...args).catch(() => {});
     }, options.throttleInterval);

@@ -10,7 +10,7 @@ import * as VueModule from '../src/index';
 
 describe('@atengk/vue 顶级具名导出收敛', () => {
   it('应正确导出模块基线版本标识', () => {
-    expect(VueModule.VERSION).toBe('0.1.0');
+    expect(VueModule.VERSION).toBe('1.2.0');
   });
 
   it('应纯声明式导出全部核心 Composables 与退避工具', () => {

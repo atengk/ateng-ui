@@ -11,6 +11,7 @@ import { VERSION as CORE_PKG_VERSION } from '@atengk/core';
 import ConfigDemo from './components/ConfigDemo.vue';
 import UtilsDemo from './components/UtilsDemo.vue';
 import RequestDemo from './components/RequestDemo.vue';
+import AsyncTaskDemo from './components/AsyncTaskDemo.vue';
 import PaginationDemo from './components/PaginationDemo.vue';
 import SelectionDemo from './components/SelectionDemo.vue';
 import LatestDemo from './components/LatestDemo.vue';
@@ -25,7 +26,7 @@ import TabsNavDemo from './components/TabsNavDemo.vue';
 
 const navList = [
   { id: 'domain-context', title: '1. 上下文与微工具' },
-  { id: 'domain-request', title: '2. 请求状态机' },
+  { id: 'domain-request', title: '2. 请求与任务' },
   { id: 'domain-pagination', title: '3. 分页与多选' },
   { id: 'domain-anti-race', title: '4. 竞态与防刷' },
   { id: 'domain-auth-tenant', title: '5. 鉴权与租户' },
@@ -57,7 +58,7 @@ const scrollTo = (id: string) => {
     </header>
 
     <div id="domain-context"><ConfigDemo /><UtilsDemo /></div>
-    <div id="domain-request"><RequestDemo /></div>
+    <div id="domain-request"><RequestDemo /><AsyncTaskDemo /></div>
     <div id="domain-pagination"><PaginationDemo /><SelectionDemo /></div>
     <div id="domain-anti-race"><LatestDemo /><IdempotentDemo /></div>
     <div id="domain-auth-tenant"><AuthTenantDemo /></div>

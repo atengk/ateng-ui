@@ -246,6 +246,11 @@ export function useUpload<T = unknown>(options: UseUploadOptions<T>): UseUploadR
       throw invalidErr;
     }
 
+    // 中断可能在途的前序请求（含空文件上传覆盖场景）
+    if (activeAbortController) {
+      cancel();
+    }
+
     // 空文件边界处理
     if (file.size === 0) {
       storedFile = file;
@@ -253,14 +258,10 @@ export function useUpload<T = unknown>(options: UseUploadOptions<T>): UseUploadR
       loadedBytes.value = 0;
       progress.value = 100;
       chunks.value = [];
+      error.value = undefined;
       setStatus('success');
       options.onSuccess?.([]);
       return [];
-    }
-
-    // 中断可能在途的前序请求
-    if (activeAbortController) {
-      cancel();
     }
 
     // 初始化文件与分片状态

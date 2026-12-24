@@ -408,4 +408,31 @@ describe('useTabsNav', () => {
     });
     scope.stop();
   });
+
+  it('should restore closable when unpinning an initially affix tab and ignore non-integer moveTab indices', () => {
+    const scope = effectScope();
+    scope.run(() => {
+      const { tabs, openTab, pinTab, moveTab } = useTabsNav({
+        defaultTabs: [
+          { key: '/home', title: 'Home', affix: true },
+          { key: '/page', title: 'Page' },
+        ],
+      });
+
+      expect(tabs.value[0]?.closable).toBeUndefined();
+      openTab({ key: '/pinned', title: 'Pinned', affix: true });
+      const pinned = tabs.value.find(t => t.key === '/pinned');
+      expect(pinned?.closable).toBe(false);
+
+      pinTab('/pinned', false);
+      expect(pinned?.affix).toBe(false);
+      expect(pinned?.closable).toBe(true);
+
+      const snapshot = tabs.value.map(t => t.key);
+      moveTab(Number.NaN, 1);
+      moveTab(1, 0.5);
+      expect(tabs.value.map(t => t.key)).toEqual(snapshot);
+    });
+    scope.stop();
+  });
 });

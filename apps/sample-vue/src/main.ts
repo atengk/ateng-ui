@@ -15,8 +15,8 @@ app.use(
   createAtengVue({
     defaultSize: 20,
     onError: err => {
-      // 全局捕获错误
-      console.warn('[sample-vue 全局捕获]', err);
+      // 全局捕获异常（预期演示异常使用 info 记录，避免污染浏览器告警面板）
+      console.info('[sample-vue 全局捕获]', err);
     },
   }),
 );

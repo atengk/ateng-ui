@@ -111,13 +111,17 @@ export function useStream(
         ...(options.headers ?? {}),
         ...(overrideOptions?.headers ?? {}),
       },
-      body: overrideOptions?.body ?? options.body,
+      body: overrideOptions?.body ?? toValue(options.body),
       sse: overrideOptions?.sse ?? options.sse ?? true,
       reconnect: overrideOptions?.reconnect ?? options.reconnect,
       maxRetries: overrideOptions?.maxRetries ?? options.maxRetries,
       retryDelay: overrideOptions?.retryDelay ?? options.retryDelay,
       signal: controller.signal,
       onMessage: (data: string, sseEvt?: SseEvent) => {
+        // 丢弃已中止或被新流替代的过期分片回调
+        if (activeAbortController !== controller) {
+          return;
+        }
         // 过滤标准大模型结束标识符 [DONE]
         if (data.trim() === '[DONE]') {
           return;

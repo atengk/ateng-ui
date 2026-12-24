@@ -218,7 +218,7 @@ const handleSimulateCrash = (): void => {
 
 <template>
   <section class="card">
-    <h2>11. WebSocket 全双工长连接心跳状态机自验 (useWebSocket)</h2>
+    <h2>13. WebSocket 全双工长连接心跳状态机自验 (useWebSocket)</h2>
     <p class="desc">
       响应式桥接
       WebSocketClient，提供连接状态机映射（CONNECTING/OPEN/CLOSING/CLOSED）、全双工数据帧收发、应用层双向心跳假死熔断、指数退避自动重连与离线缓冲。

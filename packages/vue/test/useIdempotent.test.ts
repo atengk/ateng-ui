@@ -275,5 +275,33 @@ describe('useIdempotent', () => {
 
       expect(result.executing.value).toBe(false);
     });
+
+    it('should ignore non-finite timeout so mutex does not unlock immediately', async () => {
+      let release!: () => void;
+      const actionFn = vi.fn(
+        () =>
+          new Promise<string>(resolve => {
+            release = () => resolve('done');
+          }),
+      );
+      const scope = effectScope();
+      let result!: ReturnType<typeof useIdempotent<string>>;
+
+      scope.run(() => {
+        result = useIdempotent(actionFn, { timeout: Number.POSITIVE_INFINITY });
+      });
+
+      const promise = result.run();
+      expect(result.executing.value).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(result.executing.value).toBe(true);
+
+      release();
+      await promise;
+      expect(result.executing.value).toBe(false);
+
+      scope.stop();
+    });
   });
 });

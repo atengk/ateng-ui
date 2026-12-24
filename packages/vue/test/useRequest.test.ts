@@ -438,5 +438,21 @@ describe('useRequest', () => {
 
       scope.stop();
     });
+
+    it('should ignore non-finite pollingInterval to prevent runaway 1ms timers', async () => {
+      const service = vi.fn(async () => 'ok');
+      const scope = effectScope();
+
+      scope.run(() => {
+        useRequest(service, {
+          pollingInterval: Number.POSITIVE_INFINITY,
+        });
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(service).toHaveBeenCalledTimes(1);
+
+      scope.stop();
+    });
   });
 });

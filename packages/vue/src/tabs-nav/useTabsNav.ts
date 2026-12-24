@@ -27,6 +27,7 @@ export function useTabsNav(options: MaybeRefOrGetter<UseTabsNavOptions> = {}): U
     onRefresh,
     onClose,
   } = resolvedOptions;
+  const safeMaxTabs = Number.isFinite(maxTabs) && maxTabs > 0 ? Math.floor(maxTabs) : 0;
 
   // 获取 Storage 引用（兼容 SSR 环境）
   const getStorage = (): Storage | null => {
@@ -131,7 +132,7 @@ export function useTabsNav(options: MaybeRefOrGetter<UseTabsNavOptions> = {}): U
       activeKey.value = normalizedTab.key;
     } else {
       // 容量超限时，执行 FIFO 淘汰最早打开的非固定标签
-      if (maxTabs > 0 && tabs.value.length >= maxTabs) {
+      if (safeMaxTabs > 0 && tabs.value.length >= safeMaxTabs) {
         const oldestUnpinnedIndex = tabs.value.findIndex(t => !t.affix);
         if (oldestUnpinnedIndex >= 0) {
           tabs.value.splice(oldestUnpinnedIndex, 1);
@@ -238,6 +239,8 @@ export function useTabsNav(options: MaybeRefOrGetter<UseTabsNavOptions> = {}): U
   // 10. 标签拖拽调序（防呆保护）
   const moveTab = (fromIndex: number, toIndex: number): void => {
     if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
       fromIndex < 0 ||
       fromIndex >= tabs.value.length ||
       toIndex < 0 ||
@@ -272,7 +275,7 @@ export function useTabsNav(options: MaybeRefOrGetter<UseTabsNavOptions> = {}): U
     }
 
     tab.affix = pinned;
-    tab.closable = pinned ? false : (tab.closable ?? true);
+    tab.closable = !pinned;
 
     // 重新排序：固定标签排在前端
     tabs.value.sort((a, b) => (b.affix ? 1 : 0) - (a.affix ? 1 : 0));
@@ -291,8 +294,10 @@ export function useTabsNav(options: MaybeRefOrGetter<UseTabsNavOptions> = {}): U
     try {
       await onRefresh?.(key);
     } finally {
-      // 重新回填进缓存名单，使组件重新挂载
-      refreshingKey.value = null;
+      // 仅当当前标签仍处于刷新态时回填进缓存名单，避免并发刷新覆盖新目标
+      if (refreshingKey.value === key) {
+        refreshingKey.value = null;
+      }
     }
   };
 

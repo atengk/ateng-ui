@@ -10,15 +10,8 @@
  * @since 2026-10-23
  */
 
-import {
-  ref,
-  readonly,
-  watch,
-  toValue,
-  onScopeDispose,
-  type MaybeRefOrGetter,
-  type Ref,
-} from 'vue';
+import { ref, readonly, watch, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
+import { tryOnScopeDispose } from '../utils/lifecycle';
 
 /**
  * 防闪烁时序配置选项。
@@ -53,6 +46,8 @@ export function useAntiFlicker(
   options: AntiFlickerOptions = {},
 ): Readonly<Ref<boolean>> {
   const { delay = 150, minDuration = 300 } = options;
+  const safeDelay = Number.isFinite(delay) && delay > 0 ? delay : 0;
+  const safeMinDuration = Number.isFinite(minDuration) && minDuration > 0 ? minDuration : 0;
 
   const isPending = ref(false);
   let delayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -86,7 +81,7 @@ export function useAntiFlicker(
         }
 
         // 启动延迟静默窗口
-        if (delay <= 0) {
+        if (safeDelay <= 0) {
           isPending.value = true;
           showStartTime = Date.now();
         } else {
@@ -94,7 +89,7 @@ export function useAntiFlicker(
             isPending.value = true;
             showStartTime = Date.now();
             delayTimer = null;
-          }, delay);
+          }, safeDelay);
         }
       } else {
         // 请求结束
@@ -107,7 +102,7 @@ export function useAntiFlicker(
         // 2. 若当前已经处于展示状态，计算已展示时长，强制满足 minDuration 最短保护期
         if (isPending.value) {
           const elapsed = Date.now() - showStartTime;
-          const remaining = Math.max(0, minDuration - elapsed);
+          const remaining = Math.max(0, safeMinDuration - elapsed);
 
           if (remaining <= 0) {
             isPending.value = false;
@@ -123,10 +118,8 @@ export function useAntiFlicker(
     { immediate: true, flush: 'sync' },
   );
 
-  // 物理销毁时 100% 确定性清理
-  onScopeDispose(() => {
-    clearAllTimers();
-  });
+  // 物理销毁时在活跃作用域内确定性清理（脱离作用域调用时安全降级，无 Vue 告警）
+  tryOnScopeDispose(clearAllTimers);
 
   return readonly(isPending);
 }
