@@ -149,8 +149,16 @@ export class GanttRollup {
         }
 
         const childDuration = GanttRollup.calculateDuration(child.startDate, child.endDate);
-        const childProgress =
-          typeof child.progress === 'number' ? Math.max(0, Math.min(100, child.progress)) : 0;
+        const rawProgress = child.progress as unknown;
+        const parsedProgress =
+          typeof rawProgress === 'number'
+            ? rawProgress
+            : typeof rawProgress === 'string'
+              ? parseFloat(rawProgress.replace('%', ''))
+              : 0;
+        const childProgress = Number.isFinite(parsedProgress)
+          ? Math.max(0, Math.min(100, parsedProgress))
+          : 0;
 
         totalWeightedProgress += childDuration * childProgress;
         totalDurationWeight += childDuration;

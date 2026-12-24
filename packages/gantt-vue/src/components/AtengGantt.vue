@@ -9,7 +9,7 @@
  * @since 2026-11-11
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, nextTick, onActivated } from 'vue';
 import type {
   GanttTaskRecord,
   GanttScale,
@@ -63,10 +63,33 @@ const hoveredTask = ref<GanttTaskRecord | null>(null);
 const tooltipPos = ref({ x: 0, y: 0, visible: false });
 
 const onMouseMove = (event: MouseEvent) => {
-  if (tooltipPos.value.visible) {
-    tooltipPos.value.x = event.offsetX + 16;
-    tooltipPos.value.y = event.offsetY + 16;
+  if (!tooltipPos.value.visible) return;
+  const el = containerRef.value;
+  if (el) {
+    const rect = el.getBoundingClientRect();
+    const rawX = event.clientX - rect.left;
+    const rawY = event.clientY - rect.top;
+    const tooltipW = 240;
+    const tooltipH = 120;
+    const x =
+      rawX + 16 + tooltipW > rect.width
+        ? Math.max(8, rawX - tooltipW - 12)
+        : Math.max(8, rawX + 16);
+    const y =
+      rawY + 16 + tooltipH > rect.height
+        ? Math.max(8, rawY - tooltipH - 12)
+        : Math.max(8, rawY + 16);
+    tooltipPos.value.x = x;
+    tooltipPos.value.y = y;
+    return;
   }
+  tooltipPos.value.x = event.offsetX + 16;
+  tooltipPos.value.y = event.offsetY + 16;
+};
+
+const formatProgressPercent = (progress?: number): number => {
+  if (typeof progress !== 'number' || !Number.isFinite(progress)) return 0;
+  return Math.round(Math.max(0, Math.min(100, progress)));
 };
 
 const hoveredTaskDelayStatus = computed(() => {
@@ -116,13 +139,16 @@ const {
   rollup: props.rollup,
   theme: () => props.theme,
   showToolbar: props.showToolbar,
-  showTodayLine: props.showTodayLine,
-  showWeekend: props.showWeekend,
+  showTodayLine: () => props.showTodayLine,
+  showWeekend: () => props.showWeekend,
   markLines: props.markLines,
   vtableOptions: props.vtableOptions,
   onTaskChange: payload => {
     emit('taskChange', payload);
     emit('update:tasks', getTasks());
+  },
+  onTaskClick: (task, event) => {
+    emit('taskClick', task, event ?? new MouseEvent('click'));
   },
   onTaskHover: task => {
     hoveredTask.value = task;
@@ -173,6 +199,12 @@ const setScale = (scale: GanttScale): void => {
 
 const isEmpty = computed(() => {
   return !props.tasks || props.tasks.length === 0;
+});
+
+onActivated(() => {
+  nextTick(() => {
+    resize();
+  });
 });
 
 defineExpose({
@@ -299,7 +331,7 @@ defineExpose({
             </div>
             <div class="at-gantt__tooltip-row">
               <span>进度:</span>
-              <span>{{ Math.round((hoveredTask.progress ?? 0) * 100) }}%</span>
+              <span>{{ formatProgressPercent(hoveredTask.progress) }}%</span>
             </div>
             <div v-if="hoveredTaskDelayStatus.delayed" class="at-gantt__tooltip-warning">
               延误 {{ hoveredTaskDelayStatus.delayDays }} 天
@@ -323,6 +355,7 @@ defineExpose({
   flex-direction: column;
   width: 100%;
   height: 100%;
+  min-height: 280px;
   box-sizing: border-box;
   font-family: var(
     --at-gantt-font-family,
@@ -340,8 +373,10 @@ defineExpose({
 
 .at-gantt__toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 8px 12px;
   background-color: var(--at-gantt-toolbar-bg, #f9fafb);
   border-bottom: 1px solid var(--at-gantt-border-color, #e5e7eb);
@@ -350,18 +385,22 @@ defineExpose({
 
 .at-gantt__toolbar-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .at-gantt__toolbar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .at-gantt__scale-group {
   display: flex;
+  flex-shrink: 0;
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 6px;
   overflow: hidden;
@@ -370,11 +409,12 @@ defineExpose({
 .at-gantt__scale-btn {
   padding: 4px 10px;
   font-size: 0.8125rem;
+  white-space: nowrap;
   background: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #1f2937);
   border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .at-gantt__scale-btn:not(:last-child) {
@@ -382,7 +422,13 @@ defineExpose({
 }
 
 .at-gantt__scale-btn:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--at-gantt-action-btn-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.at-gantt__scale-btn:focus-visible,
+.at-gantt__btn:focus-visible {
+  outline: 2px solid var(--at-gantt-bar-color, #3b82f6);
+  outline-offset: -2px;
 }
 
 .at-gantt__scale-btn--active {
@@ -390,19 +436,24 @@ defineExpose({
   color: #ffffff;
 }
 
+.at-gantt__scale-btn--active:hover {
+  background: var(--at-gantt-bar-progress-color, #1d4ed8);
+}
+
 .at-gantt__btn {
   padding: 4px 10px;
   font-size: 0.8125rem;
+  white-space: nowrap;
   background: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #1f2937);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .at-gantt__btn:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--at-gantt-action-btn-hover-bg, rgba(0, 0, 0, 0.06));
 }
 
 .at-gantt__canvas-container {
@@ -410,7 +461,7 @@ defineExpose({
   flex: 1;
   width: 100%;
   height: 100%;
-  min-height: 200px;
+  min-height: 240px;
   overflow: hidden;
 }
 

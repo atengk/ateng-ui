@@ -43,7 +43,6 @@ export class GanttDataMapper {
     }
 
     let hasChildren = false;
-    let hasParentId = false;
 
     for (const item of tasks) {
       if (item && typeof item === 'object') {
@@ -51,17 +50,10 @@ export class GanttDataMapper {
         if (Array.isArray(record.children) && record.children.length > 0) {
           hasChildren = true;
         }
-        if (record.parentId !== undefined && record.parentId !== null && record.parentId !== '') {
-          hasParentId = true;
-        }
       }
     }
 
-    if (hasChildren) {
-      return false;
-    }
-
-    return hasParentId || true;
+    return !hasChildren;
   }
 
   /**

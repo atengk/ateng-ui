@@ -16,6 +16,7 @@ import {
   type GanttScale,
   type GanttColumn,
 } from '@atengk/gantt-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { scaleMacroTasks } from '../data/mock-gantt-data';
 
 const tasks = ref<GanttTaskRecord[]>(JSON.parse(JSON.stringify(scaleMacroTasks)));
@@ -92,19 +93,25 @@ const handleResetSplit = (): void => {
       <div class="control-group">
         <span class="control-label">刻度步进:</span>
         <button type="button" class="btn" title="放大时间刻度" @click="handleZoomIn">
-          🔍+ 放大
+          <SampleIcon name="zoom-in" :size="14" />
+          <span>放大</span>
         </button>
         <button type="button" class="btn" title="缩小时间刻度" @click="handleZoomOut">
-          🔍- 缩小
+          <SampleIcon name="zoom-out" :size="14" />
+          <span>缩小</span>
         </button>
       </div>
 
       <div class="control-group">
         <span class="control-label">日期定位:</span>
         <button type="button" class="btn" @click="handleScrollToMidYear">
-          🎯 定位到年中 (7月)
+          <SampleIcon name="target" :size="14" />
+          <span>定位到年中 (7月)</span>
         </button>
-        <button type="button" class="btn" @click="handleScrollToToday">📅 定位到今天</button>
+        <button type="button" class="btn" @click="handleScrollToToday">
+          <SampleIcon name="calendar" :size="14" />
+          <span>定位到今天</span>
+        </button>
       </div>
 
       <div class="control-group">
@@ -148,12 +155,19 @@ const handleResetSplit = (): void => {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
   background-color: var(--at-gantt-bg, #ffffff);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 8px;
+}
+
+.header-info {
+  min-width: 0;
+  flex: 1 1 280px;
 }
 
 .panel-title {
@@ -171,6 +185,8 @@ const handleResetSplit = (): void => {
 
 .scale-radio-group {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 6px;
   overflow: hidden;
@@ -179,11 +195,12 @@ const handleResetSplit = (): void => {
 .scale-btn {
   padding: 6px 14px;
   font-size: 0.8125rem;
+  white-space: nowrap;
   background: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #374151);
   border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .scale-btn:not(:last-child) {
@@ -212,24 +229,30 @@ const handleResetSplit = (): void => {
 
 .control-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 0.8125rem;
 }
 
 .control-label {
+  white-space: nowrap;
   color: var(--at-gantt-text-muted, #6b7280);
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   font-size: 0.8125rem;
+  white-space: nowrap;
   background-color: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #374151);
   border: 1px solid var(--at-gantt-border-color, #d1d5db);
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .btn:hover {
@@ -255,9 +278,29 @@ const handleResetSplit = (): void => {
 }
 
 .gantt-wrapper {
-  flex: 1;
-  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, 60vh, 640px);
   border-radius: 8px;
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .scale-btn {
+    padding: 5px 10px;
+  }
+
+  .view-control-bar {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .gantt-wrapper {
+    height: 420px;
+  }
 }
 </style>

@@ -12,6 +12,32 @@ import type { GanttExportOptions } from '../types';
 
 export class GanttExporter {
   /**
+   * 清洗导出文件名，剔除控制字符、路径分隔符与系统保留非法字符，防止路径穿越或下载失败。
+   */
+  static sanitizeFileName(rawName?: string, fallback = 'gantt-schedule'): string {
+    if (!rawName || typeof rawName !== 'string') {
+      return fallback;
+    }
+    const invalidChars = new Set(['<', '>', ':', '"', '/', '\\', '|', '?', '*']);
+    let cleaned = '';
+    for (let i = 0; i < rawName.length; i += 1) {
+      const code = rawName.charCodeAt(i);
+      const ch = rawName[i] ?? '';
+      if (code < 0x20 || code === 0x7f || invalidChars.has(ch)) {
+        cleaned += '-';
+      } else {
+        cleaned += ch;
+      }
+    }
+    const normalized = cleaned
+      .replace(/\.\.+/g, '.')
+      .replace(/-+/g, '-')
+      .trim()
+      .replace(/^[.\-_\s]+|[.\-_\s]+$/g, '');
+    return normalized || fallback;
+  }
+
+  /**
    * 规整并补齐图片导出选项默认值。
    */
   static normalizeOptions(options: GanttExportOptions = {}): Required<GanttExportOptions> {
@@ -19,7 +45,7 @@ export class GanttExporter {
 
     return {
       format: options.format ?? 'png',
-      fileName: options.fileName ?? 'gantt-schedule',
+      fileName: this.sanitizeFileName(options.fileName, 'gantt-schedule'),
       pixelRatio: options.pixelRatio ?? defaultPixelRatio,
       viewRange: options.viewRange ?? 'all',
       includeTable: options.includeTable !== false,

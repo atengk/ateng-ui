@@ -1,3 +1,8 @@
+<script lang="ts">
+// 模块级单调递增计数器，确保跨多个独立 Vue 应用实例时 aria-labelledby 全局唯一
+let ganttModalTitleSeq = 0;
+</script>
+
 <script setup lang="ts">
 /**
  * AtengGanttModal 原生脱壳模态弹窗组件。
@@ -85,7 +90,21 @@ const emit = defineEmits<{
 }>();
 
 const ganttRef = ref<InstanceType<typeof AtengGantt> | null>(null);
+const dialogRef = ref<HTMLElement | null>(null);
 const internalFullscreen = ref(props.fullscreen);
+const titleId = `at-gantt-modal-title-${++ganttModalTitleSeq}`;
+let previousFocusedElement: HTMLElement | null = null;
+
+const restorePreviousFocus = (): void => {
+  if (previousFocusedElement && typeof previousFocusedElement.focus === 'function') {
+    try {
+      previousFocusedElement.focus();
+    } catch {
+      // 容错忽略原焦点已卸载的情况
+    }
+  }
+  previousFocusedElement = null;
+};
 
 watch(
   () => props.fullscreen,
@@ -160,23 +179,30 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onKeyDown);
   }
+  restorePreviousFocus();
 });
 
 /**
- * 监听 modelValue 状态变化，编排视口自愈与生命周期事件。
+ * 监听 modelValue 状态变化，编排焦点转移、视口自愈与生命周期事件。
  */
 watch(
   () => props.modelValue,
   isOpen => {
     if (isOpen) {
+      previousFocusedElement =
+        typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
       emit('open');
       nextTick(() => {
+        dialogRef.value?.focus();
         ganttRef.value?.resize();
         emit('opened');
       });
     } else {
       emit('close');
       nextTick(() => {
+        restorePreviousFocus();
         emit('closed');
       });
     }
@@ -244,163 +270,165 @@ defineExpose({
 
 <template>
   <Teleport :to="teleportTo">
-    <Transition name="at-gantt-modal-fade">
-      <div
-        v-if="modelValue || !destroyOnClose"
-        v-show="modelValue"
-        class="at-gantt-modal"
-        :class="{
-          'at-gantt-modal--fullscreen': internalFullscreen,
-        }"
-        role="dialog"
-        aria-modal="true"
-      >
-        <!-- 背景遮罩层 -->
-        <div class="at-gantt-modal__mask" @click="handleMaskClick" />
+    <div
+      v-if="modelValue || !destroyOnClose"
+      v-show="modelValue"
+      class="at-gantt-modal"
+      :class="{
+        'at-gantt-modal--fullscreen': internalFullscreen,
+      }"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="titleId"
+    >
+      <!-- 背景遮罩层 -->
+      <div class="at-gantt-modal__mask" @click="handleMaskClick" />
 
-        <!-- 弹窗主容器 -->
-        <div class="at-gantt-modal__dialog" :style="dialogStyle">
-          <!-- 弹窗头部 -->
-          <div class="at-gantt-modal__header">
-            <slot
-              name="header"
-              :title="title"
-              :is-fullscreen="internalFullscreen"
-              :toggle-fullscreen="toggleFullscreen"
-              :close="close"
+      <!-- 弹窗主容器 -->
+      <div ref="dialogRef" class="at-gantt-modal__dialog" :style="dialogStyle" tabindex="-1">
+        <!-- 弹窗头部 -->
+        <div class="at-gantt-modal__header">
+          <slot
+            name="header"
+            :title="title"
+            :is-fullscreen="internalFullscreen"
+            :toggle-fullscreen="toggleFullscreen"
+            :close="close"
+          >
+            <div :id="titleId" class="at-gantt-modal__title">{{ title }}</div>
+            <div class="at-gantt-modal__header-actions">
+              <button
+                v-if="showFullscreenBtn"
+                type="button"
+                class="at-gantt-modal__action-btn"
+                :title="internalFullscreen ? '还原窗口' : '全屏切换'"
+                :aria-label="internalFullscreen ? '还原窗口' : '全屏切换'"
+                :aria-pressed="internalFullscreen"
+                @click="toggleFullscreen"
+              >
+                <svg
+                  v-if="!internalFullscreen"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
+                  />
+                </svg>
+                <svg
+                  v-else
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="at-gantt-modal__action-btn at-gantt-modal__close-btn"
+                title="关闭"
+                aria-label="关闭弹窗"
+                @click="close"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+          </slot>
+        </div>
+
+        <!-- 弹窗主体内容区 -->
+        <div class="at-gantt-modal__body">
+          <slot>
+            <AtengGantt
+              ref="ganttRef"
+              :tasks="tasks"
+              :columns="columns"
+              :scale="scale"
+              :mode="mode"
+              :split-width="splitWidth"
+              :min-split-width="minSplitWidth"
+              :max-split-width="maxSplitWidth"
+              :rollup="rollup"
+              :theme="theme"
+              :show-toolbar="showToolbar"
+              :show-today-line="showTodayLine"
+              :show-weekend="showWeekend"
+              :mark-lines="markLines"
+              :dependencies="dependencies"
+              :vtable-options="vtableOptions"
+              @update:tasks="t => emit('update:tasks', t)"
+              @update:scale="s => emit('update:scale', s)"
+              @update:mode="m => emit('update:mode', m)"
+              @task-change="p => emit('taskChange', p)"
+              @task-click="(t, e) => emit('taskClick', t, e)"
+              @dependency-create="p => emit('dependencyCreate', p)"
+              @dependency-delete="p => emit('dependencyDelete', p)"
+              @dependency-invalid="p => emit('dependencyInvalid', p)"
             >
-              <div class="at-gantt-modal__title">{{ title }}</div>
-              <div class="at-gantt-modal__header-actions">
-                <button
-                  v-if="showFullscreenBtn"
-                  type="button"
-                  class="at-gantt-modal__action-btn"
-                  :title="internalFullscreen ? '还原窗口' : '全屏切换'"
-                  @click="toggleFullscreen"
-                >
-                  <svg
-                    v-if="!internalFullscreen"
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    fill="none"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
-                    />
-                  </svg>
-                  <svg
-                    v-else
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    fill="none"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  class="at-gantt-modal__action-btn at-gantt-modal__close-btn"
-                  title="关闭"
-                  @click="close"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    fill="none"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-            </slot>
-          </div>
+              <!-- 插槽完整透传 -->
+              <template #toolbar="slotProps">
+                <slot name="toolbar" v-bind="slotProps" />
+              </template>
+              <template #toolbar-extra="slotProps">
+                <slot name="toolbar-extra" v-bind="slotProps" />
+              </template>
+              <template #tooltip="slotProps">
+                <slot name="tooltip" v-bind="slotProps" />
+              </template>
+              <template #empty>
+                <slot name="empty" />
+              </template>
+            </AtengGantt>
+          </slot>
+        </div>
 
-          <!-- 弹窗主体内容区 -->
-          <div class="at-gantt-modal__body">
-            <slot>
-              <AtengGantt
-                ref="ganttRef"
-                :tasks="tasks"
-                :columns="columns"
-                :scale="scale"
-                :mode="mode"
-                :split-width="splitWidth"
-                :min-split-width="minSplitWidth"
-                :max-split-width="maxSplitWidth"
-                :rollup="rollup"
-                :theme="theme"
-                :show-toolbar="showToolbar"
-                :show-today-line="showTodayLine"
-                :show-weekend="showWeekend"
-                :mark-lines="markLines"
-                :dependencies="dependencies"
-                :vtable-options="vtableOptions"
-                @update:tasks="t => emit('update:tasks', t)"
-                @update:scale="s => emit('update:scale', s)"
-                @update:mode="m => emit('update:mode', m)"
-                @task-change="p => emit('taskChange', p)"
-                @task-click="(t, e) => emit('taskClick', t, e)"
-                @dependency-create="p => emit('dependencyCreate', p)"
-                @dependency-delete="p => emit('dependencyDelete', p)"
-                @dependency-invalid="p => emit('dependencyInvalid', p)"
-              >
-                <!-- 插槽完整透传 -->
-                <template #toolbar="slotProps">
-                  <slot name="toolbar" v-bind="slotProps" />
-                </template>
-                <template #toolbar-extra="slotProps">
-                  <slot name="toolbar-extra" v-bind="slotProps" />
-                </template>
-                <template #tooltip="slotProps">
-                  <slot name="tooltip" v-bind="slotProps" />
-                </template>
-                <template #empty>
-                  <slot name="empty" />
-                </template>
-              </AtengGantt>
-            </slot>
-          </div>
-
-          <!-- 弹窗底部操作栏 -->
-          <div v-if="showFooter" class="at-gantt-modal__footer">
-            <slot name="footer" :cancel="cancel" :save="save" :is-fullscreen="internalFullscreen">
-              <button
-                type="button"
-                class="at-gantt-modal__btn at-gantt-modal__btn--default"
-                @click="cancel"
-              >
-                {{ cancelText }}
-              </button>
-              <button
-                type="button"
-                class="at-gantt-modal__btn at-gantt-modal__btn--primary"
-                @click="save"
-              >
-                {{ confirmText }}
-              </button>
-            </slot>
-          </div>
+        <!-- 弹窗底部操作栏 -->
+        <div v-if="showFooter" class="at-gantt-modal__footer">
+          <slot name="footer" :cancel="cancel" :save="save" :is-fullscreen="internalFullscreen">
+            <button
+              type="button"
+              class="at-gantt-modal__btn at-gantt-modal__btn--default"
+              @click="cancel"
+            >
+              {{ cancelText }}
+            </button>
+            <button
+              type="button"
+              class="at-gantt-modal__btn at-gantt-modal__btn--primary"
+              @click="save"
+            >
+              {{ confirmText }}
+            </button>
+          </slot>
         </div>
       </div>
-    </Transition>
+    </div>
   </Teleport>
 </template>
 
@@ -413,6 +441,7 @@ defineExpose({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  overscroll-behavior: contain;
   font-family: var(
     --at-gantt-font-family,
     -apple-system,
@@ -436,6 +465,8 @@ defineExpose({
   z-index: 1;
   display: flex;
   flex-direction: column;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   background-color: var(--at-gantt-modal-bg, #ffffff);
   border-radius: var(--at-gantt-modal-radius, 8px);
   box-shadow: var(
@@ -444,7 +475,12 @@ defineExpose({
     0 10px 10px -5px rgba(0, 0, 0, 0.04)
   );
   overflow: hidden;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  outline: none;
+}
+
+.at-gantt-modal--fullscreen .at-gantt-modal__dialog {
+  max-width: 100vw;
+  max-height: 100vh;
 }
 
 .at-gantt-modal__header {
@@ -489,6 +525,12 @@ defineExpose({
   background-color: var(--at-gantt-action-btn-hover-bg, rgba(0, 0, 0, 0.06));
 }
 
+.at-gantt-modal__action-btn:focus-visible,
+.at-gantt-modal__btn:focus-visible {
+  outline: 2px solid var(--at-gantt-bar-color, #3b82f6);
+  outline-offset: 2px;
+}
+
 .at-gantt-modal__body {
   position: relative;
   flex: 1;
@@ -515,6 +557,7 @@ defineExpose({
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.5;
+  white-space: nowrap;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -541,24 +584,21 @@ defineExpose({
   border-color: var(--at-gantt-btn-primary-hover-bg, #2563eb);
 }
 
-/* 模态淡入淡出动效 */
-.at-gantt-modal-fade-enter-active,
-.at-gantt-modal-fade-leave-active {
-  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
+@media (max-width: 640px) {
+  .at-gantt-modal__header {
+    padding: 10px 12px;
+  }
 
-.at-gantt-modal-fade-enter-active .at-gantt-modal__dialog,
-.at-gantt-modal-fade-leave-active .at-gantt-modal__dialog {
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
+  .at-gantt-modal__title {
+    font-size: 0.9375rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-.at-gantt-modal-fade-enter-from,
-.at-gantt-modal-fade-leave-to {
-  opacity: 0;
-}
-
-.at-gantt-modal-fade-enter-from .at-gantt-modal__dialog,
-.at-gantt-modal-fade-leave-to .at-gantt-modal__dialog {
-  transform: scale(0.96);
+  .at-gantt-modal__footer {
+    padding: 10px 12px;
+    gap: 8px;
+  }
 }
 </style>

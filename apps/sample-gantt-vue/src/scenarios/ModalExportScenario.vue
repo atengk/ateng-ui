@@ -16,6 +16,7 @@ import {
   type GanttTaskRecord,
   type GanttMode,
 } from '@atengk/gantt-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { agileWbsTasks, agileColumns } from '../data/mock-gantt-data';
 
 const modalVisible = ref<boolean>(false);
@@ -110,12 +111,17 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
           :class="{ active: currentMode === 'readonly' }"
           @click="toggleAuditMode"
         >
-          {{ currentMode === 'readonly' ? '🔒 当前: 只读审计模式' : '✏️ 当前: 可编辑模式' }}
+          <SampleIcon :name="currentMode === 'readonly' ? 'lock' : 'edit'" :size="14" />
+          <span>{{ currentMode === 'readonly' ? '当前: 只读审计模式' : '当前: 可编辑模式' }}</span>
         </button>
         <button type="button" class="ctrl-btn ctrl-btn--primary" @click="openModal(false)">
-          🪟 打开排程模态弹窗
+          <SampleIcon name="window" :size="14" />
+          <span>打开排程模态弹窗</span>
         </button>
-        <button type="button" class="ctrl-btn" @click="openModal(true)">⛶ 打开真全屏排程</button>
+        <button type="button" class="ctrl-btn" @click="openModal(true)">
+          <SampleIcon name="fullscreen" :size="14" />
+          <span>打开真全屏排程</span>
+        </button>
       </div>
     </div>
 
@@ -123,7 +129,8 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
     <div class="export-banner">
       <div class="banner-left">
         <button type="button" class="ctrl-btn" :disabled="isExporting" @click="handleExportPreview">
-          📷 导出 2x 高清预览图
+          <SampleIcon name="camera" :size="14" />
+          <span>导出 2x 高清预览图</span>
         </button>
         <button
           type="button"
@@ -131,7 +138,8 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
           :disabled="isExporting"
           @click="handleDirectDownload"
         >
-          ⬇️ 下载 PNG 文件
+          <SampleIcon name="download" :size="14" />
+          <span>下载 PNG 文件</span>
         </button>
         <span class="status-msg">{{ exportStatusMsg }}</span>
       </div>
@@ -142,7 +150,8 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
       <div class="preview-header">
         <span class="preview-title">高清导出快照 (2x PixelRatio)</span>
         <button type="button" class="close-preview-btn" @click="exportedImageSrc = ''">
-          ✕ 关闭预览
+          <SampleIcon name="close" :size="13" />
+          <span>关闭预览</span>
         </button>
       </div>
       <div class="preview-img-box">
@@ -185,12 +194,19 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
   background-color: var(--at-gantt-bg, #ffffff);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 8px;
+}
+
+.header-info {
+  min-width: 0;
+  flex: 1 1 280px;
 }
 
 .panel-title {
@@ -208,19 +224,24 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 
 .header-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px;
   font-size: 0.8125rem;
   font-weight: 500;
+  white-space: nowrap;
   background-color: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #374151);
   border: 1px solid var(--at-gantt-border-color, #d1d5db);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .ctrl-btn:hover {
@@ -245,8 +266,10 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 
 .export-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 8px 16px;
   background-color: var(--at-gantt-header-bg, #f9fafb);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
@@ -255,14 +278,16 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 
 .banner-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .status-msg {
   font-size: 0.8125rem;
   color: var(--at-gantt-text-muted, #6b7280);
   font-family: monospace;
+  word-break: break-word;
 }
 
 .preview-card {
@@ -286,7 +311,11 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 }
 
 .close-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.75rem;
+  white-space: nowrap;
   color: var(--at-gantt-delay-color, #ef4444);
   background: transparent;
   border: none;
@@ -307,9 +336,20 @@ const handleModalSave = (savedTasks: GanttTaskRecord[]): void => {
 }
 
 .gantt-wrapper {
-  flex: 1;
-  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  height: clamp(420px, 55vh, 600px);
   border-radius: 8px;
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .gantt-wrapper {
+    height: 400px;
+  }
 }
 </style>

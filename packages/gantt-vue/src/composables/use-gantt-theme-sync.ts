@@ -19,7 +19,7 @@ import {
   getCurrentScope,
   getCurrentInstance,
 } from 'vue';
-import type { GanttConstructorOptions } from '@visactor/vtable-gantt';
+import { VTable, type GanttConstructorOptions } from '@visactor/vtable-gantt';
 import type { UseGanttThemeSyncOptions, UseGanttThemeSyncReturn, GanttTheme } from '../types';
 
 /**
@@ -38,12 +38,20 @@ export interface GanttThemePalette {
   weekendBg: string;
   /** 画布底层背景色 */
   underlayBg: string;
+  /** 左表偶数行背景色 */
+  tableRowAltBg: string;
+  /** 左表悬停背景色 */
+  tableHoverBg: string;
   /** 任务条基础主色 */
   barColor: string;
   /** 任务进度填充主色 */
   barProgressColor: string;
   /** 默认文字颜色 */
   textColor: string;
+  /** 辅助/表体文字颜色 */
+  bodyTextColor: string;
+  /** 分割线与外边框颜色 */
+  splitBorder: string;
 }
 
 /**
@@ -55,12 +63,16 @@ export function getGanttThemePalette(isDark: boolean): GanttThemePalette {
       isDark: true,
       headerBg: '#1f2937',
       headerBorder: '#374151',
-      gridLine: '#374151',
-      weekendBg: 'rgba(31, 41, 55, 0.5)',
+      gridLine: '#2d3748',
+      weekendBg: 'rgba(31, 41, 55, 0.55)',
       underlayBg: '#111827',
+      tableRowAltBg: '#161f30',
+      tableHoverBg: '#1e3a5f',
       barColor: '#2563eb',
       barProgressColor: '#1d4ed8',
       textColor: '#f3f4f6',
+      bodyTextColor: '#e5e7eb',
+      splitBorder: '#374151',
     };
   }
   return {
@@ -70,19 +82,132 @@ export function getGanttThemePalette(isDark: boolean): GanttThemePalette {
     gridLine: '#f3f4f6',
     weekendBg: 'rgba(243, 244, 246, 0.6)',
     underlayBg: '#ffffff',
+    tableRowAltBg: '#f9fafb',
+    tableHoverBg: '#f1f5f9',
     barColor: '#3b82f6',
     barProgressColor: '#1d4ed8',
     textColor: '#1f2937',
+    bodyTextColor: '#374151',
+    splitBorder: '#e5e7eb',
   };
 }
 
 /**
+ * 构建与当前明暗调色板一致的左侧 VTable 任务树表主题对象。
+ */
+export function buildTaskListTableTheme(isDark: boolean): Record<string, unknown> {
+  const palette = getGanttThemePalette(isDark);
+  const bodyBg = (args: { row?: number; table?: { frozenRowCount?: number } }): string => {
+    const row = args?.row ?? 0;
+    const frozen = args?.table?.frozenRowCount ?? 1;
+    const index = row - frozen;
+    return index % 2 === 1 ? palette.tableRowAltBg : palette.underlayBg;
+  };
+  const iconColor = isDark ? '#e5e7eb' : '#4b5563';
+  const themeConfig: Record<string, unknown> = {
+    underlayBackgroundColor: palette.underlayBg,
+    defaultStyle: {
+      color: palette.bodyTextColor,
+      bgColor: palette.underlayBg,
+      borderColor: palette.splitBorder,
+      fontSize: 12,
+    },
+    headerStyle: {
+      color: palette.textColor,
+      bgColor: palette.headerBg,
+      borderColor: palette.headerBorder,
+      fontSize: 12,
+      fontWeight: 600,
+      hover: {
+        cellBgColor: palette.tableHoverBg,
+      },
+    },
+    bodyStyle: {
+      color: palette.bodyTextColor,
+      bgColor: bodyBg,
+      borderColor: palette.splitBorder,
+      fontSize: 12,
+      hover: {
+        cellBgColor: palette.tableHoverBg,
+      },
+    },
+    frameStyle: {
+      borderColor: palette.splitBorder,
+      borderLineWidth: 1,
+      shadowBlur: 0,
+    },
+    selectionStyle: {
+      cellBgColor: isDark ? 'rgba(59, 130, 246, 0.2)' : 'rgba(59, 130, 246, 0.1)',
+      cellBorderColor: palette.barColor,
+      cellBorderLineWidth: 1,
+    },
+    tooltipStyle: {
+      bgColor: isDark ? '#111827' : '#1f2937',
+      color: '#f9fafb',
+      fontSize: 12,
+    },
+    functionalIconsStyle: {
+      sort_color: iconColor,
+      sort_color_opacity: '0.85',
+      sort_color_2: palette.barColor,
+      sort_color_opacity_2: '1',
+      frozen_color: iconColor,
+      frozen_color_opacity: '0.85',
+      collapse_color: iconColor,
+      collapse_color_opacity: '0.85',
+      expand_color: iconColor,
+      expand_color_opacity: '0.85',
+      dragReorder_color: iconColor,
+      dragReorder_color_opacity: '0.85',
+    },
+  };
+
+  const defaultTheme = (
+    VTable as unknown as {
+      themes?: { DEFAULT?: { extends?: (t: Record<string, unknown>) => Record<string, unknown> } };
+    }
+  )?.themes?.DEFAULT;
+  if (defaultTheme && typeof defaultTheme.extends === 'function') {
+    return defaultTheme.extends(themeConfig);
+  }
+  return themeConfig;
+}
+
+/**
+ * 解析宿主 DOM 是否已显式声明明暗主题（优先于系统 prefers-color-scheme）。
+ */
+function readExplicitHostTheme(): 'dark' | 'light' | null {
+  if (typeof document === 'undefined') return null;
+  const html = document.documentElement;
+  const body = document.body;
+
+  if (html.classList.contains('dark') || body?.classList.contains('dark')) return 'dark';
+  if (html.classList.contains('light') || body?.classList.contains('light')) return 'light';
+
+  const attrTheme = (
+    html.getAttribute('data-theme') ||
+    body?.getAttribute('data-theme') ||
+    ''
+  ).toLowerCase();
+  if (attrTheme === 'dark') return 'dark';
+  if (attrTheme === 'light') return 'light';
+
+  const colorScheme = (html.style?.colorScheme || body?.style?.colorScheme || '').toLowerCase();
+  if (colorScheme === 'dark') return 'dark';
+  if (colorScheme === 'light') return 'light';
+
+  return null;
+}
+
+/**
  * 嗅探当前宿主环境是否处于暗黑模式。
+ * 显式 class / data-theme / style.colorScheme 优先于系统 prefers-color-scheme。
  */
 export function detectHostIsDark(): boolean {
   if (typeof document === 'undefined') return false;
-  if (document.documentElement.classList.contains('dark')) return true;
-  if (document.body && document.body.classList.contains('dark')) return true;
+  const explicit = readExplicitHostTheme();
+  if (explicit === 'dark') return true;
+  if (explicit === 'light') return false;
   if (typeof window !== 'undefined' && window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
@@ -111,33 +236,102 @@ export function useGanttThemeSync(options: UseGanttThemeSyncOptions = {}): UseGa
   let isDisposed = false;
 
   /**
-   * 应用主题调色板至甘特图实例。
+   * 应用主题调色板至甘特图实例（同步右侧时间轴文字色与左侧任务树表主题）。
    */
   const applyPaletteToGantt = (targetDark: boolean): void => {
     const rawGantt = toValue(options.gantt);
     if (!rawGantt || typeof rawGantt.updateOption !== 'function') return;
 
     const palette = getGanttThemePalette(targetDark);
-    const existingOptions = rawGantt.options ?? {};
+    const existingOptions = (rawGantt.options ?? {}) as unknown as Record<string, unknown>;
+    const existingTimelineHeader = (existingOptions.timelineHeader ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const existingFrame = (existingOptions.frame ?? {}) as Record<string, unknown>;
+    const existingScales = Array.isArray(existingTimelineHeader.scales)
+      ? existingTimelineHeader.scales
+      : undefined;
+    const themedScales = existingScales
+      ? existingScales.map(scale => {
+          const item = (scale ?? {}) as Record<string, unknown>;
+          const prevStyle = (item.style ?? {}) as Record<string, unknown>;
+          return {
+            ...item,
+            style: {
+              ...prevStyle,
+              color: palette.textColor,
+              fontSize: typeof prevStyle.fontSize === 'number' ? prevStyle.fontSize : 12,
+              fontWeight: typeof prevStyle.fontWeight === 'string' ? prevStyle.fontWeight : '500',
+            },
+          };
+        })
+      : undefined;
+    const existingTable = (existingOptions.taskListTable ?? {}) as Record<string, unknown>;
+    const existingGrid = (existingOptions.grid ?? {}) as Record<string, unknown>;
+    const existingMarkLines = Array.isArray(existingOptions.markLine)
+      ? existingOptions.markLine
+      : existingOptions.markLine;
+
     const themeOptions = {
       ...existingOptions,
       underlayBackgroundColor: palette.underlayBg,
+      frame: {
+        ...existingFrame,
+        outerFrameStyle: {
+          borderColor: palette.splitBorder,
+          borderLineWidth: 1,
+        },
+        verticalSplitLine: {
+          lineColor: palette.splitBorder,
+          lineWidth: 1,
+        },
+        horizontalSplitLine: {
+          lineColor: palette.splitBorder,
+          lineWidth: 1,
+        },
+      },
+      taskListTable: {
+        ...existingTable,
+        theme: buildTaskListTableTheme(targetDark),
+      },
       timelineHeader: {
-        ...(existingOptions.timelineHeader ?? {}),
+        ...existingTimelineHeader,
         backgroundColor: palette.headerBg,
         verticalLine: { lineColor: palette.headerBorder, lineWidth: 1 },
         horizontalLine: { lineColor: palette.headerBorder, lineWidth: 1 },
+        ...(themedScales ? { scales: themedScales } : {}),
       },
       grid: {
-        ...(existingOptions.grid ?? {}),
-        weekendBackgroundColor: palette.weekendBg,
+        ...existingGrid,
+        backgroundColor: palette.underlayBg,
+        weekendBackgroundColor:
+          existingGrid.weekendBackgroundColor !== undefined ? palette.weekendBg : undefined,
         horizontalLine: { lineColor: palette.gridLine, lineWidth: 1 },
         verticalLine: { lineColor: palette.gridLine, lineWidth: 1 },
       },
+      markLine: existingMarkLines,
     };
 
     try {
       rawGantt.updateOption(themeOptions as unknown as GanttConstructorOptions);
+      // VTable-Gantt 1.26.8 不会在 updateOption 中刷新已创建的 grid.group fill 缓存，需显式同步并立即渲染
+      const scenegraph = (
+        rawGantt as unknown as {
+          scenegraph?: {
+            stage?: { background?: string };
+            grid?: { group?: { setAttribute?: (k: string, v: unknown) => void } };
+            renderSceneGraph?: () => void;
+          };
+        }
+      ).scenegraph;
+      if (scenegraph?.grid?.group?.setAttribute) {
+        scenegraph.grid.group.setAttribute('fill', palette.underlayBg);
+      }
+      if (scenegraph?.stage) {
+        scenegraph.stage.background = palette.underlayBg;
+      }
+      scenegraph?.renderSceneGraph?.();
     } catch {
       // 容错降级
     }
@@ -166,7 +360,7 @@ export function useGanttThemeSync(options: UseGanttThemeSyncOptions = {}): UseGa
   const startObserving = (): void => {
     if (typeof document === 'undefined' || observer) return;
 
-    // 1. 监听 document.documentElement 类名突变 (html.dark)
+    // 1. 监听 documentElement 的 class / data-theme / style 属性变化
     observer = new MutationObserver(() => {
       if (currentTheme() === 'auto') {
         const nextDark = resolveThemeIsDark('auto');
@@ -180,14 +374,14 @@ export function useGanttThemeSync(options: UseGanttThemeSyncOptions = {}): UseGa
 
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['class', 'data-theme', 'style'],
     });
 
-    // 2. 监听系统偏好 prefers-color-scheme
+    // 2. 监听系统偏好 prefers-color-scheme（仅在宿主未显式声明主题时生效）
     if (typeof window !== 'undefined' && window.matchMedia) {
       mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)');
       mediaHandler = (e: MediaQueryListEvent) => {
-        if (currentTheme() === 'auto' && !document.documentElement.classList.contains('dark')) {
+        if (currentTheme() === 'auto' && readExplicitHostTheme() === null) {
           const nextDark = e.matches;
           if (isDarkRef.value !== nextDark) {
             isDarkRef.value = nextDark;

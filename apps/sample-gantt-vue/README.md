@@ -35,7 +35,7 @@
 
 ---
 
-### 💡 高频特色交互与自验热键速查卡
+### 高频特色交互与自验热键速查卡
 
 在展厅自验过程中，可通过以下微交互快速验证组件的高阶防御与生产特性：
 
@@ -54,6 +54,7 @@
 在自验展厅与核心子包交付前，必须在本地依次执行并通过以下四道全真质量门禁：
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/gantt-vue --filter sample-gantt-vue typecheck && \
 pnpm --filter @atengk/gantt-vue --filter sample-gantt-vue lint && \
 pnpm --filter @atengk/gantt-vue test && \

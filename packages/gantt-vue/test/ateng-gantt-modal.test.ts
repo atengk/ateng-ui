@@ -22,14 +22,14 @@ describe('AtengGanttModal Component', () => {
       name: '项目需求评审',
       startDate: '2026-11-01',
       endDate: '2026-11-05',
-      progress: 1,
+      progress: 100,
     },
     {
       id: 2,
       name: '核心架构实现',
       startDate: '2026-11-06',
       endDate: '2026-11-12',
-      progress: 0.6,
+      progress: 60,
     },
   ];
 

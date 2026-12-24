@@ -9,7 +9,7 @@
 
 import './styles/index.css';
 
-export const GANTT_VUE_VERSION = '1.0.0';
+export const GANTT_VUE_VERSION = '1.2.0';
 
 // 表现组件
 export { default as AtengGantt } from './components/AtengGantt.vue';
@@ -20,6 +20,7 @@ export { useGantt } from './composables/use-gantt';
 export {
   useGanttThemeSync,
   getGanttThemePalette,
+  buildTaskListTableTheme,
   detectHostIsDark,
   resolveThemeIsDark,
   type GanttThemePalette,

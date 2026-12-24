@@ -6,17 +6,17 @@
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 特性分类     | 特性名称                | 核心门面 / 组件 / Hook       | 关键参数 / Props / Emits                                            | 核心行为说明                                                                                             | 锚定验证源头 (*Test / Sample)                                                                                                                                  |
-| :----------- | :---------------------- | :--------------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **表现容器** | 核心甘特图表现容器      | `<AtengGantt />`             | `tasks, columns, scale, mode, splitWidth, rollup, theme, markLines` | VisActor Canvas 驱动的专业甘特图容器，支持双栏像素级同步滚动、内置微工具栏与全套插槽反转                 | [ateng-gantt.test.ts](./test/ateng-gantt.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)                     |
-| **模态弹窗** | 原生脱壳模态排程弹窗    | `<AtengGanttModal />`        | `v-model, fullscreen, title, width, height, @save, @cancel`         | 基于 `<Teleport to="body">` 脱壳渲染，支持真全屏切换、0x0 视口自愈与操作按钮栏，透传全部甘特图门面       | [ateng-gantt-modal.test.ts](./test/ateng-gantt-modal.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue)   |
-| **无头逻辑** | 纯无头甘特图状态机      | `useGantt(options)`          | `options: UseGanttOptions -> UseGanttReturn`                        | 浅引用闭包持有底盘实例，暴露对称挂载/销毁、刻度缩放、节点折叠展开、数据增删改查与图片导出高阶门面        | [use-gantt.test.ts](./test/use-gantt.test.ts) / [ScaleControlScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ScaleControlScenario.vue)                 |
-| **暗黑跟随** | 主题热同步状态机        | `useGanttThemeSync(options)` | `options: UseGanttThemeSyncOptions -> UseGanttThemeSyncReturn`      | 响应式监听 `html.dark` 类名与媒体查询，动态调用 `updateOption()` 切换背景与网格线色板，0 刷新平滑换肤    | [use-gantt-theme-sync.test.ts](./test/use-gantt-theme-sync.test.ts) / [App.vue](../../apps/sample-gantt-vue/src/App.vue)                                       |
-| **视口守卫** | 视口几何自愈守卫        | `GanttResizeGuard`           | `container, onResize -> GanttResizeGuard`                           | 监控 DOM 从 `0x0`（隐藏/切 Tab/弹窗未展开）到实际尺寸恢复，毫秒级触发 Canvas 自愈重绘，根除白屏          | [gantt-resize-guard.test.ts](./test/gantt-resize-guard.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue) |
-| **数据映射** | 双模数据自适应引擎      | `GanttDataMapper`            | `isFlatStructure, toTree, toFlat, updateTaskInList`                 | 纳秒级识别扁平数组与嵌套树结构并双向转换，回写时 100% 保全未在列中展示的业务私有扩展属性                 | [gantt-data-mapper.test.ts](./test/gantt-data-mapper.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)         |
-| **汇总计算** | 自底向上工期/进度汇总   | `GanttRollup`                | `rollupTree, rollupNode`                                            | 自叶向根动态推导父级任务最早开始、最晚结束工期，并按子任务工期加权推算综合完成进度百分比                 | [gantt-rollup.test.ts](./test/gantt-rollup.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)                   |
-| **依赖防呆** | DAG 依赖拓扑校验引擎    | `GanttValidator`             | `validateNewLink, isTaskDelayed`                                    | 基于有向无环图深度优先搜索拦截自环与回路，遇到死循环拓扑快速失败；精准推算工期相对计划基准的滞后延误天数 | [gantt-validator.test.ts](./test/gantt-validator.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)             |
-| **高清导出** | Retina 防虚图片导出引擎 | `GanttExporter`              | `exportAsDataUrl, triggerDownload`                                  | 将排程画布栅格化为 Base64 PNG/JPEG 图片，支持 2x Retina 像素比、全景排程与左表合并，支持直接文件下载     | [gantt-exporter.test.ts](./test/gantt-exporter.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue)         |
+| 特性分类     | 特性名称                | 核心门面 / 组件 / Hook       | 关键参数 / Props / Emits                                                       | 核心行为说明                                                                                             | 锚定验证源头 (*Test / Sample)                                                                                                                                  |
+| :----------- | :---------------------- | :--------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **表现容器** | 核心甘特图表现容器      | `<AtengGantt />`             | `tasks, columns, scale, mode, splitWidth, rollup, theme, markLines`            | VisActor Canvas 驱动的专业甘特图容器，支持双栏像素级同步滚动、内置微工具栏与全套插槽反转                 | [ateng-gantt.test.ts](./test/ateng-gantt.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)                     |
+| **模态弹窗** | 原生脱壳模态排程弹窗    | `<AtengGanttModal />`        | `v-model, fullscreen, title, width, height, @save, @cancel`                    | 基于 `<Teleport to="body">` 脱壳渲染，支持真全屏切换、0x0 视口自愈与操作按钮栏，透传全部甘特图门面       | [ateng-gantt-modal.test.ts](./test/ateng-gantt-modal.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue)   |
+| **无头逻辑** | 纯无头甘特图状态机      | `useGantt(options)`          | `options: UseGanttOptions -> UseGanttReturn`                                   | 浅引用闭包持有底盘实例，暴露对称挂载/销毁、刻度缩放、节点折叠展开、数据增删改查与图片导出高阶门面        | [use-gantt.test.ts](./test/use-gantt.test.ts) / [ScaleControlScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ScaleControlScenario.vue)                 |
+| **暗黑跟随** | 主题热同步状态机        | `useGanttThemeSync(options)` | `options: UseGanttThemeSyncOptions -> UseGanttThemeSyncReturn`                 | 响应式监听 `html.dark` 类名与媒体查询，动态调用 `updateOption()` 切换背景与网格线色板，0 刷新平滑换肤    | [use-gantt-theme-sync.test.ts](./test/use-gantt-theme-sync.test.ts) / [App.vue](../../apps/sample-gantt-vue/src/App.vue)                                       |
+| **视口守卫** | 视口几何自愈守卫        | `GanttResizeGuard`           | `container, onResize -> GanttResizeGuard`                                      | 监控 DOM 从 `0x0`（隐藏/切 Tab/弹窗未展开）到实际尺寸恢复，毫秒级触发 Canvas 自愈重绘，根除白屏          | [gantt-resize-guard.test.ts](./test/gantt-resize-guard.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue) |
+| **数据映射** | 双模数据自适应引擎      | `GanttDataMapper`            | `isFlatStructure, toTree, toFlat, updateTaskInList`                            | 纳秒级识别扁平数组与嵌套树结构并双向转换，回写时 100% 保全未在列中展示的业务私有扩展属性                 | [gantt-data-mapper.test.ts](./test/gantt-data-mapper.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)         |
+| **汇总计算** | 自底向上工期/进度汇总   | `GanttRollup`                | `calculateDuration, formatDate, rollupTree`                                    | 自叶向根动态推导父级任务最早开始、最晚结束工期，并按子任务工期加权推算综合完成进度百分比（0~100）        | [gantt-rollup.test.ts](./test/gantt-rollup.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)                   |
+| **依赖防呆** | DAG 依赖拓扑校验引擎    | `GanttValidator`             | `validateNewLink, validateAll, isTaskDelayed`                                  | 基于有向无环图深度优先搜索拦截自环与回路，遇到死循环拓扑快速失败；精准推算工期相对计划基准的滞后延误天数 | [gantt-validator.test.ts](./test/gantt-validator.test.ts) / [AgileWbsScenario.vue](../../apps/sample-gantt-vue/src/scenarios/AgileWbsScenario.vue)             |
+| **高清导出** | Retina 防虚图片导出引擎 | `GanttExporter`              | `sanitizeFileName, normalizeOptions, exportDataURL, exportBlob, downloadImage` | 文件名安全清洗后将排程画布栅格化为 Base64 PNG/JPEG 或 Blob，支持直接浏览器下载                           | [gantt-exporter.test.ts](./test/gantt-exporter.test.ts) / [ModalExportScenario.vue](../../apps/sample-gantt-vue/src/scenarios/ModalExportScenario.vue)         |
 
 ---
 
@@ -155,14 +155,14 @@ const tasks = ref<GanttTaskRecord[]>([
         name: '需求澄清与领域建模',
         startDate: '2026-11-01',
         endDate: '2026-11-05',
-        progress: 1,
+        progress: 100,
       },
       {
         id: 102,
         name: '无头状态机与契约设计',
         startDate: '2026-11-06',
         endDate: '2026-11-14',
-        progress: 0.9,
+        progress: 90,
       },
     ],
   },
@@ -217,8 +217,8 @@ export interface GanttTooltipSlotProps {
       <div class="custom-card">
         <div class="title">{{ task.name }}</div>
         <div>工期: {{ task.startDate }} 至 {{ task.endDate }}</div>
-        <div>当前进度: {{ Math.round((task.progress ?? 0) * 100) }}%</div>
-        <div v-if="delayed" class="warn">⚠️ 较基准滞后 {{ delayDays }} 天</div>
+        <div>当前进度: {{ Math.round(Math.max(0, Math.min(100, task.progress ?? 0))) }}%</div>
+        <div v-if="delayed" class="warn">较基准滞后 {{ delayDays }} 天</div>
       </div>
     </template>
   </AtengGantt>
@@ -340,7 +340,7 @@ const tasks = ref<GanttTaskRecord[]>([
     name: '主体钢结构吊装 (降雨延误)',
     startDate: '2026-11-05',
     endDate: '2026-11-20',
-    progress: 0.6,
+    progress: 60,
     baseline: {
       startDate: '2026-11-01',
       endDate: '2026-11-14',
@@ -459,7 +459,7 @@ const onSave = (latestTasks: GanttTaskRecord[]) => {
 
 ### 7.2 Design Tokens 体系与暗黑模式 0 刷新热跟随
 
-组件内置 `useGanttThemeSync`，基于 `MutationObserver` 响应式监听宿主 `document.documentElement`（`html.dark`）类名变化与系统偏好，动态调用引擎 `updateOption()` 切换调色板，杜绝页面刷新或重新构建实例导致的白屏闪烁。
+组件内置 `useGanttThemeSync` 与 `buildTaskListTableTheme`，基于 `MutationObserver`（监听 `class`、`data-theme`、`style`）与 `prefers-color-scheme` 嗅探宿主明暗状态，显式声明（如 `html.light` / `data-theme="light"`）优先于系统偏好；切换时同步更新右侧时间轴 `timelineHeader.scales` 文字色、网格线与左侧 `taskListTable.theme`，杜绝刷新闪烁与暗黑反色不可读。
 
 #### CSS 变量 Design Tokens 字典
 
@@ -572,23 +572,23 @@ const handleDownload = async () => {
 
 ### 10.1 `<AtengGantt />` 全量 Props 清单
 
-| 参数名          | 类型                                                | 默认值          | 说明                                                |
-| :-------------- | :-------------------------------------------------- | :-------------- | :-------------------------------------------------- |
-| `tasks`         | `GanttTaskRecord[]`                                 | `[]`            | 标准化任务数据集（支持嵌套树与扁平数组）            |
-| `columns`       | `GanttColumn[]`                                     | 默认 5 列       | 左侧任务树表列定义                                  |
-| `scale`         | `'day' \| 'week' \| 'month' \| 'quarter' \| 'year'` | `'day'`         | 时间轴刻度（支持 `v-model:scale`）                  |
-| `mode`          | `'interactive' \| 'readonly'`                       | `'interactive'` | 交互模式（支持 `v-model:mode`）                     |
-| `splitWidth`    | `number`                                            | `360`           | 左侧任务树表默认宽度（像素）                        |
-| `minSplitWidth` | `number`                                            | `200`           | 左侧表格最小分栏拖拽宽度                            |
-| `maxSplitWidth` | `number`                                            | `600`           | 左侧表格最大分栏拖拽宽度                            |
-| `rollup`        | `boolean`                                           | `true`          | 是否开启父级任务自底向上工期/进度加权汇总           |
-| `theme`         | `'auto' \| 'light' \| 'dark'`                       | `'auto'`        | 主题模式（默认根据宿主 `html.dark` 类名动态自适应） |
-| `showToolbar`   | `boolean`                                           | `true`          | 是否展示内置微工具栏                                |
-| `showTodayLine` | `boolean`                                           | `true`          | 是否展示今日指示垂线                                |
-| `showWeekend`   | `boolean`                                           | `true`          | 是否高亮周末非工作日遮罩                            |
-| `markLines`     | `GanttMarkLine[]`                                   | `[]`            | 自定义垂直时间标记线列表                            |
-| `dependencies`  | `GanttDependencyLink[]`                             | `[]`            | 前后置依赖连线列表                                  |
-| `vtableOptions` | `Record<string, unknown>`                           | `undefined`     | 底盘 VTable-Gantt 原始逃生配置项                    |
+| 参数名          | 类型                                                | 默认值          | 说明                                                                |
+| :-------------- | :-------------------------------------------------- | :-------------- | :------------------------------------------------------------------ |
+| `tasks`         | `GanttTaskRecord[]`                                 | `[]`            | 标准化任务数据集（支持嵌套树与扁平数组）                            |
+| `columns`       | `GanttColumn[]`                                     | 默认 5 列       | 左侧任务树表列定义                                                  |
+| `scale`         | `'day' \| 'week' \| 'month' \| 'quarter' \| 'year'` | `'day'`         | 时间轴刻度（支持 `v-model:scale`）                                  |
+| `mode`          | `'interactive' \| 'readonly'`                       | `'interactive'` | 交互模式（支持 `v-model:mode`）                                     |
+| `splitWidth`    | `number`                                            | `360`           | 左侧任务树表默认宽度（像素）                                        |
+| `minSplitWidth` | `number`                                            | `200`           | 左侧表格最小分栏拖拽宽度                                            |
+| `maxSplitWidth` | `number`                                            | `600`           | 左侧表格最大分栏拖拽宽度                                            |
+| `rollup`        | `boolean`                                           | `true`          | 是否开启父级任务自底向上工期/进度加权汇总                           |
+| `theme`         | `'auto' \| 'light' \| 'dark'`                       | `'auto'`        | 主题模式（显式 `class`/`data-theme`/`color-scheme` 优先于系统偏好） |
+| `showToolbar`   | `boolean`                                           | `true`          | 是否展示内置微工具栏                                                |
+| `showTodayLine` | `boolean`                                           | `true`          | 是否展示今日指示垂线                                                |
+| `showWeekend`   | `boolean`                                           | `true`          | 是否高亮周末非工作日遮罩                                            |
+| `markLines`     | `GanttMarkLine[]`                                   | `[]`            | 自定义垂直时间标记线列表                                            |
+| `dependencies`  | `GanttDependencyLink[]`                             | `[]`            | 前后置依赖连线列表                                                  |
+| `vtableOptions` | `Record<string, unknown>`                           | `undefined`     | 底盘 VTable-Gantt 原始逃生配置项                                    |
 
 ### 10.2 `<AtengGantt />` Emits 事件清单
 

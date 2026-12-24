@@ -21,7 +21,7 @@ import {
 
 describe('@atengk/gantt-vue Baseline', () => {
   it('应当正确导出包版本常量与核心标识', () => {
-    expect(GANTT_VUE_VERSION).toBe('1.0.0');
+    expect(GANTT_VUE_VERSION).toBe('1.2.0');
   });
 
   it('应当具备完备的 GanttScale 时间刻度联合类型约束', () => {

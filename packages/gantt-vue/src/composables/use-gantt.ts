@@ -61,7 +61,24 @@ import { GanttDataMapper } from '../engines/gantt-data-mapper';
 import { GanttRollup } from '../engines/gantt-rollup';
 import { GanttValidator } from '../engines/gantt-validator';
 import { GanttExporter } from '../engines/gantt-exporter';
-import { useGanttThemeSync, getGanttThemePalette } from './use-gantt-theme-sync';
+import {
+  useGanttThemeSync,
+  getGanttThemePalette,
+  buildTaskListTableTheme,
+  type GanttThemePalette,
+} from './use-gantt-theme-sync';
+
+/**
+ * 格式化任务进度百分比（统一按 0~100 契约展示）。
+ */
+function formatProgressCell(record: Record<string, unknown>, field = 'progress'): string {
+  const raw = record[field];
+  const parsed = typeof raw === 'string' ? parseFloat(raw.replace('%', '')) : Number(raw);
+  if (!Number.isFinite(parsed)) {
+    return '0%';
+  }
+  return `${Math.round(Math.max(0, Math.min(100, parsed)))}%`;
+}
 
 /**
  * 默认左侧任务树列表列定义。
@@ -71,7 +88,7 @@ const DEFAULT_COLUMNS: ColumnsDefine = [
   { field: 'name', title: '任务名称', width: 200, tree: true },
   { field: 'startDate', title: '开始时间', width: 110 },
   { field: 'endDate', title: '结束时间', width: 110 },
-  { field: 'progress', title: '进度', width: 80 },
+  { field: 'progress', title: '进度', width: 80, fieldFormat: r => formatProgressCell(r) },
 ];
 
 /**
@@ -156,6 +173,10 @@ function mapColumnsToVTable(columns?: GanttColumn[], isReadonly = false): Column
     align: col.align,
     sort: col.sortable,
     tree: col.field === 'name',
+    fieldFormat:
+      col.field === 'progress'
+        ? (record: Record<string, unknown>) => formatProgressCell(record, col.field)
+        : undefined,
     editor:
       !isReadonly && col.editor
         ? typeof col.editor === 'string'
@@ -166,21 +187,32 @@ function mapColumnsToVTable(columns?: GanttColumn[], isReadonly = false): Column
 }
 
 /**
- * 根据时间刻度生成 VTable-Gantt 标尺配置。
+ * 根据时间刻度生成 VTable-Gantt 标尺配置（注入明暗文字色保证暗黑模式高对比度）。
  */
-function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
+function createTimelineScales(
+  scale: GanttScale,
+  palette: GanttThemePalette,
+): TYPES.ITimelineScale[] {
+  const headerStyle: TYPES.ITimelineHeaderStyle = {
+    color: palette.textColor,
+    fontSize: 12,
+    fontWeight: '500',
+  };
+
   switch (scale) {
     case 'day':
       return [
         {
           unit: 'month',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) =>
             `${date.startDate.getFullYear()}年${date.startDate.getMonth() + 1}月`,
         },
         {
           unit: 'day',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) => String(date.startDate.getDate()),
         },
       ];
@@ -189,6 +221,7 @@ function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
         {
           unit: 'month',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) =>
             `${date.startDate.getFullYear()}年${date.startDate.getMonth() + 1}月`,
         },
@@ -196,6 +229,7 @@ function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
           unit: 'week',
           step: 1,
           startOfWeek: 'monday',
+          style: headerStyle,
           format: (date: { startDate: Date }) => `第${getIsoWeek(date.startDate)}周`,
         },
       ];
@@ -204,11 +238,13 @@ function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
         {
           unit: 'year',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) => `${date.startDate.getFullYear()}年`,
         },
         {
           unit: 'month',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) => `${date.startDate.getMonth() + 1}月`,
         },
       ];
@@ -217,11 +253,13 @@ function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
         {
           unit: 'year',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) => `${date.startDate.getFullYear()}年`,
         },
         {
           unit: 'quarter',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) =>
             `Q${Math.floor(date.startDate.getMonth() / 3) + 1}`,
         },
@@ -231,6 +269,7 @@ function createTimelineScales(scale: GanttScale): TYPES.ITimelineScale[] {
         {
           unit: 'year',
           step: 1,
+          style: headerStyle,
           format: (date: { startDate: Date }) => `${date.startDate.getFullYear()}年`,
         },
       ];
@@ -309,6 +348,33 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
   // 原始闭包持有，严禁被 Vue ref / reactive 深层代理
   let ganttInstance: Gantt | null = null;
   let resizeGuard: GanttResizeGuard | null = null;
+  let lastEffectiveSplitWidth = 0;
+
+  /**
+   * 按容器实时宽度安全钳制左侧任务树表宽度，防止窄屏/移动端挤飞右侧时间轴导致空白。
+   */
+  const resolveEffectiveSplit = (
+    requestedWidth: number,
+    minWidth: number,
+    maxWidth: number,
+    target?: HTMLElement | null,
+  ): { tableWidth: number; minTableWidth: number; maxTableWidth: number } => {
+    const el = target ?? containerRef.value;
+    const cw = el ? el.getBoundingClientRect().width || el.clientWidth || 0 : 0;
+    if (cw > 0 && cw < 640) {
+      const clampedTable = Math.min(requestedWidth, Math.max(140, Math.floor(cw * 0.48)));
+      return {
+        tableWidth: clampedTable,
+        minTableWidth: Math.min(minWidth, Math.max(120, Math.floor(cw * 0.4))),
+        maxTableWidth: Math.min(maxWidth, Math.max(clampedTable, Math.floor(cw * 0.65))),
+      };
+    }
+    return {
+      tableWidth: requestedWidth,
+      minTableWidth: minWidth,
+      maxTableWidth: maxWidth,
+    };
+  };
 
   // 响应式暗黑主题热跟随
   const themeSync = useGanttThemeSync({
@@ -387,11 +453,17 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
     const mode = currentMode.value;
     const isReadonly = mode === 'readonly';
     const bounds = resolveDateBounds(tasks);
-    const splitWidth = toValue(options.splitWidth) ?? 360;
+    const requestedSplitWidth = toValue(options.splitWidth) ?? 360;
+    const effectiveSplit = resolveEffectiveSplit(
+      requestedSplitWidth,
+      options.minSplitWidth ?? 200,
+      options.maxSplitWidth ?? 600,
+    );
+    lastEffectiveSplitWidth = effectiveSplit.tableWidth;
     const columns = toValue(options.columns);
 
     const markLines: TYPES.IMarkLine[] = [];
-    if (options.showTodayLine !== false) {
+    if (toValue(options.showTodayLine) !== false) {
       markLines.push({
         date: formatDateToYmd(new Date()),
         content: '今天',
@@ -436,15 +508,33 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
     const baseOptions: GanttConstructorOptions = {
       records: tasks,
       taskListTable: {
-        tableWidth: splitWidth,
-        minTableWidth: options.minSplitWidth ?? 200,
-        maxTableWidth: options.maxSplitWidth ?? 600,
+        tableWidth: effectiveSplit.tableWidth,
+        minTableWidth: effectiveSplit.minTableWidth,
+        maxTableWidth: effectiveSplit.maxTableWidth,
         columns: mapColumnsToVTable(columns, isReadonly),
         hierarchyExpandLevel: 2,
+        theme: buildTaskListTableTheme(themeSync.isDark.value) as NonNullable<
+          GanttConstructorOptions['taskListTable']
+        >['theme'],
+      },
+      frame: {
+        outerFrameStyle: {
+          borderColor: palette.splitBorder,
+          borderLineWidth: 1,
+        },
+        verticalSplitLine: {
+          lineColor: palette.splitBorder,
+          lineWidth: 1,
+        },
+        horizontalSplitLine: {
+          lineColor: palette.splitBorder,
+          lineWidth: 1,
+        },
+        verticalSplitLineMoveable: true,
       },
       timelineHeader: {
         colWidth: getTimelineColWidth(scale),
-        scales: createTimelineScales(scale),
+        scales: createTimelineScales(scale, palette),
         backgroundColor: palette.headerBg,
         verticalLine: { lineColor: palette.headerBorder, lineWidth: 1 },
         horizontalLine: { lineColor: palette.headerBorder, lineWidth: 1 },
@@ -460,6 +550,7 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
         resizable: !isReadonly,
         progressAdjustable: !isReadonly,
         barStyle: (interactionArgs: unknown) => {
+          const activePalette = getGanttThemePalette(themeSync.isDark.value);
           const rec = (interactionArgs as { taskRecord?: GanttTaskRecord })?.taskRecord;
           if (rec && GanttValidator.isTaskDelayed(rec).delayed) {
             return {
@@ -471,8 +562,8 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
           }
           return {
             width: 22,
-            barColor: palette.barColor,
-            completedBarColor: palette.barProgressColor,
+            barColor: activePalette.barColor,
+            completedBarColor: activePalette.barProgressColor,
             cornerRadius: 4,
           };
         },
@@ -503,7 +594,9 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
         linkLineStyle: { lineColor: '#60a5fa', lineWidth: 1.5 },
       },
       grid: {
-        weekendBackgroundColor: options.showWeekend !== false ? palette.weekendBg : undefined,
+        backgroundColor: palette.underlayBg,
+        weekendBackgroundColor:
+          toValue(options.showWeekend) !== false ? palette.weekendBg : undefined,
         horizontalLine: { lineColor: palette.gridLine, lineWidth: 1 },
         verticalLine: { lineColor: palette.gridLine, lineWidth: 1 },
       },
@@ -564,11 +657,11 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
       const vtableOpts = buildGanttOptions(renderedTasks);
       ganttInstance = new Gantt(target, vtableOpts);
 
-      // 绑定核心交互事件
+      // 绑定核心交互事件（点击任务条仅触发 onTaskClick，绝不篡改任务数据集）
       ganttInstance.on(GANTT_EVENTS.CLICK_TASK_BAR, (args: unknown) => {
-        const payload = args as { taskRecord?: GanttTaskRecord };
+        const payload = args as { taskRecord?: GanttTaskRecord; event?: MouseEvent };
         if (payload?.taskRecord) {
-          notifyTaskChange(payload.taskRecord, 'table_edit');
+          options.onTaskClick?.(payload.taskRecord, payload.event);
         }
       });
 
@@ -685,7 +778,18 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
               }
             )?.getCellRawRecord?.(payload.col, payload.row);
             if (record) {
-              notifyTaskChange(record, 'table_edit');
+              const rawProgress: unknown = record.progress;
+              const normalizedRecord: GanttTaskRecord =
+                payload.field === 'progress' && typeof rawProgress === 'string'
+                  ? {
+                      ...record,
+                      progress: (() => {
+                        const n = parseFloat(rawProgress.replace('%', ''));
+                        return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+                      })(),
+                    }
+                  : record;
+              notifyTaskChange(normalizedRecord, 'table_edit');
             }
           },
         );
@@ -697,6 +801,11 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
           resize();
         });
       }
+
+      // 主动提交首帧绘制，避免低帧率软渲染环境下右侧画布短暂空白
+      (
+        ganttInstance as unknown as { scenegraph?: { renderSceneGraph?: () => void } }
+      ).scenegraph?.renderSceneGraph?.();
 
       ready.value = true;
     } finally {
@@ -729,20 +838,32 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
   };
 
   /**
-   * 手动触发视口重算与 Canvas 自愈。
+   * 手动触发视口重算与 Canvas 自愈（含窄屏分栏自适应重排）。
    */
   const resize = (): void => {
     if (!ganttInstance) return;
     try {
+      const requestedSplitWidth = toValue(options.splitWidth) ?? 360;
+      const effectiveSplit = resolveEffectiveSplit(
+        requestedSplitWidth,
+        options.minSplitWidth ?? 200,
+        options.maxSplitWidth ?? 600,
+      );
+      if (Math.abs(effectiveSplit.tableWidth - lastEffectiveSplitWidth) > 8) {
+        ganttInstance.updateOption(buildGanttOptions(renderedTasks));
+      }
+
       const inst = ganttInstance as unknown as {
         _resize?: () => void;
         resize?: () => void;
+        scenegraph?: { renderSceneGraph?: () => void };
       };
       if (typeof inst._resize === 'function') {
         inst._resize();
       } else if (typeof inst.resize === 'function') {
         inst.resize();
       }
+      inst.scenegraph?.renderSceneGraph?.();
     } catch {
       // 容灾忽略尺寸更新计算异常
     }
@@ -853,12 +974,16 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
   };
 
   /**
-   * 切换时间轴刻度。
+   * 切换时间轴刻度（保持当前主题标尺文字色与列宽）。
    */
   const setScale = (scale: GanttScale): void => {
     currentScale.value = scale;
     if (!ganttInstance) return;
-    const scales = createTimelineScales(scale);
+    const palette = getGanttThemePalette(themeSync.isDark.value);
+    const scales = createTimelineScales(scale, palette);
+    if (ganttInstance.options?.timelineHeader) {
+      ganttInstance.options.timelineHeader.colWidth = getTimelineColWidth(scale);
+    }
     ganttInstance.updateScales(scales);
     resize();
   };
@@ -1018,6 +1143,26 @@ export function useGantt(options: UseGanttOptions = {}): UseGanttReturn {
     newMode => {
       if (newMode && newMode !== currentMode.value) {
         setMode(newMode);
+      }
+    },
+  );
+
+  watch(
+    () => toValue(options.splitWidth),
+    newWidth => {
+      if (typeof newWidth === 'number' && Number.isFinite(newWidth) && ganttInstance) {
+        ganttInstance.updateOption(buildGanttOptions(renderedTasks));
+        resize();
+      }
+    },
+  );
+
+  watch(
+    () => [toValue(options.showWeekend), toValue(options.showTodayLine)],
+    () => {
+      if (ganttInstance) {
+        ganttInstance.updateOption(buildGanttOptions(renderedTasks));
+        resize();
       }
     },
   );

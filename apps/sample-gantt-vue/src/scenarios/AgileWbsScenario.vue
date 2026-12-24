@@ -16,6 +16,7 @@ import {
   type GanttScale,
   type GanttMode,
 } from '@atengk/gantt-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { agileWbsTasks, agileColumns, agileDependencies } from '../data/mock-gantt-data';
 
 const tasks = ref<GanttTaskRecord[]>(JSON.parse(JSON.stringify(agileWbsTasks)));
@@ -47,11 +48,16 @@ const handleAddSprintTask = (): void => {
     name: '新增敏捷刺探任务 (Spike)',
     startDate: '2026-11-18',
     endDate: '2026-11-22',
-    progress: 0.2,
+    progress: 20,
     owner: '技术攻坚组',
     priority: 'P1',
   };
   tasks.value = [...tasks.value, newTask];
+};
+
+const formatProgress = (val?: number): number => {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+  return Math.round(Math.max(0, Math.min(100, val)));
 };
 </script>
 
@@ -69,7 +75,8 @@ const handleAddSprintTask = (): void => {
         <button type="button" class="ctrl-btn" @click="handleCollapseAll">折叠全部</button>
         <button type="button" class="ctrl-btn" @click="handleScrollToday">定位今天</button>
         <button type="button" class="ctrl-btn ctrl-btn--primary" @click="handleAddSprintTask">
-          + 插入敏捷任务
+          <SampleIcon name="plus" :size="14" />
+          <span>插入敏捷任务</span>
         </button>
       </div>
     </div>
@@ -89,6 +96,7 @@ const handleAddSprintTask = (): void => {
         v-model:mode="mode"
         :columns="agileColumns"
         :dependencies="agileDependencies"
+        :split-width="460"
         :rollup="true"
         @task-change="onTaskChange"
       >
@@ -105,13 +113,16 @@ const handleAddSprintTask = (): void => {
             </div>
             <div class="tooltip-row">
               <span>当前进度:</span>
-              <span>{{ Math.round((task.progress ?? 0) * 100) }}%</span>
+              <span>{{ formatProgress(task.progress) }}%</span>
             </div>
             <div v-if="task.owner" class="tooltip-row">
               <span>执行负责人:</span>
               <span>{{ task.owner }}</span>
             </div>
-            <div v-if="delayed" class="tooltip-delay">⚠️ 偏离基线滞后 {{ delayDays }} 天</div>
+            <div v-if="delayed" class="tooltip-delay">
+              <SampleIcon name="alert" :size="13" />
+              <span>偏离基线滞后 {{ delayDays }} 天</span>
+            </div>
           </div>
         </template>
       </AtengGantt>
@@ -129,12 +140,19 @@ const handleAddSprintTask = (): void => {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
   background-color: var(--at-gantt-bg, #ffffff);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 8px;
+}
+
+.header-info {
+  min-width: 0;
+  flex: 1 1 280px;
 }
 
 .panel-title {
@@ -152,19 +170,24 @@ const handleAddSprintTask = (): void => {
 
 .header-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px;
   font-size: 0.8125rem;
   font-weight: 500;
+  white-space: nowrap;
   background-color: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #374151);
   border: 1px solid var(--at-gantt-border-color, #d1d5db);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .ctrl-btn:hover {
@@ -183,8 +206,9 @@ const handleAddSprintTask = (): void => {
 
 .action-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 14px;
   font-size: 0.8125rem;
   background-color: var(--at-gantt-header-bg, #f9fafb);
@@ -196,6 +220,7 @@ const handleAddSprintTask = (): void => {
   padding: 2px 8px;
   font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
   background-color: var(--at-gantt-bar-color, #3b82f6);
   color: #ffffff;
   border-radius: 4px;
@@ -204,11 +229,13 @@ const handleAddSprintTask = (): void => {
 .banner-text {
   color: var(--at-gantt-text-color, #374151);
   font-family: monospace;
+  word-break: break-word;
 }
 
 .gantt-wrapper {
-  flex: 1;
-  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, 60vh, 640px);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -251,10 +278,23 @@ const handleAddSprintTask = (): void => {
 }
 
 .tooltip-delay {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px dashed rgba(255, 255, 255, 0.2);
   color: var(--at-gantt-delay-color, #f87171);
   font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .gantt-wrapper {
+    height: 420px;
+  }
 }
 </style>

@@ -16,6 +16,7 @@ import {
   type GanttMarkLine,
   GanttValidator,
 } from '@atengk/gantt-vue';
+import SampleIcon from '../components/SampleIcon.vue';
 import { engineeringBaselineTasks, engineeringColumns } from '../data/mock-gantt-data';
 
 const tasks = ref<GanttTaskRecord[]>(JSON.parse(JSON.stringify(engineeringBaselineTasks)));
@@ -110,12 +111,12 @@ const toggleToday = (): void => {
     <!-- 延误统计警示栏 -->
     <div class="delay-alert-bar">
       <div class="alert-item">
-        <span class="alert-icon">⚠️</span>
+        <SampleIcon name="alert" :size="15" class="alert-icon alert-icon--danger" />
         <span class="alert-label">受阻工程分项:</span>
         <span class="alert-value alert-value--danger">{{ delaySummary.delayedCount }} 项</span>
       </div>
       <div class="alert-item">
-        <span class="alert-icon">⏱️</span>
+        <SampleIcon name="clock" :size="15" class="alert-icon alert-icon--warning" />
         <span class="alert-label">累计滞后天数:</span>
         <span class="alert-value alert-value--warning">{{ delaySummary.totalDelayDays }} 天</span>
       </div>
@@ -150,12 +151,19 @@ const toggleToday = (): void => {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
   background-color: var(--at-gantt-bg, #ffffff);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
   border-radius: 8px;
+}
+
+.header-info {
+  min-width: 0;
+  flex: 1 1 280px;
 }
 
 .panel-title {
@@ -173,6 +181,7 @@ const toggleToday = (): void => {
 
 .header-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -180,12 +189,13 @@ const toggleToday = (): void => {
   padding: 6px 12px;
   font-size: 0.8125rem;
   font-weight: 500;
+  white-space: nowrap;
   background-color: var(--at-gantt-bg, #ffffff);
   color: var(--at-gantt-text-color, #374151);
   border: 1px solid var(--at-gantt-border-color, #d1d5db);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.12s ease;
 }
 
 .ctrl-btn:hover {
@@ -200,8 +210,9 @@ const toggleToday = (): void => {
 
 .delay-alert-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 8px 20px;
   padding: 10px 16px;
   background-color: var(--at-gantt-header-bg, #f9fafb);
   border: 1px solid var(--at-gantt-border-color, #e5e7eb);
@@ -213,6 +224,15 @@ const toggleToday = (): void => {
   align-items: center;
   gap: 6px;
   font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.alert-icon--danger {
+  color: var(--at-gantt-delay-color, #ef4444);
+}
+
+.alert-icon--warning {
+  color: var(--at-gantt-warning-color, #f59e0b);
 }
 
 .alert-label {
@@ -238,9 +258,24 @@ const toggleToday = (): void => {
 }
 
 .gantt-wrapper {
-  flex: 1;
-  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, 60vh, 640px);
   border-radius: 8px;
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .alert-note {
+    margin-left: 0;
+  }
+
+  .gantt-wrapper {
+    height: 420px;
+  }
 }
 </style>

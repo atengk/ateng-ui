@@ -205,15 +205,17 @@ export interface UseGanttOptions {
   /** 是否展示微工具栏 */
   showToolbar?: boolean;
   /** 是否展示今日指示红线 */
-  showTodayLine?: boolean;
+  showTodayLine?: MaybeRefOrGetter<boolean | undefined>;
   /** 是否高亮周末非工作日 */
-  showWeekend?: boolean;
+  showWeekend?: MaybeRefOrGetter<boolean | undefined>;
   /** 自定义时间标线列表 */
   markLines?: GanttMarkLine[];
   /** 底层 VTable-Gantt 原始逃生配置项 */
   vtableOptions?: Record<string, unknown>;
   /** 任务变动回调 */
   onTaskChange?: (payload: { task: GanttTaskRecord; changeType: GanttChangeType }) => void;
+  /** 任务条点击回调（独立于数据变更，避免点击触发写回重绘） */
+  onTaskClick?: (task: GanttTaskRecord, event?: MouseEvent) => void;
   /** 依赖连线创建回调 */
   onDependencyCreate?: (payload: {
     sourceId: string | number;
