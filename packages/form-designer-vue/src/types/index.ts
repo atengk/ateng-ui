@@ -427,6 +427,10 @@ export interface UseFormDesignerReturn {
   removeWidget: (id: string) => boolean;
   /** 跨容器或同级移动控件 */
   moveWidget: (sourceId: string, targetParentId: string | null, targetIndex: number) => boolean;
+  /** 在当前父级容器内上移或下移一步 */
+  moveWidgetStep: (id: string, direction: 'up' | 'down') => boolean;
+  /** 更新全局表单配置并压入撤销历史栈 */
+  updateFormConfig: (patch: Partial<FormConfig>, debounced?: boolean) => void;
   /** 局部更新指定控件属性 (支持 debounced 防抖合并) */
   updateWidget: (id: string, patch: Partial<FormWidget>, debounced?: boolean) => boolean;
   /** 复制指定控件并赋予全新唯一标识 */
@@ -476,6 +480,8 @@ export interface FormDesignerInstance {
   undo: () => void;
   /** 重做 */
   redo: () => void;
+  /** 在同级列表中上移或下移控件 */
+  moveWidgetStep?: (id: string, direction: 'up' | 'down') => boolean;
   /** 导出当前 Schema */
   exportSchema: () => FormSchema;
   /** 切换视口 */

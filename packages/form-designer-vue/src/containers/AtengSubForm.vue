@@ -11,7 +11,7 @@
  * @since 2026-11-09
  */
 
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import type { FormRule, FormWidget } from '../types';
 import { defaultWidgetRegistry } from '../registry';
 import type { FormWidgetRegistry } from '../registry';
@@ -54,7 +54,15 @@ const emit = defineEmits<{
 }>();
 
 const modalValidator = new AsyncValidatorEngine();
+const dialogRef = ref<HTMLDialogElement | null>(null);
+const supportsClosedBy =
+  typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
+
 onUnmounted(() => {
+  const el = dialogRef.value;
+  if (el?.open && typeof el.close === 'function') {
+    el.close();
+  }
   modalValidator.clearAll();
 });
 
@@ -186,11 +194,45 @@ const getCellError = (rowIndex: number, childModelKey?: string): string | undefi
   return props.errors?.[`${props.widget.modelKey}[${rowIndex}].${childModelKey}`];
 };
 
-// 弹窗表单交互状态与独立草稿校验状态 (dialog-list 模式)
+// 弹窗表单交互状态与独立草稿校验状态 (dialog-list 模式，升级原生 <dialog closedby="any">)
 const isModalOpen = ref<boolean>(false);
 const editingRowIndex = ref<number>(-1);
 const editingRowDraft = ref<Record<string, unknown>>({});
 const modalErrors = ref<Record<string, string>>({});
+
+watch(isModalOpen, open => {
+  const el = dialogRef.value;
+  if (!el) return;
+  if (open) {
+    if (!el.open && typeof el.showModal === 'function') {
+      el.showModal();
+    }
+  } else if (el.open && typeof el.close === 'function') {
+    el.close();
+  }
+});
+
+const handleDialogClose = (): void => {
+  if (isModalOpen.value) {
+    isModalOpen.value = false;
+  }
+};
+
+// Safari closedby="any" 回退：点击坐标落在弹窗内容盒外时关闭
+const handleDialogBackdropClick = (event: MouseEvent): void => {
+  if (supportsClosedBy) return;
+  const dialog = dialogRef.value;
+  if (!dialog || event.target !== dialog) return;
+  const rect = dialog.getBoundingClientRect();
+  const isInside =
+    rect.top <= event.clientY &&
+    event.clientY <= rect.top + rect.height &&
+    rect.left <= event.clientX &&
+    event.clientX <= rect.left + rect.width;
+  if (!isInside) {
+    isModalOpen.value = false;
+  }
+};
 
 const openAddModal = (): void => {
   editingRowIndex.value = -1;
@@ -391,14 +433,28 @@ const saveModalDraft = async (): Promise<void> => {
       </div>
     </div>
 
-    <!-- 弹窗填报遮罩层与表单 (dialog-list 专用) -->
-    <div v-if="isModalOpen" class="at-subform-modal-overlay">
-      <div class="at-subform-modal-content">
+    <!-- 弹窗填报原生 dialog (dialog-list 专用，支持 Esc 与遮罩轻点关闭) -->
+    <dialog
+      ref="dialogRef"
+      class="at-form-dialog at-subform-dialog"
+      closedby="any"
+      :aria-label="editingRowIndex === -1 ? '新增明细条目' : `编辑第 ${editingRowIndex + 1} 行条目`"
+      @close="handleDialogClose"
+      @click="handleDialogBackdropClick"
+    >
+      <div v-if="isModalOpen" class="at-subform-modal-content">
         <div class="modal-header">
           <h4>
             {{ editingRowIndex === -1 ? '新增明细条目' : `编辑第 ${editingRowIndex + 1} 行条目` }}
           </h4>
-          <button type="button" class="modal-close-btn" @click="isModalOpen = false">×</button>
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label="关闭明细弹窗"
+            @click="isModalOpen = false"
+          >
+            ×
+          </button>
         </div>
         <div class="modal-body">
           <div
@@ -459,7 +515,7 @@ const saveModalDraft = async (): Promise<void> => {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
@@ -578,7 +634,7 @@ const saveModalDraft = async (): Promise<void> => {
 .at-subform-empty-text,
 .at-subform-empty-box {
   text-align: center;
-  color: #94a3b8;
+  color: var(--at-form-placeholder-color, #94a3b8);
   padding: 24px;
   font-size: 13px;
 }
@@ -605,7 +661,7 @@ const saveModalDraft = async (): Promise<void> => {
 .card-item-badge {
   font-weight: 600;
   font-size: 13px;
-  color: #3b82f6;
+  color: var(--at-form-primary-color, #3b82f6);
 }
 
 .card-item-actions {
@@ -616,13 +672,13 @@ const saveModalDraft = async (): Promise<void> => {
 .at-subform-btn-link {
   background: none;
   border: none;
-  color: #3b82f6;
+  color: var(--at-form-primary-color, #3b82f6);
   font-size: 13px;
   cursor: pointer;
 }
 
 .at-subform-btn-link.is-danger {
-  color: var(--el-color-danger, #ef4444);
+  color: var(--at-form-danger-color, #ef4444);
 }
 
 .card-field-row {
@@ -633,7 +689,7 @@ const saveModalDraft = async (): Promise<void> => {
 }
 
 .card-field-label {
-  color: #64748b;
+  color: var(--at-form-subtext-color, #64748b);
   min-width: 80px;
 }
 
@@ -642,23 +698,29 @@ const saveModalDraft = async (): Promise<void> => {
   font-weight: 500;
 }
 
-.at-subform-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+.at-subform-dialog {
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  box-shadow: var(--at-form-shadow-md, 0 10px 25px rgba(0, 0, 0, 0.2));
+}
+
+.at-subform-dialog[open] {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
 }
 
 .at-subform-modal-content {
+  width: 100%;
   background: var(--at-form-bg-color, #ffffff);
-  border-radius: 8px;
-  width: 90%;
-  max-width: 500px;
+  color: var(--at-form-text-color, #0f172a);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
   padding: 20px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 
 .modal-header {
@@ -671,13 +733,19 @@ const saveModalDraft = async (): Promise<void> => {
 .modal-header h4 {
   margin: 0;
   font-size: 16px;
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .modal-close-btn {
   background: none;
   border: none;
+  color: var(--at-form-subtext-color, #64748b);
   font-size: 20px;
   cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .modal-body {
@@ -695,7 +763,7 @@ const saveModalDraft = async (): Promise<void> => {
 
 .modal-form-label {
   font-size: 13px;
-  color: #475569;
+  color: var(--at-form-label-color, #475569);
 }
 
 .modal-footer {

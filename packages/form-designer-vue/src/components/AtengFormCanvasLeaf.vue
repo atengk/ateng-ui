@@ -110,7 +110,34 @@ const options = computed(() => getWidgetOptions(props.widget));
         </span>
       </div>
       <div v-else-if="shortType === 'chunk-upload'" class="at-canvas-leaf__upload-stub">
-        <span>📎 点击或拖拽文件上传</span>
+        <span>点击或拖拽文件上传</span>
+      </div>
+      <div v-else-if="shortType === 'color-picker'" class="at-canvas-leaf__color-stub">
+        <span class="at-canvas-leaf__color-dot" />
+        <span>{{ widget.defaultValue || '#3B82F6' }}</span>
+      </div>
+      <div v-else-if="shortType === 'rich-editor'" class="at-canvas-leaf__editor-stub">
+        <div class="at-canvas-leaf__editor-bar">B · I · U · List · Link</div>
+        <div class="at-canvas-leaf__editor-body">富文本内容编辑区</div>
+      </div>
+      <div v-else-if="shortType === 'code-editor'" class="at-canvas-leaf__code-stub">
+        <span>&#123; "mode": "code-editor" &#125;</span>
+      </div>
+      <div v-else-if="shortType === 'signature'" class="at-canvas-leaf__sign-stub">
+        <span>手写电子签名区域</span>
+      </div>
+      <div
+        v-else-if="shortType === 'cascader'"
+        class="at-canvas-leaf__input at-canvas-leaf__date-stub"
+      >
+        <span class="at-canvas-leaf__stub-placeholder">{{
+          widget.placeholder || '请选择级联路径 / 选项'
+        }}</span>
+      </div>
+      <div v-else-if="shortType === 'transfer'" class="at-canvas-leaf__transfer-stub">
+        <span class="at-canvas-leaf__transfer-box">待选列表</span>
+        <span>⇄</span>
+        <span class="at-canvas-leaf__transfer-box">已选列表</span>
       </div>
       <div v-else class="at-canvas-leaf__fallback">
         <span>[{{ widget.type }} 控件]</span>
@@ -267,19 +294,96 @@ const options = computed(() => getWidgetOptions(props.widget));
 
 .at-canvas-leaf__upload-stub {
   padding: 10px 12px;
-  border: 1px dashed var(--el-border-color, #dcdfe6);
-  border-radius: 4px;
+  border: 1px dashed var(--at-form-border-strong, #cbd5e1);
+  border-radius: 6px;
   text-align: center;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
-  background: var(--el-fill-color-lighter, #fafafa);
+  color: var(--at-form-subtext-color, #64748b);
+  background: var(--at-form-header-bg, #f8fafc);
+}
+
+.at-canvas-leaf__color-stub {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--at-form-label-color, #334155);
+}
+
+.at-canvas-leaf__color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--at-form-primary-color, #3b82f6);
+}
+
+.at-canvas-leaf__editor-stub {
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.at-canvas-leaf__editor-bar {
+  padding: 4px 8px;
+  background: var(--at-form-header-bg, #f8fafc);
+  border-bottom: 1px solid var(--at-form-border-color, #e2e8f0);
+  color: var(--at-form-subtext-color, #64748b);
+  letter-spacing: 0.5px;
+}
+
+.at-canvas-leaf__editor-body {
+  padding: 10px;
+  min-height: 34px;
+  color: var(--at-form-placeholder-color, #94a3b8);
+}
+
+.at-canvas-leaf__code-stub {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--at-code-bg, #0f172a);
+  color: var(--at-code-key, #7dd3fc);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.at-canvas-leaf__sign-stub {
+  padding: 16px 12px;
+  border: 1px dashed var(--at-form-border-strong, #cbd5e1);
+  border-radius: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--at-form-subtext-color, #64748b);
+  background: var(--at-form-header-bg, #f8fafc);
+}
+
+.at-canvas-leaf__transfer-stub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--at-form-subtext-color, #64748b);
+}
+
+.at-canvas-leaf__transfer-box {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 5px;
+  text-align: center;
+  background: var(--at-form-header-bg, #f8fafc);
 }
 
 .at-canvas-leaf__fallback {
   padding: 6px 10px;
-  border: 1px dashed var(--el-border-color, #dcdfe6);
+  border: 1px dashed var(--at-form-border-strong, #cbd5e1);
   border-radius: 4px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--at-form-subtext-color, #64748b);
 }
 </style>

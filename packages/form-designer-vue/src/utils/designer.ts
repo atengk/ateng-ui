@@ -12,13 +12,17 @@ import { safeClone } from './path';
 import { isSubFormWidget, normalizeWidgetShortType } from './widget';
 
 /**
- * 生成控件全局唯一标识 ID。
+ * 生成控件全局唯一标识 ID（优先使用原生 crypto.randomUUID 短码以降低碰撞风险）。
  *
  * @param type 控件类型标识
  */
 export function generateWidgetId(type: string): string {
-  const randomStr = Math.random().toString(36).substring(2, 8);
-  return `${type}_${randomStr}`;
+  const safeType = type.replace(/[^a-zA-Z0-9-]/g, '') || 'widget';
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
+    return `${safeType}_${globalThis.crypto.randomUUID().slice(0, 8)}`;
+  }
+  const randomStr = Math.random().toString(36).substring(2, 10);
+  return `${safeType}_${randomStr}`;
 }
 
 /**
@@ -175,7 +179,8 @@ export function cloneWidgetWithNewIds(widget: FormWidget): FormWidget {
 
     // 非容器控件若有 modelKey，同步更新后缀防止数据绑定冲突
     if (node.modelKey && !node.isContainer) {
-      node.modelKey = `${node.modelKey.replace(/_\w{6}$/, '')}_${node.id.split('_')[1] || 'copy'}`;
+      const suffix = node.id.split('_').pop() || 'copy';
+      node.modelKey = `${node.modelKey.replace(/_[a-z0-9]{6,8}$/i, '')}_${suffix}`;
     }
 
     if (Array.isArray(node.children)) {

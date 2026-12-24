@@ -9,6 +9,7 @@
  * @since 2026-12-14
  */
 
+import './styles/index.css';
 import type { App } from 'vue';
 import AtengFormRenderer from './components/AtengFormRenderer.vue';
 import AtengFormItemRenderer from './components/AtengFormItemRenderer.vue';
@@ -43,6 +44,7 @@ export {
 
 // 运行态辅助工具
 export { getByPath, setByPath, parsePath, safeClone } from './utils/path';
+export { sanitizeHtml, escapeHtml } from './utils/sanitize';
 export {
   getWidgetOptions,
   isSubFormWidget,

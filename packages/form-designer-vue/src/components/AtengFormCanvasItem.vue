@@ -16,6 +16,7 @@ import Sortable from 'sortablejs';
 import type { FormWidget, DropValidationResult } from '../types';
 import { isSubFormWidget } from '../utils/widget';
 import AtengFormCanvasLeaf from './AtengFormCanvasLeaf.vue';
+import AtIcon from './AtIcon.vue';
 
 defineOptions({
   name: 'AtengFormCanvasItem',
@@ -45,6 +46,7 @@ const emit = defineEmits<{
   copy: [id: string];
   'add-widget': [type: string, targetParentId: string | null, index?: number];
   'move-widget': [id: string, targetParentId: string | null, index: number];
+  'move-step': [id: string, direction: 'up' | 'down'];
   'sort-widget': [parentId: string | null, oldIndex: number, newIndex: number];
 }>();
 
@@ -144,6 +146,11 @@ const handleRemove = (evt: MouseEvent): void => {
   evt.stopPropagation();
   emit('remove', props.widget.id);
 };
+
+const handleMoveStep = (direction: 'up' | 'down', evt: MouseEvent): void => {
+  evt.stopPropagation();
+  emit('move-step', props.widget.id, direction);
+};
 </script>
 
 <template>
@@ -160,34 +167,57 @@ const handleRemove = (evt: MouseEvent): void => {
     :data-widget-type="widget.type"
     @click="handleSelect"
   >
-    <!-- 激活高亮边框上的操作浮标栏 -->
+    <!-- 激活高亮边框上的操作浮标栏（单行不折行，兼容窄列栅格） -->
     <div v-if="isActive" class="at-canvas-widget__toolbar">
-      <span class="at-canvas-drag-handle" title="按住拖拽排序">⋮⋮</span>
+      <span class="at-canvas-drag-handle" title="按住拖拽排序" aria-label="拖拽排序">
+        <AtIcon class="at-cw-icon" name="grip" filled />
+      </span>
       <span class="at-canvas-widget__type-tag">{{ widget.type }}</span>
       <button
         v-if="parentId"
         type="button"
         class="at-canvas-widget__action-btn"
         title="选择上层父容器"
+        aria-label="选择父级容器"
         @click="handleSelectParent"
       >
-        ↑ 父级
+        <AtIcon class="at-cw-icon" name="parent" />
+      </button>
+      <button
+        type="button"
+        class="at-canvas-widget__action-btn"
+        title="上移"
+        aria-label="上移控件"
+        @click="handleMoveStep('up', $event)"
+      >
+        <AtIcon class="at-cw-icon" name="arrowUp" />
+      </button>
+      <button
+        type="button"
+        class="at-canvas-widget__action-btn"
+        title="下移"
+        aria-label="下移控件"
+        @click="handleMoveStep('down', $event)"
+      >
+        <AtIcon class="at-cw-icon" name="arrowDown" />
       </button>
       <button
         type="button"
         class="at-canvas-widget__action-btn"
         title="复制控件"
+        aria-label="复制控件"
         @click="handleCopy"
       >
-        📋 复制
+        <AtIcon class="at-cw-icon" name="copy" />
       </button>
       <button
         type="button"
         class="at-canvas-widget__action-btn is-danger"
         title="删除控件"
+        aria-label="删除控件"
         @click="handleRemove"
       >
-        🗑️ 删除
+        <AtIcon class="at-cw-icon" name="trash" />
       </button>
     </div>
 
@@ -200,8 +230,7 @@ const handleRemove = (evt: MouseEvent): void => {
         ref="dropzoneRef"
         class="at-canvas-dropzone at-canvas-grid__body"
         :style="{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${widget.props?.cols || 2}, 1fr)`,
+          '--at-canvas-cols': `repeat(${widget.props?.cols || 2}, minmax(0, 1fr))`,
           gap: `${widget.props?.gutter || 16}px`,
         }"
         :data-parent-id="widget.id"
@@ -220,6 +249,7 @@ const handleRemove = (evt: MouseEvent): void => {
           @copy="emit('copy', $event)"
           @add-widget="(t, p, idx) => emit('add-widget', t, p, idx)"
           @move-widget="(id, p, idx) => emit('move-widget', id, p, idx)"
+          @move-step="(id, dir) => emit('move-step', id, dir)"
           @sort-widget="(p, o, n) => emit('sort-widget', p, o, n)"
         />
         <div v-if="!widget.children || widget.children.length === 0" class="at-canvas-empty-slot">
@@ -252,6 +282,7 @@ const handleRemove = (evt: MouseEvent): void => {
           @copy="emit('copy', $event)"
           @add-widget="(t, p, idx) => emit('add-widget', t, p, idx)"
           @move-widget="(id, p, idx) => emit('move-widget', id, p, idx)"
+          @move-step="(id, dir) => emit('move-step', id, dir)"
           @sort-widget="(p, o, n) => emit('sort-widget', p, o, n)"
         />
         <div v-if="!widget.children || widget.children.length === 0" class="at-canvas-empty-slot">
@@ -264,7 +295,7 @@ const handleRemove = (evt: MouseEvent): void => {
     <div v-else-if="isSubForm" class="at-canvas-subform">
       <div class="at-canvas-subform__header">
         <span class="at-canvas-subform__title">
-          📋 {{ widget.label || '明细子表单' }} (modelKey: {{ widget.modelKey || 'items' }})
+          {{ widget.label || '明细子表单' }} (modelKey: {{ widget.modelKey || 'items' }})
         </span>
         <span class="at-canvas-subform__badge">DataContainer</span>
       </div>
@@ -287,6 +318,7 @@ const handleRemove = (evt: MouseEvent): void => {
           @copy="emit('copy', $event)"
           @add-widget="(t, p, idx) => emit('add-widget', t, p, idx)"
           @move-widget="(id, p, idx) => emit('move-widget', id, p, idx)"
+          @move-step="(id, dir) => emit('move-step', id, dir)"
           @sort-widget="(p, o, n) => emit('sort-widget', p, o, n)"
         />
         <div v-if="!widget.children || widget.children.length === 0" class="at-canvas-empty-slot">
@@ -325,50 +357,68 @@ const handleRemove = (evt: MouseEvent): void => {
 
 .at-canvas-widget__toolbar {
   position: absolute;
-  top: -26px;
+  top: -28px;
   right: -2px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: var(--el-color-primary, #409eff);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 2px;
+  background: var(--at-form-primary-color, #3b82f6);
   color: #ffffff;
-  padding: 2px 6px;
-  border-radius: 4px 4px 0 0;
+  padding: 2px 5px;
+  border-radius: 5px 5px 0 0;
   font-size: 11px;
-  z-index: 10;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  z-index: 20;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+}
+
+.at-cw-icon {
+  width: 12px;
+  height: 12px;
+  display: block;
 }
 
 .at-canvas-drag-handle {
+  display: inline-flex;
+  align-items: center;
   cursor: grab;
-  font-weight: bold;
-  padding: 0 2px;
+  padding: 2px;
+  flex-shrink: 0;
 }
 
 .at-canvas-widget__type-tag {
-  background: rgba(255, 255, 255, 0.2);
-  padding: 1px 4px;
-  border-radius: 2px;
-  font-family: monospace;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  margin-right: 2px;
+  flex-shrink: 0;
 }
 
 .at-canvas-widget__action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   border: none;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 2px;
-  font-size: 11px;
-  line-height: 1;
+  padding: 0;
+  border-radius: 3px;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
 }
 
 .at-canvas-widget__action-btn:hover {
-  background: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .at-canvas-widget__action-btn.is-danger:hover {
-  background: var(--el-color-danger, #f56c6c);
+  background: var(--at-form-danger-color, #dc2626);
 }
 
 .at-canvas-grid,
@@ -377,46 +427,62 @@ const handleRemove = (evt: MouseEvent): void => {
   padding: 12px;
 }
 
+.at-canvas-grid__body {
+  display: grid;
+  grid-template-columns: var(
+    --at-canvas-grid-template,
+    var(--at-canvas-cols, repeat(2, minmax(0, 1fr)))
+  );
+}
+
+@media (max-width: 768px) {
+  .at-canvas-grid__body {
+    grid-template-columns: 1fr;
+  }
+}
+
 .at-canvas-grid__header,
 .at-canvas-card__header {
   font-size: 12px;
   font-weight: 600;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--at-form-subtext-color, #64748b);
   margin-bottom: 8px;
 }
 
 .at-canvas-subform {
-  background-color: var(--el-fill-color-light, #fafafa);
+  background-color: var(--at-form-header-bg, #f8fafc);
 }
 
 .at-canvas-subform__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
 .at-canvas-subform__title {
   font-size: 13px;
   font-weight: 600;
-  color: #52c41a;
+  color: var(--at-form-success-color, #16a34a);
 }
 
 .at-canvas-subform__badge {
   font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  color: #52c41a;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--at-form-success-soft-bg, #f0fdf4);
+  border: 1px solid var(--at-form-success-soft-border, #bbf7d0);
+  color: var(--at-form-success-color, #16a34a);
+  white-space: nowrap;
 }
 
 .at-canvas-dropzone {
   min-height: 52px;
   padding: 6px;
-  background: var(--el-fill-color-blank, #ffffff);
-  border: 1px dashed var(--el-border-color-lighter, #e4e7ed);
-  border-radius: 4px;
+  background: var(--at-form-bg-color, #ffffff);
+  border: 1px dashed var(--at-form-border-color, #e2e8f0);
+  border-radius: 6px;
 }
 
 .at-canvas-empty-slot {
@@ -424,17 +490,17 @@ const handleRemove = (evt: MouseEvent): void => {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  color: var(--el-text-color-placeholder, #c0c4cc);
+  color: var(--at-form-placeholder-color, #94a3b8);
   font-size: 12px;
 }
 
-.at-canvas-ghost {
-  opacity: 0.35;
-  background: var(--el-color-primary-light-9, #ecf5ff) !important;
-  border: 2px dashed var(--el-color-primary, #409eff) !important;
+.at-canvas-widget.at-canvas-ghost {
+  opacity: 0.4;
+  background: var(--at-form-primary-soft-bg, #eff6ff);
+  border: 2px dashed var(--at-form-primary-color, #3b82f6);
 }
 
-.at-canvas-chosen {
-  background: var(--el-color-primary-light-9, #ecf5ff);
+.at-canvas-widget.at-canvas-chosen {
+  background: var(--at-form-primary-soft-bg, #eff6ff);
 }
 </style>

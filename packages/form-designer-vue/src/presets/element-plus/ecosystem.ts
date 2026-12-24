@@ -21,6 +21,7 @@ import type {
   UploadWidgetOptions,
 } from '../../types';
 import AtengSignature from './components/AtengSignature.vue';
+import { sanitizeHtml } from '../../utils/sanitize';
 
 /**
  * 安全探测全局或自定义组件，避免 resolveComponent 在组件未注册时抛出控制台警告。
@@ -131,35 +132,34 @@ export function createEditorWidgetAdapter(customComponent?: Component): FormWidg
           padding: '8px 12px',
           maxHeight: 'var(--at-form-readonly-max-height, 240px)',
           overflowY: 'auto',
-          border: '1px solid var(--el-border-color-lighter, #ebeef5)',
+          border: '1px solid var(--el-border-color-lighter)',
           borderRadius: '4px',
-          background: 'var(--el-bg-color, #ffffff)',
-          color: 'var(--el-text-color-primary, #303133)',
+          background: 'var(--el-bg-color)',
+          color: 'var(--el-text-color-primary)',
           lineHeight: '1.6',
           userSelect: 'text',
         },
-        innerHTML: htmlContent,
+        innerHTML: sanitizeHtml(htmlContent),
       });
     }
 
-    // 内置优雅兜底回退：轻量可编辑容器
+    // 内置优雅兜底回退：轻量可编辑容器（渲染前经过安全 HTML 净化防 Stored XSS）
     return h('div', {
       class: 'at-ecosystem-editor-fallback',
       style: {
         minHeight: (ctx.widget.props?.minHeight as string) || '160px',
         padding: '12px',
-        border: '1px solid var(--el-border-color, #dcdfe6)',
+        border: '1px solid var(--el-border-color)',
         borderRadius: '4px',
-        background: ctx.disabled
-          ? 'var(--el-fill-color-light, #f5f7fa)'
-          : 'var(--el-bg-color, #ffffff)',
+        background: ctx.disabled ? 'var(--el-fill-color-light)' : 'var(--el-bg-color)',
+        color: 'var(--el-text-color-primary)',
         outline: 'none',
       },
       contentEditable: !ctx.disabled,
-      innerHTML: (ctx.modelValue as string) || '',
+      innerHTML: sanitizeHtml((ctx.modelValue as string) || ''),
       onInput: (e: Event) => {
         const target = e.target as HTMLElement;
-        ctx['onUpdate:modelValue'](target.innerHTML);
+        ctx['onUpdate:modelValue'](sanitizeHtml(target.innerHTML));
       },
     });
   };
@@ -223,10 +223,10 @@ export function createCodeEditorWidgetAdapter(customComponent?: Component): Form
         fontSize: '13px',
         padding: '10px',
         boxSizing: 'border-box',
-        backgroundColor: '#1e1e1e',
-        color: '#d4d4d4',
-        borderRadius: '4px',
-        border: '1px solid #333333',
+        backgroundColor: 'var(--at-code-bg, #0f172a)',
+        color: 'var(--at-code-fg, #e2e8f0)',
+        borderRadius: '6px',
+        border: '1px solid var(--at-code-border, #334155)',
         resize: 'vertical',
         userSelect: 'text',
         opacity: ctx.disabled ? '0.65' : '1',
@@ -294,7 +294,7 @@ export function createSignatureWidgetAdapter(customComponent?: Component): FormW
       'onUpdate:modelValue': ctx['onUpdate:modelValue'],
       disabled: ctx.disabled,
       readonly: ctx.readonly,
-      strokeColor: (ctx.widget.props?.strokeColor as string) || '#000000',
+      strokeColor: (ctx.widget.props?.strokeColor as string) || '#0f172a',
       strokeWidth: (ctx.widget.props?.strokeWidth as number) || 3,
       height: (ctx.widget.props?.height as number) || 180,
     });

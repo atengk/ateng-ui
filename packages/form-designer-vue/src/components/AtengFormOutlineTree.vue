@@ -11,6 +11,7 @@
 
 import { ref } from 'vue';
 import type { FormWidget } from '../types';
+import AtIcon from './AtIcon.vue';
 
 defineOptions({
   name: 'AtengFormOutlineTree',
@@ -159,25 +160,28 @@ const cancelRename = (): void => {
             type="button"
             class="at-form-outline__btn"
             title="重命名 (可双击)"
+            aria-label="重命名控件"
             @click="startRename(widget, $event)"
           >
-            ✏️
+            <AtIcon class="at-ol-icon" name="edit" />
           </button>
           <button
             type="button"
             class="at-form-outline__btn"
             title="复制"
+            aria-label="复制控件"
             @click="handleCopy(widget.id, $event)"
           >
-            📋
+            <AtIcon class="at-ol-icon" name="copy" />
           </button>
           <button
             type="button"
             class="at-form-outline__btn is-danger"
             title="删除"
+            aria-label="删除控件"
             @click="handleRemove(widget.id, $event)"
           >
-            🗑️
+            <AtIcon class="at-ol-icon" name="trash" />
           </button>
         </div>
       </div>
@@ -299,13 +303,13 @@ const cancelRename = (): void => {
 
 .at-form-outline__badge[data-type='grid'],
 .at-form-outline__badge[data-type='card'] {
-  background-color: #e8f4ff;
-  color: #1890ff;
+  background-color: var(--at-form-info-soft-bg, #f0f9ff);
+  color: var(--at-form-info-color, #0284c7);
 }
 
 .at-form-outline__badge[data-type='subform'] {
-  background-color: #f6ffed;
-  color: #52c41a;
+  background-color: var(--at-form-success-soft-bg, #f0fdf4);
+  color: var(--at-form-success-color, #16a34a);
 }
 
 .at-form-outline__label-box {
@@ -352,23 +356,38 @@ const cancelRename = (): void => {
   display: flex;
 }
 
+.at-ol-icon {
+  width: 12px;
+  height: 12px;
+}
+
 .at-form-outline__btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
   background: transparent;
+  color: var(--at-form-subtext-color, #64748b);
   cursor: pointer;
-  border-radius: 3px;
-  font-size: 10px;
-  opacity: 0.7;
+  border-radius: 4px;
 }
 
 .at-form-outline__btn:hover {
-  opacity: 1;
-  background: var(--el-fill-color-dark, #dcdfe6);
+  color: var(--at-form-text-color, #0f172a);
+  background: var(--at-form-fill-subtle, #f1f5f9);
+}
+
+.at-form-outline__btn.is-danger:hover {
+  color: var(--at-form-danger-color, #dc2626);
+  background: var(--at-form-danger-soft-bg, #fef2f2);
+}
+
+@media (hover: none) {
+  .at-form-outline__actions {
+    display: flex;
+  }
 }
 </style>

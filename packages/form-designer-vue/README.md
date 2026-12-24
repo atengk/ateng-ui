@@ -6,32 +6,35 @@
 
 ## 0. 特性与公共 API 全景速查矩阵
 
-| 模块分类           | 导出符号 / 组件名称                    | 核心职责与能力声明                                                          | 源码直达                                                                         |
-| :----------------- | :------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
-| **运行态组件**     | `<AtengFormRenderer />`                | 解析三段式 AST，提供双向数据绑定、动态规则计算与流程权限覆盖                | [`AtengFormRenderer.vue`](./src/components/AtengFormRenderer.vue)                |
-| **设计态组件**     | `<AtengFormDesigner />`                | 顶层设计器容器，统领物料库、画板、大纲树、属性自举面板与导出抽屉            | [`AtengFormDesigner.vue`](./src/components/AtengFormDesigner.vue)                |
-| **画板组件**       | `<AtengFormCanvas />`                  | 中央拖拽放置画板，支持 PC / Pad / Mobile 手机壳仿真与单列自适应流动         | [`AtengFormCanvas.vue`](./src/components/AtengFormCanvas.vue)                    |
-| **物料库组件**     | `<AtengFormStencil />`                 | 按基础、高级、布局、集合四大类呈现物料，支持 SortableJS 拖拽源              | [`AtengFormStencil.vue`](./src/components/AtengFormStencil.vue)                  |
-| **大纲树组件**     | `<AtengFormOutlineTree />`             | 树形呈现整棵表单 AST 图层，支持快速寻址、重命名、复制与删除                 | [`AtengFormOutlineTree.vue`](./src/components/AtengFormOutlineTree.vue)          |
-| **属性面板**       | `<AtengFormPropertyPanel />`           | 属性自举配置面板，通过自身渲染器动态生成选中控件的属性配置表单              | [`AtengFormPropertyPanel.vue`](./src/components/AtengFormPropertyPanel.vue)      |
-| **导出抽屉**       | `<AtengFormCodeDrawer />`              | 四目标 Tab 预览（SFC / AST / JSON Schema / Mock）、一键复制代码与 Blob 导出 | [`AtengFormCodeDrawer.vue`](./src/components/AtengFormCodeDrawer.vue)            |
-| **排版容器**       | `<AtengFormGrid />`                    | 栅格排版容器（LayoutContainer），内部子字段平铺绑定至根表单数据             | [`AtengFormGrid.vue`](./src/containers/AtengFormGrid.vue)                        |
-| **卡片容器**       | `<AtengFormCard />`                    | 卡片分组容器（LayoutContainer），提供边框卡片折叠视觉包裹                   | [`AtengFormCard.vue`](./src/containers/AtengFormCard.vue)                        |
-| **明细容器**       | `<AtengSubForm />`                     | 动态明细子表单容器（DataContainer），产生独立数组分支与行作用域数据         | [`AtengSubForm.vue`](./src/containers/AtengSubForm.vue)                          |
-| **电子签名**       | `<AtengSignature />`                   | 原生 Canvas 手写电子签名板，支持画笔线宽颜色、撤销笔迹与清除                | [`AtengSignature.vue`](./src/presets/element-plus/components/AtengSignature.vue) |
-| **无头 Hooks**     | `useFormRenderer`                      | 运行态响应式状态机，编排校验、可见性计算与数据存取                          | [`useFormRenderer.ts`](./src/composables/useFormRenderer.ts)                     |
-| **无头 Hooks**     | `useFormDesigner`                      | 设计态响应式状态机，管理选区、画布节点增删移改与视口切换                    | [`useFormDesigner.ts`](./src/composables/useFormDesigner.ts)                     |
-| **校验引擎**       | `AsyncValidatorEngine`                 | 基于 async-validator 扩展，注入 `AbortSignal` 根除异步网络校验竞态          | [`AsyncValidatorEngine.ts`](./src/validator/AsyncValidatorEngine.ts)             |
-| **动态规则**       | `DynamicRuleEngine`                    | 零 `eval` 安全沙箱，驱动字段间显隐、禁用、必填与取值联动                    | [`DynamicRuleEngine.ts`](./src/rules/DynamicRuleEngine.ts)                       |
-| **算术引擎**       | `SafeMathEvaluator`                    | 纯数学 AST 表达式解释器，支持加减乘除括号取模等四则公式安全计算             | [`SafeMathEvaluator.ts`](./src/rules/SafeMathEvaluator.ts)                       |
-| **历史栈**         | `FormHistoryStack`                     | 不可变快照历史栈，支持 300ms 连续输入防抖合并与最大 30 步撤销重做           | [`FormHistoryStack.ts`](./src/history/FormHistoryStack.ts)                       |
-| **容灾存储**       | `DraftManager`                         | 本地草稿箱管理器，500ms 静默防抖落盘，LocalStorage 异常自动降级内存         | [`DraftManager.ts`](./src/storage/DraftManager.ts)                               |
-| **代码编译器**     | `CodeGenerator`                        | 表单多协议编译器，提供 Vue 3 SFC、JSON Schema Draft-07 与 Mock 合成         | [`CodeGenerator.ts`](./src/generator/CodeGenerator.ts)                           |
-| **数据源协调**     | `DataSourceResolver`                   | 远程动态字典解析器，支持 `{{ variable }}` 模板变量插值与级联重拉            | [`DataSourceResolver.ts`](./src/datasource/DataSourceResolver.ts)                |
-| **轻量渲染入口**   | `./renderer`                           | 纯运行态渲染子路径，剔除设计器、SortableJS 与代码编译器                     | [`renderer.ts`](./src/renderer.ts)                                               |
-| **控件与选项辅助** | `getWidgetOptions` / `isSubFormWidget` | 统一读写 `props.options`（兼容顶层选项）并识别 `subform`/`sub-form` 容器    | [`widget.ts`](./src/utils/widget.ts)                                             |
-| **官方适配套件**   | `registerElementPlusWidgets`           | 注册 15 种 Element Plus 官方高频表单控件适配器（含短名别名）                | [`presets/element-plus`](./src/presets/element-plus/index.ts)                    |
-| **生态物料装配**   | `registerEcosystemWidgets`             | 注册富文本、代码编辑器、手写签名、切片上传四大兄弟生态扩展                  | [`ecosystem.ts`](./src/presets/element-plus/ecosystem.ts)                        |
+| 模块分类            | 导出符号 / 组件名称                     | 核心职责与能力声明                                                          | 源码直达                                                                                     |
+| :------------------ | :-------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| **运行态组件**      | `<AtengFormRenderer />`                 | 解析三段式 AST，提供双向数据绑定、动态规则计算与流程权限覆盖                | [`AtengFormRenderer.vue`](./src/components/AtengFormRenderer.vue)                            |
+| **设计态组件**      | `<AtengFormDesigner />`                 | 顶层设计器容器，统领物料库、画板、大纲树、属性自举面板与导出抽屉            | [`AtengFormDesigner.vue`](./src/components/AtengFormDesigner.vue)                            |
+| **画板组件**        | `<AtengFormCanvas />`                   | 中央拖拽放置画板，支持 PC / Pad / Mobile 手机壳仿真与单列自适应流动         | [`AtengFormCanvas.vue`](./src/components/AtengFormCanvas.vue)                                |
+| **物料库组件**      | `<AtengFormStencil />`                  | 按基础、高级、布局、集合四大类呈现物料，支持 SortableJS 拖拽源              | [`AtengFormStencil.vue`](./src/components/AtengFormStencil.vue)                              |
+| **大纲树组件**      | `<AtengFormOutlineTree />`              | 树形呈现整棵表单 AST 图层，支持快速寻址、重命名、复制与删除                 | [`AtengFormOutlineTree.vue`](./src/components/AtengFormOutlineTree.vue)                      |
+| **属性面板**        | `<AtengFormPropertyPanel />`            | 属性自举配置面板，含基础/扩展/校验/联动/布局五段 Tab 与重名 `modelKey` 告警 | [`AtengFormPropertyPanel.vue`](./src/components/AtengFormPropertyPanel.vue)                  |
+| **联动规则编辑器**  | `<PropertyDynamicRulesEditor />`        | 可视化增删动态规则条件与显隐/禁用/必填/安全公式动作                         | [`PropertyDynamicRulesEditor.vue`](./src/components/property/PropertyDynamicRulesEditor.vue) |
+| **Schema 导入弹窗** | `<AtengFormSchemaImportDialog />`       | 原生 `<dialog closedby="any">` 导入 AST 或 Draft-07 JSON Schema             | [`AtengFormSchemaImportDialog.vue`](./src/components/AtengFormSchemaImportDialog.vue)        |
+| **导出抽屉**        | `<AtengFormCodeDrawer />`               | 带行号 IDE 风格四目标预览、行数/体积统计、一键复制与 Blob 安全导出          | [`AtengFormCodeDrawer.vue`](./src/components/AtengFormCodeDrawer.vue)                        |
+| **排版容器**        | `<AtengFormGrid />`                     | 栅格排版容器（LayoutContainer），内部子字段平铺绑定至根表单数据             | [`AtengFormGrid.vue`](./src/containers/AtengFormGrid.vue)                                    |
+| **卡片容器**        | `<AtengFormCard />`                     | 卡片分组容器（LayoutContainer），提供边框卡片折叠视觉包裹                   | [`AtengFormCard.vue`](./src/containers/AtengFormCard.vue)                                    |
+| **明细容器**        | `<AtengSubForm />`                      | 动态明细子表单容器（DataContainer），产生独立数组分支与行作用域数据         | [`AtengSubForm.vue`](./src/containers/AtengSubForm.vue)                                      |
+| **电子签名**        | `<AtengSignature />`                    | 原生 Canvas 手写电子签名板，支持画笔线宽颜色、撤销笔迹与清除                | [`AtengSignature.vue`](./src/presets/element-plus/components/AtengSignature.vue)             |
+| **无头 Hooks**      | `useFormRenderer`                       | 运行态响应式状态机，编排校验、可见性计算与数据存取                          | [`useFormRenderer.ts`](./src/composables/useFormRenderer.ts)                                 |
+| **无头 Hooks**      | `useFormDesigner`                       | 设计态响应式状态机，管理选区、画布节点增删移改与视口切换                    | [`useFormDesigner.ts`](./src/composables/useFormDesigner.ts)                                 |
+| **校验引擎**        | `AsyncValidatorEngine`                  | 基于 async-validator 扩展，注入 `AbortSignal` 根除异步网络校验竞态          | [`AsyncValidatorEngine.ts`](./src/validator/AsyncValidatorEngine.ts)                         |
+| **动态规则**        | `DynamicRuleEngine`                     | 零 `eval` 安全沙箱，驱动字段间显隐、禁用、必填与取值联动                    | [`DynamicRuleEngine.ts`](./src/rules/DynamicRuleEngine.ts)                                   |
+| **算术引擎**        | `SafeMathEvaluator`                     | 纯数学 AST 表达式解释器，支持加减乘除括号取模等四则公式安全计算             | [`SafeMathEvaluator.ts`](./src/rules/SafeMathEvaluator.ts)                                   |
+| **历史栈**          | `FormHistoryStack`                      | 不可变快照历史栈，支持 300ms 连续输入防抖合并与最大 30 步撤销重做           | [`FormHistoryStack.ts`](./src/history/FormHistoryStack.ts)                                   |
+| **容灾存储**        | `DraftManager`                          | 本地草稿箱管理器，500ms 静默防抖落盘，LocalStorage 异常自动降级内存         | [`DraftManager.ts`](./src/storage/DraftManager.ts)                                           |
+| **代码编译器**      | `CodeGenerator` / `safeParseSchemaJson` | 多协议编译（Vue 3 SFC、Draft-07、Mock）与安全双协议 JSON 导入解析           | [`CodeGenerator.ts`](./src/generator/CodeGenerator.ts)                                       |
+| **安全净化工具**    | `sanitizeHtml` / `escapeHtml`           | 零依赖 HTML XSS 净化与模板转义工具，用于富文本兜底与 SFC 安全导出           | [`sanitize.ts`](./src/utils/sanitize.ts)                                                     |
+| **数据源协调**      | `DataSourceResolver`                    | 远程动态字典解析器，支持 `{{ variable }}` 模板变量插值与级联重拉            | [`DataSourceResolver.ts`](./src/datasource/DataSourceResolver.ts)                            |
+| **轻量渲染入口**    | `./renderer`                            | 纯运行态渲染子路径，剔除设计器、SortableJS 与代码编译器                     | [`renderer.ts`](./src/renderer.ts)                                                           |
+| **控件与选项辅助**  | `getWidgetOptions` / `isSubFormWidget`  | 统一读写 `props.options`（兼容顶层选项）并识别 `subform`/`sub-form` 容器    | [`widget.ts`](./src/utils/widget.ts)                                                         |
+| **官方适配套件**    | `registerElementPlusWidgets`            | 注册 15 种 Element Plus 官方高频表单控件适配器（含短名别名）                | [`presets/element-plus`](./src/presets/element-plus/index.ts)                                |
+| **生态物料装配**    | `registerEcosystemWidgets`              | 注册富文本、代码编辑器、手写签名、切片上传四大兄弟生态扩展                  | [`ecosystem.ts`](./src/presets/element-plus/ecosystem.ts)                                    |
 
 ---
 
@@ -334,7 +337,8 @@ console.log('是否满足要求:', shouldRequireVipCode); // true
 
 ### 5.3 架构机制与生产边界
 
-- **数学语法安全限制**：`SafeMathEvaluator` 基于递归下降解析器，仅允许数字、变量标识符与算术运算符（`+`, `-`, `*`, `/`, `%`, `()`），遇到非法字符与原型链属性（如 `__proto__`, `constructor`）立即抛出异常阻断。
+- **数学语法安全限制**：`SafeMathEvaluator` 基于递归下降解析器，强制校验完整消费全部 Token（拒绝尾随垃圾语法），仅允许数字、变量标识符与算术运算符（`+`, `-`, `*`, `/`, `%`, `()`）；按路径段精确拦截 `__proto__`、`constructor`、`window` 等危险关键字，避免误伤 `windowDays`、`processFee` 等业务字段。
+- **路径与富文本双重防卫**：`getByPath` / `setByPath` 阻断原型污染段读写；富文本兜底渲染与回写统一经过零依赖 `sanitizeHtml` 净化，剥离脚本、事件处理器与危险协议。
 
 ---
 
@@ -456,7 +460,9 @@ const handleExport = () => {
 
 ### 7.3 架构机制与生产边界
 
-- **属性自举与可视化选项/规则编辑器**：属性面板内部通过 `AtengFormRenderer` 自举渲染专有配置；对于选项类控件（`select`/`radio`/`checkbox`/`cascader`/`transfer`），在 `专用扩展` Tab 内置静态选项（统一写入 `widget.props.options` 并清理顶层旧 `options`）、字典编码与远程接口编辑器；`校验规则` Tab 提供必填、格式类型（`email`/`url`/`number`/`integer`）、区间、正则及触发时机可视化配置，并自动保留通过代码注入的自定义 `validator`/`asyncValidator` 函数规则；
+- **属性自举、联动与导入闭环**：属性面板内置“基础、扩展、校验、联动、布局”五段 Tab，基础项支持默认值、`disabled`/`readonly` 开关与同作用域重名 `modelKey` 实时告警；`联动` Tab 集成 `PropertyDynamicRulesEditor` 可视化配置条件与公式；顶部工具栏支持 `AtengFormSchemaImportDialog`（原生 `<dialog closedby="any">`）自动识别导入 AST Schema 与 Draft-07 JSON Schema；
+- **设计态快捷交互与移动端单栏适配**：内置线性 SVG 图标库、物料实时搜索框、画布选中条同级上移/下移、作用域快捷键（`Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z`/`Ctrl/Cmd+Y`、`Delete`、`Escape`）；视口 `<= 960px` 自动切换为“物料 / 画布 / 大纲 / 属性”单栏分段工作区；
+- **预览仿真与条件插槽透传**：实时预览模式提供校验、重置与填报 JSON 折叠审阅；`#custom-property` 与 `#code-editor` 采用 `useSlots()` 条件透传，杜绝空插槽遮蔽默认视图；
 - **拖拽类型守卫**：内置 `validateDropTarget` 强校验，严禁子表单内嵌套子表单、容器拖入自身或非法递归。
 
 ---
@@ -629,14 +635,22 @@ const formData = reactive({
 | `debounceMs`      | 属性变更快照防抖合并延迟 | `number`                    | `300`       |
 | `defaultViewport` | 画板初始视口模式         | `'pc' \| 'pad' \| 'mobile'` | `'pc'`      |
 
-### 11.3 CSS 变量 Design Tokens
+### 11.3 CSS 变量 Design Tokens（明暗双模）
 
 ```css
 :root {
-  --at-form-text-color: var(--el-text-color-primary, #1e293b);
+  color-scheme: light dark;
+  --at-form-bg-color: var(--el-bg-color, #ffffff);
+  --at-form-surface-bg: var(--el-bg-color-page, #f4f6fa);
+  --at-form-border-color: var(--el-border-color-light, #e2e8f0);
+  --at-form-text-color: var(--el-text-color-primary, #0f172a);
   --at-form-label-color: var(--el-text-color-regular, #334155);
-  --at-form-danger-color: var(--el-color-danger, #ef4444);
-  --at-form-info-color: var(--el-color-primary, #3b82f6);
+  --at-form-primary-color: var(--el-color-primary, #3b82f6);
+  --at-form-danger-color: var(--el-color-danger, #dc2626);
+  --at-form-info-color: #0284c7;
+  --at-code-bg: #0f172a;
+  --at-code-fg: #e2e8f0;
+  --at-signature-paper-bg: #ffffff;
   --at-form-readonly-max-height: 240px;
 }
 ```

@@ -26,7 +26,7 @@
 
 | 场景分类                                 | 场景看板组件                    | 核心可视化交互操作                                                                   | 验证重点与防御机制                                                                                    |
 | :--------------------------------------- | :------------------------------ | :----------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| **看板一：全功能可视化设计器**           | `<VisualDesignerBoard.vue>`     | 拖拽物料库、切换 PC/Pad/Mobile 手机壳、修改右侧属性自举面板、导出 Vue 3 SFC 代码     | 验证 SortableJS 拖拽守卫、30 步快照撤销重做、500ms 防抖草稿箱与单列自适应流动                         |
+| **看板一：全功能可视化设计器**           | `<VisualDesignerBoard.vue>`     | 搜索/添加物料、上下移、切换 PC/Pad/Mobile 仿真、导入 Draft-07 Schema、导出四目标代码 | 验证 SortableJS 守卫、历史栈（含全局配置）、移动端单栏分段与条件插槽透传                              |
 | **看板二：BPMN 流程协同节点权限**        | `<WorkflowSynergyBoard.vue>`    | 切换“发起申请人”、“直属部门主管”、“财务审核总监”审批节点角色                         | 验证 `editable` / `readonly` / `hidden` / `required` 权限覆盖、前置校验短路与展示脱敏                 |
 | **看板三：零 eval 动态规则与算术 AST**   | `<DynamicLinkageBoard.vue>`     | 输入商品单价与采购数量实时联动总价；切换会员级别触发折扣优惠与必填项联动             | 验证零 `eval` 词法解析器与算术 AST 解释器安全沙箱计算，防范 XSS 注入                                  |
 | **看板四：嵌套排版与动态子表单**         | `<SubFormTableBoard.vue>`       | 在明细表中新增行、删除行、行内输入求和；在 Card / Grid 容器中嵌套字段                | 验证容器二分法模型：LayoutContainer 字段平铺与 DataContainer 独立数组分支                             |
@@ -39,6 +39,7 @@
 ## 4. 全真自动化回归命令
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/form-designer-vue --filter sample-form-designer-vue typecheck && \
 pnpm --filter @atengk/form-designer-vue --filter sample-form-designer-vue lint && \
 pnpm --filter @atengk/form-designer-vue --filter sample-form-designer-vue test && \

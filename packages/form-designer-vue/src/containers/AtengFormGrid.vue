@@ -38,7 +38,7 @@ const gutter = computed(() => {
   <div
     class="at-form-grid"
     :style="{
-      gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+      '--at-form-grid-template': `repeat(${cols}, minmax(0, 1fr))`,
       gap: `${gutter}px`,
     }"
   >
@@ -49,6 +49,7 @@ const gutter = computed(() => {
 <style scoped>
 .at-form-grid {
   display: grid;
+  grid-template-columns: var(--at-form-grid-template, repeat(2, minmax(0, 1fr)));
   width: 100%;
   box-sizing: border-box;
   margin-bottom: 16px;
@@ -56,7 +57,7 @@ const gutter = computed(() => {
 
 @media (max-width: 768px) {
   .at-form-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: 1fr;
   }
 }
 </style>

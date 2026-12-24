@@ -229,44 +229,59 @@ const handleReset = (): void => {
 .panel-section {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.panel-section :deep(.el-radio-group) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .section-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-regular, #475569);
+  color: var(--at-form-label-color, #475569);
 }
 
 .scenario-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
 }
 
 .card-box {
-  background: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
-  padding: 20px;
+  background: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
+  padding: 18px;
+  min-width: 0;
 }
 
 .box-title {
-  margin: 0 0 16px 0;
+  margin: 0 0 14px 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #0f172a);
-  border-bottom: 1px solid var(--el-border-color-lighter, #f1f5f9);
+  color: var(--at-form-text-color, #0f172a);
+  border-bottom: 1px solid var(--at-form-border-color, #e2e8f0);
   padding-bottom: 8px;
 }
 
 .json-content {
   margin: 0;
   padding: 12px;
-  background-color: var(--el-fill-color-darker, #0f172a);
-  color: #38bdf8;
+  background-color: var(--at-code-bg, #0f172a);
+  color: var(--at-code-key, #7dd3fc);
+  border: 1px solid var(--at-code-border, #1e293b);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font-size: 12px;
   border-radius: 6px;
   overflow-x: auto;
   max-height: 240px;

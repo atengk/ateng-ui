@@ -229,6 +229,7 @@ const subFormColumnRequired = (child: FormWidget, rowIndex?: number): boolean =>
         'is-validating': isValidating,
         'is-required': isRequired,
         'is-readonly': isReadonly,
+        'is-label-top': effectiveLabelPosition === 'top',
       }"
     >
       <label
@@ -264,7 +265,12 @@ const subFormColumnRequired = (child: FormWidget, rowIndex?: number): boolean =>
         </div>
 
         <transition name="at-fade">
-          <div v-if="hasError && !isValidating" class="at-form-item-error">
+          <div
+            v-if="hasError && !isValidating"
+            class="at-form-item-error"
+            role="alert"
+            aria-live="polite"
+          >
             {{ errorMsg }}
           </div>
         </transition>
@@ -276,10 +282,16 @@ const subFormColumnRequired = (child: FormWidget, rowIndex?: number): boolean =>
 <style scoped>
 .at-form-item {
   display: flex;
-  flex-direction: inherit;
+  flex-direction: row;
+  align-items: flex-start;
   margin-bottom: 18px;
   box-sizing: border-box;
   width: 100%;
+}
+
+.at-form-item.is-label-top {
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .at-form-item-label {
@@ -349,10 +361,10 @@ const subFormColumnRequired = (child: FormWidget, rowIndex?: number): boolean =>
 
 .at-widget-missing-fallback {
   padding: 8px 12px;
-  border: 1px dashed #f59e0b;
+  border: 1px dashed var(--at-form-warning-soft-border, #fcd34d);
   border-radius: 6px;
-  background-color: #fef3c7;
-  color: #b45309;
+  background-color: var(--at-form-warning-soft-bg, #fffbeb);
+  color: var(--at-form-warning-color, #b45309);
   font-size: 12px;
 }
 

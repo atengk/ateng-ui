@@ -11,7 +11,7 @@
  * @since 2026-11-09
  */
 
-import { ref, computed } from 'vue';
+import { ref, computed, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { AtengFormRenderer } from '@atengk/form-designer-vue';
 import type { FormSchema, FormRendererInstance } from '@atengk/form-designer-vue';
@@ -137,7 +137,20 @@ const isValidating = computed<boolean>(() => {
 });
 
 const currentValidatingFields = computed<string[]>(() => {
-  return formRef.value?.validatingFields ?? [];
+  const raw = formRef.value?.validatingFields;
+  if (!raw || typeof raw !== 'object') return [];
+  return Object.entries(raw)
+    .filter(([, active]) => Boolean(active))
+    .map(([field]) => field);
+});
+
+let stressTimer: ReturnType<typeof setTimeout> | null = null;
+
+onUnmounted(() => {
+  if (stressTimer !== null) {
+    clearTimeout(stressTimer);
+    stressTimer = null;
+  }
 });
 
 async function handleValidateAll() {
@@ -188,7 +201,9 @@ async function handleRaceConditionStressTest() {
   formRef.value.validateField('username');
 
   // 100ms 后立即变更为有效账号
-  setTimeout(() => {
+  if (stressTimer !== null) clearTimeout(stressTimer);
+  stressTimer = setTimeout(() => {
+    stressTimer = null;
     formData.value.username = 'vip_user';
     formRef.value?.validateField('username');
     appendLog('⚡ 紧随其后发起第二个快请求 (vip_user)...');
@@ -365,13 +380,14 @@ async function handleRaceConditionStressTest() {
 .json-preview {
   margin: 0;
   padding: 12px;
-  background: var(--el-fill-color-darker, #0f172a);
-  color: #38bdf8;
+  background: var(--at-code-bg, #0f172a);
+  color: var(--at-code-key, #7dd3fc);
+  border: 1px solid var(--at-code-border, #1e293b);
   border-radius: 6px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   overflow-x: auto;
-  font-family: 'Fira Code', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .log-container {
@@ -385,7 +401,7 @@ async function handleRaceConditionStressTest() {
 
 .empty-log {
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #94a3b8);
+  color: var(--at-form-placeholder-color, #94a3b8);
   text-align: center;
   padding: 20px 0;
 }
@@ -394,32 +410,39 @@ async function handleRaceConditionStressTest() {
   font-size: 12px;
   padding: 6px 10px;
   border-radius: 4px;
-  background: var(--el-fill-color-lighter, #f8fafc);
-  color: var(--el-text-color-regular, #334155);
-  font-family: monospace;
+  background: var(--at-form-header-bg, #f8fafc);
+  color: var(--at-form-label-color, #334155);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-word;
 }
 
 .log-item.log-error {
-  background: #fef2f2;
-  color: #dc2626;
-  border-left: 3px solid #dc2626;
+  background: var(--at-form-danger-soft-bg, #fef2f2);
+  color: var(--at-form-danger-color, #dc2626);
+  border-left: 3px solid var(--at-form-danger-color, #dc2626);
 }
 
 .log-item.log-success {
-  background: #f0fdf4;
-  color: #16a34a;
-  border-left: 3px solid #16a34a;
+  background: var(--at-form-success-soft-bg, #f0fdf4);
+  color: var(--at-form-success-color, #16a34a);
+  border-left: 3px solid var(--at-form-success-color, #16a34a);
 }
 
 .log-item.log-info {
-  background: #f0f9ff;
-  color: #0284c7;
-  border-left: 3px solid #0284c7;
+  background: var(--at-form-info-soft-bg, #f0f9ff);
+  color: var(--at-form-info-color, #0284c7);
+  border-left: 3px solid var(--at-form-info-color, #0284c7);
 }
 
 @media (max-width: 992px) {
   .scenario-layout {
     grid-template-columns: 1fr;
+  }
+
+  .banner-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
 </style>

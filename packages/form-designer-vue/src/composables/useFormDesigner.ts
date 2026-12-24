@@ -15,6 +15,7 @@ import { ref, computed } from 'vue';
 import type { Ref, ComputedRef } from 'vue';
 import type {
   FormSchema,
+  FormConfig,
   FormWidget,
   ViewportType,
   DropValidationResult,
@@ -214,6 +215,14 @@ export function useFormDesigner(options: UseFormDesignerOptions = {}): UseFormDe
     const currentParentId = sourceFound.parent ? sourceFound.parent.id : null;
     const sameParent = currentParentId === targetParentId;
 
+    // 先确认目标父节点存在，避免提前 splice 移除后目标失效导致数据丢失
+    const targetParentNode = targetParentId
+      ? findWidgetNode(schema.value.widgetList, targetParentId)
+      : null;
+    if (targetParentId && !targetParentNode) {
+      return false;
+    }
+
     const [removed] = sourceFound.parent
       ? (sourceFound.parent.children ?? []).splice(sourceFound.index, 1)
       : schema.value.widgetList.splice(sourceFound.index, 1);
@@ -227,11 +236,7 @@ export function useFormDesigner(options: UseFormDesignerOptions = {}): UseFormDe
       adjustedIndex = Math.max(0, targetIndex - 1);
     }
 
-    if (targetParentId) {
-      const targetParentNode = findWidgetNode(schema.value.widgetList, targetParentId);
-      if (!targetParentNode) {
-        return false;
-      }
+    if (targetParentNode) {
       if (!Array.isArray(targetParentNode.widget.children)) {
         targetParentNode.widget.children = [];
       }
@@ -248,6 +253,36 @@ export function useFormDesigner(options: UseFormDesignerOptions = {}): UseFormDe
     historyStack.push(schema.value, true);
     syncHistoryState();
     return true;
+  };
+
+  const moveWidgetStep = (id: string, direction: 'up' | 'down'): boolean => {
+    const found = findWidgetNode(schema.value.widgetList, id);
+    if (!found) {
+      return false;
+    }
+    const siblings = found.parent ? (found.parent.children ?? []) : schema.value.widgetList;
+    const targetIndex = direction === 'up' ? found.index - 1 : found.index + 1;
+    if (targetIndex < 0 || targetIndex >= siblings.length) {
+      return false;
+    }
+    const [item] = siblings.splice(found.index, 1);
+    if (!item) {
+      return false;
+    }
+    siblings.splice(targetIndex, 0, item);
+    selectWidget(item.id);
+    historyStack.push(schema.value, true);
+    syncHistoryState();
+    return true;
+  };
+
+  const updateFormConfig = (patch: Partial<FormConfig>, debounced = true): void => {
+    schema.value.formConfig = {
+      ...(schema.value.formConfig || {}),
+      ...patch,
+    };
+    historyStack.push(schema.value, !debounced);
+    syncHistoryState();
   };
 
   const updateWidget = (id: string, patch: Partial<FormWidget>, debounced = false): boolean => {
@@ -345,6 +380,8 @@ export function useFormDesigner(options: UseFormDesignerOptions = {}): UseFormDe
     addWidget,
     removeWidget,
     moveWidget,
+    moveWidgetStep,
+    updateFormConfig,
     updateWidget,
     copyWidget,
     clearWidgets,

@@ -131,7 +131,12 @@ export class AsyncValidatorEngine {
 
     // 3. 正则表达式规则 (pattern)
     if (rule.pattern) {
-      const regex = typeof rule.pattern === 'string' ? new RegExp(rule.pattern) : rule.pattern;
+      let regex: RegExp;
+      try {
+        regex = typeof rule.pattern === 'string' ? new RegExp(rule.pattern) : rule.pattern;
+      } catch {
+        return '校验正则表达式语法无效';
+      }
       if (!regex.test(String(value))) {
         return rule.message || '内容格式不符合要求';
       }

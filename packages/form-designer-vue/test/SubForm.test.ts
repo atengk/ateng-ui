@@ -94,11 +94,13 @@ describe('AtengSubForm & LayoutContainer', () => {
     expect(card.classes()).toContain('is-bordered');
     expect(wrapper.find('.at-form-card-title').text()).toBe('订单基本信息');
 
-    // 检查 Grid 容器与样式
+    // 检查 Grid 容器与样式（采用 CSS 变量支持响应式单列无 !important）
     const grid = wrapper.find('.at-form-grid');
     expect(grid.exists()).toBe(true);
     const gridEl = grid.element as HTMLElement;
-    expect(gridEl.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    expect(gridEl.style.getPropertyValue('--at-form-grid-template')).toBe(
+      'repeat(2, minmax(0, 1fr))',
+    );
     expect(gridEl.style.gap).toBe('20px');
 
     // 检查表单控件正确平铺绑定至根 formData
@@ -318,8 +320,9 @@ describe('AtengSubForm & LayoutContainer', () => {
     await addBtn.trigger('click');
     await nextTick();
 
-    const modal = wrapper.find('.at-subform-modal-overlay');
+    const modal = wrapper.find('.at-subform-modal-content');
     expect(modal.exists()).toBe(true);
+    expect(wrapper.find('dialog.at-subform-dialog').attributes('closedby')).toBe('any');
     expect(wrapper.find('.modal-header h4').text()).toBe('新增明细条目');
 
     // 在弹窗中输入新姓名
@@ -333,7 +336,7 @@ describe('AtengSubForm & LayoutContainer', () => {
     await nextTick();
 
     // 弹窗关闭，卡片增至 2 项
-    expect(wrapper.find('.at-subform-modal-overlay').exists()).toBe(false);
+    expect(wrapper.find('.at-subform-modal-content').exists()).toBe(false);
     const updatedCards = wrapper.findAll('.at-subform-card-item');
     expect(updatedCards.length).toBe(2);
     expect(updatedCards[1].text()).toContain('王五');
@@ -506,12 +509,12 @@ describe('AtengSubForm & LayoutContainer', () => {
 
     await wrapper.find('.at-subform-btn-add').trigger('click');
     await nextTick();
-    await wrapper.find('.at-subform-modal-overlay .at-subform-btn-primary').trigger('click');
+    await wrapper.find('.at-subform-modal-content .at-subform-btn-primary').trigger('click');
     await nextTick();
 
     // 校验未通过，弹窗保持开启且展示错误文案
-    expect(wrapper.find('.at-subform-modal-overlay').exists()).toBe(true);
-    expect(wrapper.find('.at-subform-modal-overlay .at-subform-cell-error').text()).toBe(
+    expect(wrapper.find('.at-subform-modal-content').exists()).toBe(true);
+    expect(wrapper.find('.at-subform-modal-content .at-subform-cell-error').text()).toBe(
       '联系人姓名不能为空',
     );
   });

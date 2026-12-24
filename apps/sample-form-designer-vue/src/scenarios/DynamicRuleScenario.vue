@@ -406,13 +406,14 @@ function handleReset() {
 .json-preview {
   margin: 0;
   padding: 12px;
-  background: var(--el-fill-color-darker, #0f172a);
-  color: #38bdf8;
+  background: var(--at-code-bg, #0f172a);
+  color: var(--at-code-key, #7dd3fc);
+  border: 1px solid var(--at-code-border, #1e293b);
   border-radius: 6px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   overflow-x: auto;
-  font-family: 'Fira Code', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .sandbox-body {
@@ -429,7 +430,7 @@ function handleReset() {
 
 .input-row label {
   font-size: 13px;
-  color: var(--el-text-color-regular, #475569);
+  color: var(--at-form-label-color, #475569);
   font-weight: 500;
 }
 
@@ -437,7 +438,8 @@ function handleReset() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--el-fill-color-lighter, #f8fafc);
+  background: var(--at-form-header-bg, #f8fafc);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
   padding: 10px 14px;
   border-radius: 6px;
   font-size: 13px;
@@ -447,12 +449,12 @@ function handleReset() {
 .result-number {
   font-size: 18px;
   font-weight: 700;
-  color: #0284c7;
-  font-family: 'Fira Code', monospace;
+  color: var(--at-form-info-color, #0284c7);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .result-number.zero-fallback {
-  color: #dc2626;
+  color: var(--at-form-danger-color, #dc2626);
 }
 
 .quick-presets {
@@ -464,7 +466,7 @@ function handleReset() {
 
 .preset-label {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #64748b);
+  color: var(--at-form-subtext-color, #64748b);
 }
 
 .preset-buttons {
@@ -474,6 +476,12 @@ function handleReset() {
 }
 
 @media (max-width: 992px) {
+  .banner-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
   .scenario-layout {
     grid-template-columns: 1fr;
   }

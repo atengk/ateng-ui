@@ -385,35 +385,37 @@ const handleTriggerCascadeTest = async (): Promise<void> => {
 
 .scenario-content {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: start;
 }
 
 .renderer-box {
-  padding: 24px;
-  background: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e4e7ed);
-  border-radius: 6px;
+  padding: 20px;
+  background: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
+  min-width: 0;
 }
 
 .debug-box {
-  background: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e4e7ed);
-  border-radius: 6px;
+  background: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
   overflow: hidden;
+  min-width: 0;
 }
 
 .debug-header {
   padding: 10px 14px;
-  background: var(--el-fill-color-light, #fafafa);
-  border-bottom: 1px solid var(--el-border-color-light, #e4e7ed);
+  background: var(--at-form-header-bg, #f8fafc);
+  border-bottom: 1px solid var(--at-form-border-color, #e2e8f0);
 }
 
 .debug-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .debug-code {
@@ -422,9 +424,32 @@ const handleTriggerCascadeTest = async (): Promise<void> => {
   max-height: 600px;
   overflow: auto;
   font-size: 12px;
-  font-family: var(--el-font-family-monospace, monospace);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   line-height: 1.5;
-  background-color: var(--el-fill-color-darker, #1e1e1e);
-  color: #d4d4d4;
+  background-color: var(--at-code-bg, #0f172a);
+  color: var(--at-code-fg, #e2e8f0);
+}
+
+@media (max-width: 992px) {
+  .scenario-content {
+    grid-template-columns: 1fr;
+  }
+
+  .renderer-box {
+    padding: 14px;
+    overflow-x: auto;
+  }
+
+  .renderer-box :deep(.el-date-editor) {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .renderer-box :deep(.el-input-number),
+  .renderer-box :deep(.el-select),
+  .renderer-box :deep(.el-cascader) {
+    max-width: 100%;
+    width: 100%;
+  }
 }
 </style>

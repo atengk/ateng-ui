@@ -24,8 +24,8 @@ export class FormHistoryStack {
   private pendingSnapshot: FormSchema | null = null;
 
   constructor(initialSnapshot?: FormSchema, options: FormHistoryStackOptions = {}) {
-    this.maxLimit = options.maxLimit ?? 30;
-    this.debounceMs = options.debounceMs ?? 300;
+    this.maxLimit = Math.max(1, options.maxLimit ?? 30);
+    this.debounceMs = Math.max(0, options.debounceMs ?? 300);
     this.onChange = options.onChange;
 
     if (initialSnapshot) {

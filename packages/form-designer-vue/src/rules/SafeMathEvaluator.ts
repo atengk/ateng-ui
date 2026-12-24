@@ -114,6 +114,11 @@ export class SafeMathEvaluator {
       const evaluator = new SafeMathEvaluator(tokens, context);
       const result = evaluator.parseExpression();
 
+      // 3.1 强制校验已完整消费全部 Token，禁止尾随垃圾语法静默放行
+      if (evaluator.peek().type !== 'EOF') {
+        return 0;
+      }
+
       // 4. 浮点数防噪与有效性校验
       if (isNaN(result) || !isFinite(result)) {
         return 0;
@@ -225,11 +230,13 @@ export class SafeMathEvaluator {
           }
         }
 
-        // 黑名单与原型链安全审计
-        const lowerIdent = ident.toLowerCase();
-        for (const forbidden of FORBIDDEN_IDENTIFIERS) {
-          if (lowerIdent.includes(forbidden)) {
-            // 发现恶意注入特征，抛出阻断异常
+        // 黑名单与原型链安全审计（按点号/方括号拆分路径段做精确匹配，避免误伤 windowDays / processFee 等正常业务字段）
+        const pathSegments = ident
+          .toLowerCase()
+          .split(/[.[\]]+/)
+          .filter(Boolean);
+        for (const seg of pathSegments) {
+          if (FORBIDDEN_IDENTIFIERS.has(seg)) {
             throw new Error(
               `Security Exception: Access to forbidden property "${ident}" is blocked.`,
             );

@@ -11,6 +11,11 @@
 import { toRaw } from 'vue';
 
 /**
+ * 禁止访问或写入的原型链危险键名（防原型污染）。
+ */
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
  * 将路径字符串解析为属性键数组。
  * 例如：`user.address[0].city` => `['user', 'address', '0', 'city']`
  */
@@ -24,6 +29,13 @@ export function parsePath(path: string): string[] {
     .replace(/^\./, '')
     .split('.')
     .filter(Boolean);
+}
+
+/**
+ * 检查路径片段是否命中原型链危险键名。
+ */
+export function hasDangerousPathSegment(segments: string[]): boolean {
+  return segments.some(seg => DANGEROUS_KEYS.has(seg));
 }
 
 /**
@@ -44,13 +56,16 @@ export function getByPath<T = unknown>(
   }
 
   const segments = Array.isArray(path) ? path : parsePath(path);
-  if (segments.length === 0) {
+  if (segments.length === 0 || hasDangerousPathSegment(segments)) {
     return defaultValue as T;
   }
 
   let current: unknown = obj;
   for (const key of segments) {
     if (current == null || typeof current !== 'object') {
+      return defaultValue as T;
+    }
+    if (!Object.prototype.hasOwnProperty.call(current, key)) {
       return defaultValue as T;
     }
     current = (current as Record<string, unknown>)[key];
@@ -77,7 +92,7 @@ export function setByPath<T extends Record<string, unknown>>(
   }
 
   const segments = Array.isArray(path) ? path : parsePath(path);
-  if (segments.length === 0) {
+  if (segments.length === 0 || hasDangerousPathSegment(segments)) {
     return obj;
   }
 

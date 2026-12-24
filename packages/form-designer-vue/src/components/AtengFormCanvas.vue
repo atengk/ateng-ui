@@ -42,6 +42,7 @@ const emit = defineEmits<{
   'remove-widget': [id: string];
   'copy-widget': [id: string];
   'move-widget': [id: string, targetParentId: string | null, index: number];
+  'move-step': [id: string, direction: 'up' | 'down'];
   'sort-widget': [parentId: string | null, oldIndex: number, newIndex: number];
 }>();
 
@@ -149,6 +150,7 @@ const handleCanvasClick = (evt: MouseEvent): void => {
             @copy="emit('copy-widget', $event)"
             @add-widget="(t, p, idx) => emit('add-widget', t, p, idx)"
             @move-widget="(id, p, idx) => emit('move-widget', id, p, idx)"
+            @move-step="(id, dir) => emit('move-step', id, dir)"
             @sort-widget="(p, o, n) => emit('sort-widget', p, o, n)"
           />
 
@@ -182,8 +184,13 @@ const handleCanvasClick = (evt: MouseEvent): void => {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 24px;
-  background-color: var(--el-bg-color-page, #f5f7fa);
+  padding: 20px;
+  background-color: var(--at-form-surface-bg, #f4f6fa);
+  background-image: radial-gradient(
+    var(--at-form-grid-dot, rgba(15, 23, 42, 0.06)) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
   overflow-y: auto;
   min-height: 100%;
   box-sizing: border-box;
@@ -191,10 +198,13 @@ const handleCanvasClick = (evt: MouseEvent): void => {
 
 .at-form-canvas__viewport-frame {
   width: 100%;
-  background: var(--el-bg-color, #ffffff);
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: var(--at-form-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
+  transition:
+    max-width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    border-radius 0.25s ease;
   box-sizing: border-box;
 }
 
@@ -206,23 +216,19 @@ const handleCanvasClick = (evt: MouseEvent): void => {
 /* Pad 平板 */
 .at-form-canvas__viewport-frame.is-pad {
   max-width: 768px;
-  border: 8px solid #262626;
-  border-radius: 16px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.15);
+  border: 8px solid var(--at-device-bezel-bg, #1e293b);
+  border-radius: 18px;
+  box-shadow: var(--at-form-shadow-md, 0 8px 24px rgba(15, 23, 42, 0.15));
 }
 
-/* 移动端手机仿真 */
+/* 移动端手机仿真（利用 CSS 变量切换单列，零 !important） */
 .at-form-canvas__viewport-frame.is-mobile {
   max-width: 375px;
-  border: 10px solid #1f1f1f;
-  border-radius: 36px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.2);
-  padding-bottom: 24px;
-}
-
-.at-form-canvas__viewport-frame.is-mobile :deep(.at-canvas-widget-node) {
-  flex: 0 0 100% !important;
-  max-width: 100% !important;
+  border: 10px solid var(--at-device-bezel-bg, #1e293b);
+  border-radius: 34px;
+  box-shadow: var(--at-form-shadow-md, 0 16px 36px rgba(15, 23, 42, 0.22));
+  padding-bottom: 20px;
+  --at-canvas-grid-template: 1fr;
 }
 
 .at-form-canvas__mobile-notch {
@@ -230,27 +236,25 @@ const handleCanvasClick = (evt: MouseEvent): void => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 24px;
-  background: #1f1f1f;
-  margin: -1px -1px 12px -1px;
+  height: 22px;
+  background: var(--at-device-bezel-bg, #1e293b);
+  margin: -1px auto 10px;
   border-bottom-left-radius: 14px;
   border-bottom-right-radius: 14px;
-  width: 140px;
-  margin-left: auto;
-  margin-right: auto;
+  width: 132px;
 }
 
 .at-form-canvas__mobile-camera {
   width: 6px;
   height: 6px;
-  background: #333333;
+  background: var(--at-device-detail-bg, #334155);
   border-radius: 50%;
 }
 
 .at-form-canvas__mobile-speaker {
-  width: 36px;
+  width: 34px;
   height: 4px;
-  background: #333333;
+  background: var(--at-device-detail-bg, #334155);
   border-radius: 2px;
 }
 

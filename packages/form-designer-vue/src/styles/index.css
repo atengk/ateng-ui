@@ -1,0 +1,140 @@
+/**
+ * @atengk/form-designer-vue 全局语义 Design Tokens 与基础样式入口。
+ *
+ * 遵循 ADR-0021 与 Modern Web Guidance：
+ * 1. 声明明暗双模语义变量（--at-form-* / --at-code-* / --at-device-*），兼容 Element Plus 与纯原生 ./renderer 接入；
+ * 2. 统一响应 html.dark / .dark / [data-theme='dark'] 以及系统 prefers-color-scheme，确保原生 select / input / scrollbar 暗黑适配；
+ * 3. 零 :global()、零 !important，安全随 dist/index.css 分发。
+ *
+ * @author Ateng
+ * @since 2026-12-24
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --at-form-bg-color: var(--el-bg-color, #ffffff);
+  --at-form-surface-bg: var(--el-bg-color-page, #f4f6fa);
+  --at-form-card-bg: var(--el-bg-color, #ffffff);
+  --at-form-header-bg: var(--el-fill-color-lighter, #f8fafc);
+  --at-form-fill-subtle: var(--el-fill-color-light, #f1f5f9);
+  --at-form-border-color: var(--el-border-color-light, #e2e8f0);
+  --at-form-border-strong: var(--el-border-color, #cbd5e1);
+  --at-form-text-color: var(--el-text-color-primary, #0f172a);
+  --at-form-label-color: var(--el-text-color-regular, #334155);
+  --at-form-subtext-color: var(--el-text-color-secondary, #64748b);
+  --at-form-placeholder-color: var(--el-text-color-placeholder, #94a3b8);
+  --at-form-primary-color: var(--el-color-primary, #3b82f6);
+  --at-form-primary-soft-bg: var(--el-color-primary-light-9, #eff6ff);
+  --at-form-primary-soft-border: var(--el-color-primary-light-7, #bfdbfe);
+  --at-form-success-color: var(--el-color-success, #16a34a);
+  --at-form-success-soft-bg: #f0fdf4;
+  --at-form-success-soft-border: #bbf7d0;
+  --at-form-warning-color: var(--el-color-warning, #b45309);
+  --at-form-warning-soft-bg: #fffbeb;
+  --at-form-warning-soft-border: #fcd34d;
+  --at-form-danger-color: var(--el-color-danger, #dc2626);
+  --at-form-danger-soft-bg: var(--el-color-danger-light-9, #fef2f2);
+  --at-form-danger-soft-border: #fecaca;
+  --at-form-info-color: #0284c7;
+  --at-form-info-soft-bg: #f0f9ff;
+  --at-form-info-soft-border: #bae6fd;
+  --at-form-disabled-bg: var(--el-fill-color-light, #f1f5f9);
+  --at-form-disabled-text: var(--el-text-color-placeholder, #94a3b8);
+  --at-form-grid-dot: rgba(15, 23, 42, 0.06);
+  --at-form-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --at-form-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --at-form-radius: 8px;
+
+  /* 独立高对比度 IDE 代码视图 Token（明暗模式均保持深色 IDE 清晰可读） */
+  --at-code-bg: #0f172a;
+  --at-code-gutter-bg: #0b1120;
+  --at-code-gutter-fg: #64748b;
+  --at-code-fg: #e2e8f0;
+  --at-code-border: #1e293b;
+  --at-code-key: #7dd3fc;
+  --at-code-str: #86efac;
+  --at-code-accent: #c4b5fd;
+
+  /* 仿真设备外壳 */
+  --at-device-bezel-bg: #1e293b;
+  --at-device-detail-bg: #334155;
+
+  /* 电子签章纸面始终维持高对比度浅底深墨 */
+  --at-signature-paper-bg: #ffffff;
+}
+
+:root:has(> head > meta[name='color-scheme'][content='light']) {
+  color-scheme: light;
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  color-scheme: dark;
+}
+
+html.dark,
+.dark,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --at-form-bg-color: var(--el-bg-color, #141821);
+  --at-form-surface-bg: var(--el-bg-color-page, #0b0f17);
+  --at-form-card-bg: var(--el-bg-color-overlay, #181d27);
+  --at-form-header-bg: #1e2430;
+  --at-form-fill-subtle: #1c222e;
+  --at-form-border-color: var(--el-border-color-light, #2a3242);
+  --at-form-border-strong: var(--el-border-color, #364154);
+  --at-form-text-color: var(--el-text-color-primary, #f1f5f9);
+  --at-form-label-color: var(--el-text-color-regular, #cbd5e1);
+  --at-form-subtext-color: var(--el-text-color-secondary, #94a3b8);
+  --at-form-placeholder-color: var(--el-text-color-placeholder, #64748b);
+  --at-form-primary-color: var(--el-color-primary, #60a5fa);
+  --at-form-primary-soft-bg: rgba(59, 130, 246, 0.16);
+  --at-form-primary-soft-border: rgba(96, 165, 250, 0.42);
+  --at-form-success-color: #4ade80;
+  --at-form-success-soft-bg: rgba(34, 197, 94, 0.15);
+  --at-form-success-soft-border: rgba(74, 222, 128, 0.36);
+  --at-form-warning-color: #fbbf24;
+  --at-form-warning-soft-bg: rgba(245, 158, 11, 0.15);
+  --at-form-warning-soft-border: rgba(251, 191, 36, 0.38);
+  --at-form-danger-color: #f87171;
+  --at-form-danger-soft-bg: rgba(239, 68, 68, 0.16);
+  --at-form-danger-soft-border: rgba(248, 113, 113, 0.4);
+  --at-form-info-color: #38bdf8;
+  --at-form-info-soft-bg: rgba(14, 165, 233, 0.16);
+  --at-form-info-soft-border: rgba(56, 189, 248, 0.4);
+  --at-form-disabled-bg: #1a202c;
+  --at-form-disabled-text: #64748b;
+  --at-form-grid-dot: rgba(148, 163, 184, 0.12);
+  --at-form-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --at-form-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+
+  --at-code-bg: #0b1120;
+  --at-code-gutter-bg: #070b14;
+  --at-code-border: #1e293b;
+
+  --at-device-bezel-bg: #334155;
+  --at-device-detail-bg: #64748b;
+}
+
+/* 原生表单控件在暗黑/亮色下统一自适应颜色方案 */
+.at-form-designer,
+.at-form-renderer,
+.at-form-dialog {
+  color-scheme: inherit;
+}
+
+.at-form-designer select,
+.at-form-designer input,
+.at-form-designer textarea,
+.at-form-renderer select,
+.at-form-renderer input,
+.at-form-renderer textarea {
+  color-scheme: inherit;
+}
+
+/* 原生弹窗顶部层样式 */
+.at-form-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+}

@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
   modelValue: '',
   width: '100%',
   height: 180,
-  strokeColor: '#000000',
+  strokeColor: '#0f172a',
   strokeWidth: 3,
   disabled: false,
   placeholder: '请在此区域内使用手写笔或鼠标签名',
@@ -45,38 +45,60 @@ const isDrawing = ref(false);
 const hasDrawn = ref(false);
 let ctx: CanvasRenderingContext2D | null = null;
 let strokeHistory: ImageData[] = [];
+let isUnmounted = false;
+let lastCanvasWidth = 0;
 
-const initCanvas = (): void => {
+const initCanvas = (preserveContent = false): void => {
   const canvas = canvasRef.value;
-  if (!canvas) return;
+  if (!canvas || isUnmounted) return;
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0) return;
+
+  // 若尺寸未变化且要求保留笔迹，避免无效重绘清空签名
+  if (preserveContent && Math.abs(rect.width - lastCanvasWidth) < 2) {
+    return;
+  }
+
+  let snapshotDataUrl = '';
+  if (preserveContent && hasDrawn.value && canvas.width > 0 && canvas.height > 0) {
+    try {
+      snapshotDataUrl = canvas.toDataURL('image/png');
+    } catch {
+      snapshotDataUrl = '';
+    }
+  }
 
   ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // 适配物理像素比（高分屏抗锯齿）
-  const rect = canvas.getBoundingClientRect();
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  canvas.width = rect.width * dpr;
-  canvas.height = (typeof props.height === 'number' ? props.height : 180) * dpr;
+  const logicalHeight = typeof props.height === 'number' ? props.height : 180;
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(logicalHeight * dpr));
+  lastCanvasWidth = rect.width;
 
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = props.strokeColor;
   ctx.lineWidth = props.strokeWidth;
 
-  // 如果已有初始图片回显
-  if (props.modelValue && props.modelValue.startsWith('data:image')) {
+  const restoreSrc = snapshotDataUrl || props.modelValue;
+  if (restoreSrc && restoreSrc.startsWith('data:image')) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      if (ctx && canvas) {
-        ctx.drawImage(img, 0, 0, rect.width, rect.height);
-        hasDrawn.value = true;
-      }
+      if (isUnmounted || !ctx || !canvasRef.value) return;
+      ctx.drawImage(img, 0, 0, rect.width, logicalHeight);
+      hasDrawn.value = true;
     };
-    img.src = props.modelValue;
+    img.src = restoreSrc;
   }
+};
+
+const handleResize = (): void => {
+  initCanvas(true);
 };
 
 const getCanvasPos = (evt: MouseEvent | TouchEvent): { x: number; y: number } => {
@@ -167,12 +189,13 @@ const handleUndo = (): void => {
 };
 
 onMounted(() => {
-  initCanvas();
-  window.addEventListener('resize', initCanvas);
+  initCanvas(false);
+  window.addEventListener('resize', handleResize);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', initCanvas);
+  isUnmounted = true;
+  window.removeEventListener('resize', handleResize);
   strokeHistory = [];
   ctx = null;
 });
@@ -212,8 +235,8 @@ defineExpose({
         @mousemove="handleMove"
         @mouseup="handleEnd"
         @mouseleave="handleEnd"
-        @touchstart.passive="handleStart"
-        @touchmove.passive="handleMove"
+        @touchstart.prevent="handleStart"
+        @touchmove.prevent="handleMove"
         @touchend="handleEnd"
       />
       <div v-if="!hasDrawn && !modelValue" class="at-signature-placeholder">
@@ -259,6 +282,8 @@ defineExpose({
   position: relative;
   width: 100%;
   touch-action: none;
+  /* 保持电子签章纸面对比度，避免深色笔迹在暗黑模式下不可见 */
+  background-color: var(--at-signature-paper-bg, #ffffff);
 }
 
 .at-signature-canvas {

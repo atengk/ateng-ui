@@ -7,6 +7,7 @@
  * @since 2026-11-09
  */
 
+import './styles/index.css';
 import type { App } from 'vue';
 import AtengFormRenderer from './components/AtengFormRenderer.vue';
 import AtengFormDesigner from './components/AtengFormDesigner.vue';
@@ -19,6 +20,8 @@ import AtengFormPropertyPanel from './components/AtengFormPropertyPanel.vue';
 import AtengFormQuickPropertyPanel from './components/AtengFormQuickPropertyPanel.vue';
 import AtengFormCanvasLeaf from './components/AtengFormCanvasLeaf.vue';
 import AtengFormCodeDrawer from './components/AtengFormCodeDrawer.vue';
+import AtengFormSchemaImportDialog from './components/AtengFormSchemaImportDialog.vue';
+import PropertyDynamicRulesEditor from './components/property/PropertyDynamicRulesEditor.vue';
 import AtengSignature from './presets/element-plus/components/AtengSignature.vue';
 
 // 导出运行态与设计态组件
@@ -34,6 +37,8 @@ export {
   AtengFormStencil,
   AtengFormOutlineTree,
   AtengFormCodeDrawer,
+  AtengFormSchemaImportDialog,
+  PropertyDynamicRulesEditor,
 };
 export { default as AtengFormItemRenderer } from './components/AtengFormItemRenderer.vue';
 export { AtengFormGrid, AtengFormCard, AtengSubForm } from './containers';
@@ -66,7 +71,8 @@ export {
 
 // 导出容灾草稿箱与代码生成器
 export { DraftManager, createDraftManager } from './storage';
-export { CodeGenerator } from './generator';
+export { CodeGenerator, safeParseSchemaJson } from './generator';
+export { sanitizeHtml, escapeHtml } from './utils/sanitize';
 
 // 导出数据源与 Element Plus 官方适配套件
 export * from './datasource';

@@ -13,7 +13,7 @@
  * @since 2026-11-09
  */
 
-import { ref } from 'vue';
+import { ref, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   AtengFormDesigner,
@@ -27,6 +27,10 @@ const designerRef = ref<FormDesignerInstance | null>(null);
 const jsonDialogVisible = ref<boolean>(false);
 const currentJson = ref<string>('');
 const sampleDraftManager = createDraftManager('sample_scenario_6');
+
+onUnmounted(() => {
+  sampleDraftManager.dispose();
+});
 
 // 预设模板 A：空白画板
 const blankPreset: FormSchema = {
@@ -281,8 +285,8 @@ const testDraftWorkflow = (): void => {
         <el-button size="small" type="primary" plain @click="testDraftWorkflow">
           💾 模拟草稿保存与读取
         </el-button>
-        <el-tag type="info" size="small" effect="plain">
-          ⏱️ 500ms 防抖草稿 · 移动仿真单列排版 · SFC/AST/Schema/Mock 四目标代码导出
+        <el-tag type="info" size="small" effect="plain" class="guard-tip-tag">
+          500ms 防抖草稿 · 移动仿真单列 · Schema 导入与四目标导出
         </el-tag>
       </div>
     </div>
@@ -316,7 +320,7 @@ const testDraftWorkflow = (): void => {
     <el-dialog
       v-model="jsonDialogVisible"
       title="当前设计态三段式 AST Schema 结构"
-      width="700px"
+      width="min(720px, calc(100vw - 24px))"
       append-to-body
     >
       <pre class="json-code"><code>{{ currentJson }}</code></pre>
@@ -331,19 +335,18 @@ const testDraftWorkflow = (): void => {
 .form-designer-scenario {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  height: calc(100vh - 170px);
-  min-height: 720px;
+  gap: 14px;
+  min-height: 680px;
 }
 
 .scenario-intro {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 20px;
-  background: var(--el-bg-color, #ffffff);
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color-light, #e4e7ed);
+  padding: 14px 18px;
+  background: var(--at-form-bg-color, #ffffff);
+  border-radius: 10px;
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
 }
 
 .intro-header {
@@ -351,50 +354,60 @@ const testDraftWorkflow = (): void => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .guard-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px;
-  background-color: var(--el-fill-color-light, #fafafa);
-  border-radius: 4px;
-  border: 1px dashed var(--el-border-color, #dcdfe6);
+  background-color: var(--at-form-header-bg, #f8fafc);
+  border-radius: 6px;
+  border: 1px dashed var(--at-form-border-strong, #cbd5e1);
 }
 
 .guard-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-regular, #606266);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-form-label-color, #334155);
+}
+
+.guard-tip-tag {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  line-height: 1.4;
+  padding: 3px 8px;
 }
 
 .designer-container {
   flex: 1;
-  min-height: 0;
-  height: 100%;
+  min-height: 580px;
+  display: flex;
+  flex-direction: column;
 }
 
 .custom-slot-demo {
   padding: 8px;
-  background-color: var(--el-color-primary-light-9, #ecf5ff);
-  border: 1px dashed var(--el-color-primary, #409eff);
-  border-radius: 4px;
+  background-color: var(--at-form-primary-soft-bg, #eff6ff);
+  border: 1px dashed var(--at-form-primary-color, #3b82f6);
+  border-radius: 6px;
   margin-bottom: 8px;
 }
 
@@ -402,7 +415,7 @@ const testDraftWorkflow = (): void => {
   display: block;
   font-size: 11px;
   font-weight: 600;
-  color: var(--el-color-primary, #409eff);
+  color: var(--at-form-primary-color, #3b82f6);
   margin-bottom: 6px;
 }
 
@@ -413,25 +426,51 @@ const testDraftWorkflow = (): void => {
 }
 
 .slot-input {
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
-  font-size: 11px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
-  border-radius: 4px;
-  background: var(--el-bg-color, #ffffff);
-  color: var(--el-text-color-primary, #303133);
+  font-size: 12px;
+  border: 1px solid var(--at-form-border-strong, #cbd5e1);
+  border-radius: 5px;
+  background: var(--at-form-bg-color, #ffffff);
+  color: var(--at-form-text-color, #0f172a);
   outline: none;
 }
 
 .json-code {
   max-height: 480px;
   overflow: auto;
-  background-color: var(--el-fill-color-darker, #1e1e1e);
-  color: #d4d4d4;
+  background-color: var(--at-code-bg, #0f172a);
+  color: var(--at-code-fg, #e2e8f0);
+  border: 1px solid var(--at-code-border, #1e293b);
   padding: 16px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 12px;
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   margin: 0;
+}
+
+@media (max-width: 640px) {
+  .scenario-intro {
+    padding: 12px;
+  }
+
+  .actions :deep(.el-button-group) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .actions :deep(.el-button-group > .el-button) {
+    margin-left: 0;
+    border-radius: 4px;
+  }
+
+  .guard-bar :deep(.el-button) {
+    white-space: normal;
+    height: auto;
+    line-height: 1.35;
+    padding: 5px 10px;
+    text-align: left;
+  }
 }
 </style>

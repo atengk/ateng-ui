@@ -21,7 +21,7 @@ import type { FormWidgetRegistry } from '../registry';
 import { createDraftManager, type DraftManager } from '../storage';
 import AtengFormItemRenderer from './AtengFormItemRenderer.vue';
 
-interface Props {
+export interface AtengFormRendererProps {
   /** 表单三段式 AST Schema 结构 */
   schema: FormSchema;
   /** 双向绑定的表单填报数据模型 */
@@ -48,7 +48,7 @@ interface Props {
   draftDebounceMs?: number;
 }
 
-const props = withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<AtengFormRendererProps>(), {
   formData: () => ({}),
   permissions: () => ({}),
   disabled: false,
@@ -156,9 +156,9 @@ onMounted(() => {
   }
 });
 
-// 监听数据变动静默落盘
+// 监听内部响应式数据变动静默落盘（兼容未显式传入 v-model:form-data 的场景）
 watch(
-  () => props.formData,
+  internalFormData,
   newVal => {
     if (props.enableDraft && draftManager && newVal) {
       draftManager.save(newVal);
@@ -193,6 +193,20 @@ const handleDiscardDraft = (): void => {
   emit('draft-cleared');
 };
 
+const formElRef = ref<HTMLFormElement | null>(null);
+
+// 滚动并聚焦首个校验失败的表单项（对齐 scrollToError 与无障碍焦点流转）
+const focusFirstErrorField = (): void => {
+  if (props.schema.formConfig?.scrollToError === false || !formElRef.value) return;
+  const firstErrItem = formElRef.value.querySelector<HTMLElement>('.has-error');
+  if (!firstErrItem) return;
+  firstErrItem.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  const focusable = firstErrItem.querySelector<HTMLElement>(
+    'input:not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly]), select:not([disabled])',
+  );
+  focusable?.focus({ preventScroll: true });
+};
+
 // 表单提交处理
 const handleSubmit = async (): Promise<void> => {
   const result = await validate();
@@ -206,6 +220,7 @@ const handleSubmit = async (): Promise<void> => {
     emit('submit', getFormData());
   } else {
     emit('validate-fail', result.errors);
+    focusFirstErrorField();
   }
 };
 
@@ -229,6 +244,7 @@ defineExpose({
 
 <template>
   <form
+    ref="formElRef"
     class="at-form-renderer"
     :class="[
       `layout-${effectiveLayout}`,

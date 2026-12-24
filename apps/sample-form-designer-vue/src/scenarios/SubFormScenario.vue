@@ -267,8 +267,8 @@ const handleFillMockInvalid = (): void => {
       <div class="toolbar-left">
         <span class="toolbar-title">动态子表单模式：</span>
         <el-radio-group v-model="subFormMode" size="default">
-          <el-radio-button label="table">紧凑表格 (table)</el-radio-button>
-          <el-radio-button label="dialog-list">卡片弹窗 (dialog-list)</el-radio-button>
+          <el-radio-button value="table">紧凑表格 (table)</el-radio-button>
+          <el-radio-button value="dialog-list">卡片弹窗 (dialog-list)</el-radio-button>
         </el-radio-group>
 
         <el-divider direction="vertical" />
@@ -339,7 +339,7 @@ const handleFillMockInvalid = (): void => {
 
 <style scoped>
 .subform-scenario {
-  padding: 16px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -352,58 +352,60 @@ const handleFillMockInvalid = (): void => {
   flex-wrap: wrap;
   gap: 12px;
   padding: 12px 16px;
-  background-color: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
+  background-color: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
 }
 
 .toolbar-left,
 .toolbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .toolbar-title {
   font-size: 14px;
   font-weight: 500;
-  color: var(--el-text-color-primary, #1e293b);
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .summary-card {
   display: flex;
   align-items: center;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   padding: 12px 16px;
-  background-color: var(--el-fill-color-light, #f8fafc);
-  border: 1px solid var(--el-border-color-lighter, #e2e8f0);
-  border-radius: 6px;
+  background-color: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
   font-size: 14px;
 }
 
 .summary-item .label {
-  color: var(--el-text-color-secondary, #64748b);
+  color: var(--at-form-subtext-color, #64748b);
 }
 
 .summary-item .val.highlight {
   font-weight: 600;
-  color: var(--el-color-primary, #3b82f6);
+  color: var(--at-form-primary-color, #3b82f6);
 }
 
 .summary-item .val.currency {
   font-size: 16px;
-  color: var(--el-color-success, #10b981);
+  color: var(--at-form-success-color, #16a34a);
 }
 
 .summary-tip {
   margin-left: auto;
-  font-size: 13px;
-  color: var(--el-text-color-secondary, #64748b);
+  font-size: 12px;
+  color: var(--at-form-subtext-color, #64748b);
 }
 
 .scenario-content {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: start;
 }
@@ -412,40 +414,46 @@ const handleFillMockInvalid = (): void => {
   .scenario-content {
     grid-template-columns: 1fr;
   }
+
+  .summary-tip {
+    margin-left: 0;
+  }
 }
 
 .form-panel {
-  background-color: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
-  padding: 20px;
+  background-color: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 0;
 }
 
 .data-panel {
-  background-color: var(--el-bg-color, #ffffff);
-  border: 1px solid var(--el-border-color-light, #e2e8f0);
-  border-radius: 8px;
+  background-color: var(--at-form-bg-color, #ffffff);
+  border: 1px solid var(--at-form-border-color, #e2e8f0);
+  border-radius: 10px;
   overflow: hidden;
+  min-width: 0;
 }
 
 .panel-header {
   padding: 10px 14px;
-  background-color: var(--el-fill-color-light, #f8fafc);
-  border-bottom: 1px solid var(--el-border-color-light, #e2e8f0);
+  background-color: var(--at-form-header-bg, #f8fafc);
+  border-bottom: 1px solid var(--at-form-border-color, #e2e8f0);
   font-weight: 600;
   font-size: 13px;
-  color: var(--el-text-color-primary, #334155);
+  color: var(--at-form-text-color, #0f172a);
 }
 
 .json-code {
   margin: 0;
   padding: 14px;
   max-height: 520px;
-  overflow-y: auto;
-  font-family: 'JetBrains Mono', Consolas, Monaco, monospace;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
-  background-color: var(--el-fill-color-darker, #0f172a);
-  color: #38bdf8;
+  background-color: var(--at-code-bg, #0f172a);
+  color: var(--at-code-key, #7dd3fc);
 }
 </style>
