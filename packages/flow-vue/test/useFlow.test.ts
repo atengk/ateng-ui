@@ -148,4 +148,24 @@ describe('useFlow', () => {
 
     destroy();
   });
+
+  it('在输入控件内按下 Space 键时不应劫持空格或切换画布拖拽光标', () => {
+    const { init, destroy } = useFlow();
+    init(container);
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    const spaceEvent = new KeyboardEvent('keydown', {
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(spaceEvent);
+
+    expect(spaceEvent.defaultPrevented).toBe(false);
+    expect(container.style.cursor).toBe('');
+
+    destroy();
+  });
 });

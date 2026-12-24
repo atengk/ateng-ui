@@ -15,8 +15,8 @@ import { ref, onUnmounted } from 'vue';
 import {
   AtengFlowDesigner,
   FlowNodeType,
-  FlowValidator,
   AutoLayoutEngine,
+  animateLayout,
   DEFAULT_STENCIL_GROUPS,
   type FlowGraph,
   type FlowValidationResult,
@@ -27,6 +27,7 @@ const designerRef = ref<AtengFlowDesignerInstance | null>(null);
 const currentPreset = ref<string>('valid');
 const validationResult = ref<FlowValidationResult | null>(null);
 const isDrawerVisible = ref<boolean>(false);
+let cancelLayout: (() => void) | null = null;
 
 const presetGraphs: Record<string, { title: string; graph: FlowGraph }> = {
   valid: {
@@ -120,6 +121,8 @@ const graphData = ref<FlowGraph>(
 const handlePresetChange = (val: string) => {
   const target = presetGraphs[val];
   if (target) {
+    cancelLayout?.();
+    cancelLayout = null;
     clearValidationHighlights();
     graphData.value = JSON.parse(JSON.stringify(target.graph));
     validationResult.value = null;
@@ -127,73 +130,44 @@ const handlePresetChange = (val: string) => {
 };
 
 const clearValidationHighlights = () => {
-  const lf = designerRef.value?.lf;
-  if (!lf) return;
-  for (const node of graphData.value.nodes) {
-    try {
-      const el = lf.graphModel.getNodeModelById(node.id);
-      if (el) {
-        // 清理红色呼吸边框样式类
-        el.setProperties({ ...el.properties, _error: false });
-      }
-    } catch {
-      // 容错处理
-    }
-  }
+  designerRef.value?.clearValidationHighlight();
 };
 
 const handleRunValidate = () => {
-  clearValidationHighlights();
-  const res = FlowValidator.validate(graphData.value);
+  if (!designerRef.value) return;
+  const res = designerRef.value.validate();
   validationResult.value = res;
   isDrawerVisible.value = true;
-
-  const lf = designerRef.value?.lf;
-  if (lf && !res.valid) {
-    // 对涉事节点进行呼吸发光高亮
-    for (const err of res.errors) {
-      if (err.nodeIds && err.nodeIds.length > 0) {
-        for (const nid of err.nodeIds) {
-          try {
-            const el = lf.graphModel.getNodeModelById(nid);
-            if (el) {
-              el.setProperties({ ...el.properties, _error: true });
-            }
-          } catch {
-            // 容错处理
-          }
-        }
-      }
-    }
-  }
 };
 
 const handleFocusErrorNode = (nodeId: string) => {
-  const lf = designerRef.value?.lf;
-  if (lf) {
-    lf.focusOn({ id: nodeId });
-  }
+  designerRef.value?.focusElement(nodeId);
+  isDrawerVisible.value = false;
 };
 
 const handleRunLayout = (direction: 'LR' | 'TB') => {
-  const lf = designerRef.value?.lf;
+  const lf = designerRef.value?.getLf();
   if (!lf) return;
-  AutoLayoutEngine.animateLayout(lf, graphData.value, {
+  cancelLayout?.();
+  const currentGraph = designerRef.value?.getGraphData() ?? graphData.value;
+  const layouted = AutoLayoutEngine.layout(currentGraph, {
     direction,
-    nodeSpacing: direction === 'LR' ? 100 : 80,
-    rankSpacing: direction === 'LR' ? 140 : 120,
-    duration: 400,
+    nodeSep: direction === 'LR' ? 110 : 140,
+    rankSep: direction === 'LR' ? 180 : 130,
+  });
+  cancelLayout = animateLayout(lf, layouted, {
+    duration: 380,
+    onComplete: () => {
+      cancelLayout = null;
+      graphData.value = layouted;
+      designerRef.value?.fitView();
+    },
   });
 };
 
 onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 销毁清理
-    }
-  }
+  cancelLayout?.();
+  cancelLayout = null;
 });
 </script>
 
@@ -267,7 +241,11 @@ onUnmounted(() => {
     </div>
 
     <!-- 静态校验诊断抽屉 -->
-    <el-drawer v-model="isDrawerVisible" title="流程图拓扑静态校验诊断报告" size="380px">
+    <el-drawer
+      v-model="isDrawerVisible"
+      title="流程图拓扑静态校验诊断报告"
+      size="min(380px, 100vw)"
+    >
       <div v-if="validationResult" class="drawer-content">
         <div class="status-banner">
           <el-alert
@@ -286,7 +264,7 @@ onUnmounted(() => {
           <div v-for="(err, idx) in validationResult.errors" :key="idx" class="error-item">
             <div class="error-header">
               <el-tag size="small" :type="err.level === 'error' ? 'danger' : 'warning'">
-                {{ err.ruleCode }}
+                {{ err.code }}
               </el-tag>
               <span class="error-level">{{ err.level.toUpperCase() }}</span>
             </div>
@@ -316,10 +294,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -328,68 +307,85 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+}
+
+.toolbar-right :deep(.el-select) {
+  max-width: 100%;
 }
 
 .select-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--sample-text-muted);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .action-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: #f8fafc;
+  flex-wrap: wrap;
+  gap: 8px;
+  background-color: var(--sample-surface-muted);
   padding: 6px 10px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
 }
 
 .action-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .info-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  background-color: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
+  background-color: var(--sample-tip-orange-bg);
+  border: 1px solid var(--sample-tip-orange-border);
+  color: var(--sample-tip-orange-text);
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .tip-icon {
   font-size: 14px;
+  flex-shrink: 0;
 }
 
 .designer-canvas-box {
   flex: 1;
+  min-width: 0;
   min-height: 520px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -407,8 +403,8 @@ onUnmounted(() => {
 }
 
 .error-item {
-  border: 1px solid #fee2e2;
-  background-color: #fef2f2;
+  border: 1px solid var(--sample-error-border);
+  background-color: var(--sample-error-bg);
   border-radius: 6px;
   padding: 10px;
 }
@@ -417,6 +413,8 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .error-level {
@@ -427,7 +425,7 @@ onUnmounted(() => {
 
 .error-msg {
   font-size: 12px;
-  color: #374151;
+  color: var(--sample-error-text);
   margin: 6px 0;
   line-height: 1.5;
 }
@@ -435,11 +433,19 @@ onUnmounted(() => {
 .error-nodes {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   font-size: 11px;
 }
 
 .nodes-label {
-  color: #6b7280;
+  color: var(--sample-text-muted);
+}
+
+@media (max-width: 1024px) {
+  .designer-canvas-box {
+    height: 520px;
+    min-height: 520px;
+  }
 }
 </style>

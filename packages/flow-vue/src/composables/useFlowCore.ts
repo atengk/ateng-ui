@@ -123,13 +123,27 @@ export function useFlowCore(useOptions: UseFlowCoreOptions = {}): UseFlowReturn 
       });
     }
 
-    // 5. Space + 拖拽画布平移机制
+    // 5. Space + 拖拽画布平移机制（输入控件内禁止劫持空格键）
     let isSpaceDown = false;
     let isDraggingCanvas = false;
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) {
+        return false;
+      }
+      const tagName = target.tagName.toLowerCase();
+      return (
+        tagName === 'input' ||
+        tagName === 'textarea' ||
+        tagName === 'select' ||
+        target.isContentEditable
+      );
+    };
 
     const handleSpaceKeyDown = (e: KeyboardEvent) => {
       const kbOptions = instance.keyboard?.options?.keyboard;
       if (kbOptions?.enabled === false) return;
+      if (isEditableTarget(e.target)) return;
       if (e.code === 'Space' && !instance.graphModel.textEditElement) {
         e.preventDefault();
         if (!isSpaceDown) {

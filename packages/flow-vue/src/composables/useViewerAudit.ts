@@ -7,7 +7,7 @@
  * @since 2026-10-27
  */
 
-import { ref, type Ref } from 'vue';
+import { ref, getCurrentScope, onScopeDispose, type Ref } from 'vue';
 import type { FlowNode, FlowStatusMap, ExecutionStatus, AuditRecord } from '../types';
 
 export interface UseViewerAuditOptions {
@@ -70,8 +70,10 @@ export function useViewerAudit(options: UseViewerAuditOptions) {
 
     if (options.containerRef.value) {
       const rect = options.containerRef.value.getBoundingClientRect();
-      popoverX.value = Math.max(10, Math.min(rect.width - 290, e.clientX - rect.left - 130));
-      popoverY.value = Math.max(10, e.clientY - rect.top - 120);
+      const maxLeft = Math.max(10, rect.width - 280);
+      const maxTop = Math.max(10, rect.height - 160);
+      popoverX.value = Math.max(10, Math.min(maxLeft, e.clientX - rect.left - 130));
+      popoverY.value = Math.max(10, Math.min(maxTop, e.clientY - rect.top - 120));
     }
 
     isPopoverVisible.value = true;
@@ -110,6 +112,10 @@ export function useViewerAudit(options: UseViewerAuditOptions) {
       hideTimer = null;
     }
   };
+
+  if (getCurrentScope()) {
+    onScopeDispose(disposeAudit);
+  }
 
   return {
     isPopoverVisible,

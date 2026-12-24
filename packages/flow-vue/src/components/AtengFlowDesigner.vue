@@ -15,6 +15,7 @@ import {
   computed,
   watch,
   useSlots,
+  onBeforeUnmount,
   type CSSProperties,
   type Component,
 } from 'vue';
@@ -73,6 +74,30 @@ const selectedElement = ref<FlowElementData | null>(null);
 const displayElement = ref<FlowElementData | null>(null);
 const canUndo = ref<boolean>(false);
 const canRedo = ref<boolean>(false);
+let cancelLayoutAnimation: (() => void) | null = null;
+
+// 外部重置或替换图数据时，若当前选中图元已不存在则自动收起陈旧属性抽屉
+watch(
+  () => props.modelValue,
+  newGraph => {
+    const selected = selectedElement.value;
+    if (!selected || !newGraph) return;
+    const stillExists =
+      selected.elementType === 'node'
+        ? newGraph.nodes.some(n => n.id === selected.id)
+        : newGraph.edges.some(e => e.id === selected.id);
+    if (!stillExists) {
+      selectedElement.value = null;
+      displayElement.value = null;
+    }
+  },
+  { deep: true },
+);
+
+onBeforeUnmount(() => {
+  cancelLayoutAnimation?.();
+  cancelLayoutAnimation = null;
+});
 
 // 保持抽屉退场动画期间的元素快照，杜绝内容瞬间卸载变白
 watch(
@@ -245,6 +270,8 @@ const updateProperties = (patch: Record<string, unknown>) => {
 };
 
 const handleAutoLayout = (direction: LayoutDirection = 'LR', options?: { animate?: boolean }) => {
+  cancelLayoutAnimation?.();
+  cancelLayoutAnimation = null;
   const current = getGraphData();
   const newGraph = AutoLayoutEngine.layout(current, { direction });
   const onDone = () => {
@@ -254,8 +281,11 @@ const handleAutoLayout = (direction: LayoutDirection = 'LR', options?: { animate
     emit('layout:complete', { direction, graph: newGraph });
   };
   if (options?.animate && internalLf.value && typeof requestAnimationFrame !== 'undefined') {
-    animateLayout(internalLf.value, newGraph, {
-      onComplete: onDone,
+    cancelLayoutAnimation = animateLayout(internalLf.value, newGraph, {
+      onComplete: () => {
+        cancelLayoutAnimation = null;
+        onDone();
+      },
     });
   } else {
     render(newGraph);
@@ -573,19 +603,24 @@ defineExpose<AtengFlowDesignerExpose>({
 
 .at-flow-designer__toolbar {
   border-bottom: 1px solid var(--at-flow-border, #e2e8f0);
-  background-color: #ffffff;
+  background-color: var(--at-flow-surface, #ffffff);
   z-index: 10;
+  min-width: 0;
 }
 
 .at-flow-designer__body {
   display: flex;
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   position: relative;
   overflow: hidden;
 }
 
 .at-flow-designer__canvas {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   position: relative;
   overflow: hidden;
@@ -596,12 +631,33 @@ defineExpose<AtengFlowDesignerExpose>({
   top: 0;
   right: 0;
   bottom: 0;
+  max-width: 100%;
   height: 100%;
   z-index: 20;
   border-left: 1px solid var(--at-flow-border, #e2e8f0);
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.08);
-  background-color: #ffffff;
+  box-shadow: -4px 0 16px var(--at-flow-shadow, rgba(0, 0, 0, 0.08));
+  background-color: var(--at-flow-surface, #ffffff);
   overflow: hidden;
+}
+
+/* 移动端/窄屏垂直堆叠，防止物料栏挤压画布宽度至 0px 或内层画布塌陷为 150px */
+@media (max-width: 768px) {
+  .at-flow-designer__body {
+    flex-direction: column;
+  }
+
+  .at-flow-designer__canvas {
+    flex: 1 0 300px;
+    height: 300px;
+    min-height: 300px;
+    width: 100%;
+    position: relative;
+  }
+
+  .at-flow-designer__canvas :deep(.at-flow-canvas) {
+    position: absolute;
+    inset: 0;
+  }
 }
 
 /* 抽屉平滑滑入滑出动画 */

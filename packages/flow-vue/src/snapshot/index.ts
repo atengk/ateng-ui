@@ -256,7 +256,7 @@ export class FlowSnapshot {
     if (watermark && watermark.text) {
       const text = watermark.text;
       const fontSize = watermark.fontSize ?? 16;
-      const color = watermark.color ?? 'rgba(0, 0, 0, 0.15)';
+      const color = watermark.color ?? '#000000';
       const opacity = watermark.opacity ?? 0.15;
       const rotate = watermark.rotate ?? -25;
       const gapX = watermark.gapX ?? 240;

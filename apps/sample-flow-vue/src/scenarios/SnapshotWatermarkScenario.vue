@@ -11,7 +11,8 @@
  * @since 2026-11-05
  */
 
-import { ref, onUnmounted } from 'vue';
+import { ref } from 'vue';
+import { ElMessage } from 'element-plus';
 import {
   AtengFlowDesigner,
   FlowNodeType,
@@ -78,62 +79,55 @@ const getOptions = (): FlowSnapshotOptions => {
     format: snapshotFormat.value,
     dpr: snapshotDpr.value,
     padding: snapshotPadding.value,
-    backgroundColor: '#ffffff',
+    background: '#ffffff',
     watermark: snapshotEnableWatermark.value
       ? {
           text: snapshotWatermarkText.value,
-          font: '14px sans-serif',
-          color: 'rgba(150, 150, 150, 0.22)',
-          angle: -25,
-          gapX: 180,
-          gapY: 100,
+          fontSize: 14,
+          color: '#475569',
+          opacity: 0.22,
+          rotate: -25,
+          gapX: 200,
+          gapY: 110,
         }
       : undefined,
   };
 };
 
 const handleGeneratePreview = async () => {
-  const lf = designerRef.value?.lf;
+  const lf = designerRef.value?.getLf();
   if (!lf) return;
 
   isExporting.value = true;
   try {
     const opts = getOptions();
     if (opts.format === 'svg') {
-      const svg = FlowSnapshot.getSvgString(lf);
-      previewImageUrl.value = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+      const svg = FlowSnapshot.getSvgString(lf, opts);
+      previewImageUrl.value = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     } else {
       const dataUrl = await FlowSnapshot.getSnapshot(lf, opts);
       previewImageUrl.value = dataUrl;
     }
   } catch (err) {
-    alert(`生成快照失败: ${String(err)}`);
+    ElMessage.error(`生成快照失败: ${String(err)}`);
   } finally {
     isExporting.value = false;
   }
 };
 
 const handleDownloadSnapshot = async () => {
-  const lf = designerRef.value?.lf;
-  if (!lf) return;
+  if (!designerRef.value) return;
 
   try {
     const opts = getOptions();
-    await FlowSnapshot.download(lf, '流程全景高清快照', opts);
+    await designerRef.value.downloadSnapshot({
+      ...opts,
+      filename: '流程全景高清快照',
+    });
   } catch (err) {
-    alert(`下载快照失败: ${String(err)}`);
+    ElMessage.error(`下载快照失败: ${String(err)}`);
   }
 };
-
-onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 容错
-    }
-  }
-});
 </script>
 
 <template>
@@ -220,10 +214,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -232,23 +227,28 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -256,47 +256,58 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
-  background-color: #f8fafc;
+  gap: 12px;
+  background-color: var(--sample-surface-muted);
   padding: 6px 12px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
 }
 
 .config-item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
+}
+
+.watermark-text-box :deep(.el-input) {
+  max-width: 100%;
 }
 
 .config-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--sample-text-muted);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .main-body {
   flex: 1;
   display: flex;
   gap: 12px;
+  min-width: 0;
   min-height: 520px;
   overflow: hidden;
 }
 
 .designer-canvas-box {
   flex: 1;
-  border: 1px solid #e2e8f0;
+  min-width: 0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
 }
 
 .preview-panel {
   width: 340px;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
-  background-color: #f8fafc;
+  background-color: var(--sample-surface-muted);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -305,20 +316,26 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.preview-header :deep(.el-button) {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .preview-title {
   font-weight: 600;
   font-size: 12px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .preview-img-box {
   flex: 1;
   overflow: auto;
   background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--sample-border-strong);
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -330,5 +347,23 @@ onUnmounted(() => {
   max-width: 100%;
   max-height: 100%;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 1024px) {
+  .main-body {
+    flex-direction: column;
+    overflow: visible;
+    min-height: auto;
+  }
+
+  .designer-canvas-box {
+    min-height: 520px;
+    height: 520px;
+  }
+
+  .preview-panel {
+    width: 100%;
+    min-height: 240px;
+  }
 }
 </style>

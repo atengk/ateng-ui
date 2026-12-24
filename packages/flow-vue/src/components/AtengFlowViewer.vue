@@ -14,7 +14,16 @@
  * @since 2026-10-27
  */
 
-import { ref, computed, watch, onMounted, onUnmounted, nextTick, type CSSProperties } from 'vue';
+import {
+  ref,
+  computed,
+  watch,
+  useSlots,
+  onMounted,
+  onUnmounted,
+  nextTick,
+  type CSSProperties,
+} from 'vue';
 import type LogicFlow from '@logicflow/core';
 import AtengFlowAuditPopover from './AtengFlowAuditPopover.vue';
 import AtengFlowMiniControls from './AtengFlowMiniControls.vue';
@@ -53,6 +62,7 @@ const props = withDefaults(defineProps<AtengFlowViewerProps>(), {
 
 const emit = defineEmits<AtengFlowViewerEmits>();
 defineSlots<AtengFlowViewerSlots>();
+const slots = useSlots();
 
 const viewerRef = ref<HTMLDivElement | null>(null);
 const canvasViewportRef = ref<HTMLDivElement | null>(null);
@@ -395,7 +405,9 @@ const exportSnapshot = async (options?: FlowSnapshotOptions): Promise<string> =>
 const downloadSnapshot = async (options?: FlowSnapshotOptions): Promise<void> => {
   if (!lf.value) return;
   const format = options?.format ?? 'png';
-  const filename = options?.filename ? `${options.filename}.${format}` : `flow-snapshot.${format}`;
+  const rawName = options?.filename?.trim() || 'flow-snapshot';
+  const ext = `.${format}`;
+  const filename = rawName.toLowerCase().endsWith(ext) ? rawName : `${rawName}${ext}`;
   if (format === 'svg') {
     const svgStr = FlowSnapshot.getSvgString(lf.value, options);
     FlowSnapshot.download(svgStr, filename);
@@ -448,6 +460,7 @@ onMounted(() => {
   const initialMap = props.statusMap ?? {};
   activeStatusMap.value = initialMap;
   nextTick(() => {
+    if (!lf.value) return;
     if (Object.keys(initialMap).length > 0) {
       applyStatusMap(initialMap);
     }
@@ -491,6 +504,7 @@ watch(
     render(newVal);
 
     nextTick(() => {
+      if (!lf.value) return;
       if (hasAppliedStatusMap || Object.keys(activeStatusMap.value).length > 0) {
         applyStatusMap(activeStatusMap.value);
       }
@@ -562,7 +576,7 @@ defineExpose<AtengFlowViewerExpose>({
       @mouseleave="scheduleClosePopover"
       @close="closePopover"
     >
-      <template #default="slotScope">
+      <template v-if="slots['audit-popover']" #default="slotScope">
         <slot name="audit-popover" v-bind="slotScope" />
       </template>
     </AtengFlowAuditPopover>

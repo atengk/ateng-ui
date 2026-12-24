@@ -302,7 +302,7 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   justify-content: space-between;
   padding: 14px 16px;
   border-bottom: 1px solid var(--at-flow-border, #e2e8f0);
-  background-color: #fafbfc;
+  background-color: var(--at-flow-surface-header, #fafbfc);
 }
 
 .at-flow-property-panel__title-wrap {
@@ -315,26 +315,26 @@ defineExpose<AtengFlowPropertyPanelExpose>({
 .at-flow-property-panel__title {
   font-size: 14px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--at-flow-text-strong, #0f172a);
 }
 
 .at-flow-property-panel__badge {
   font-size: 11px;
   padding: 2px 6px;
   border-radius: 4px;
-  background-color: #f1f5f9;
-  color: #475569;
+  background-color: var(--at-flow-badge-muted-bg, #f1f5f9);
+  color: var(--at-flow-badge-muted-text, #475569);
   white-space: nowrap;
 }
 
 .at-flow-property-panel__badge.is-node {
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--at-flow-badge-primary-bg, #eff6ff);
+  color: var(--at-flow-badge-primary-text, #2563eb);
 }
 
 .at-flow-property-panel__badge.is-edge {
-  background-color: #f0fdf4;
-  color: #16a34a;
+  background-color: var(--at-flow-badge-success-bg, #f0fdf4);
+  color: var(--at-flow-badge-success-text, #16a34a);
 }
 
 .at-flow-property-panel__close {
@@ -345,7 +345,7 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   height: 24px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: var(--at-flow-text-muted, #94a3b8);
   font-size: 18px;
   cursor: pointer;
   border-radius: 4px;
@@ -353,8 +353,8 @@ defineExpose<AtengFlowPropertyPanelExpose>({
 }
 
 .at-flow-property-panel__close:hover {
-  background-color: #e2e8f0;
-  color: #0f172a;
+  background-color: var(--at-flow-hover-bg, #e2e8f0);
+  color: var(--at-flow-text-strong, #0f172a);
 }
 
 .at-flow-property-panel__body {
@@ -376,7 +376,7 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--at-flow-text-secondary, #64748b);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -390,7 +390,7 @@ defineExpose<AtengFlowPropertyPanelExpose>({
 .at-flow-property-panel__label {
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--at-flow-text, #334155);
 }
 
 .at-flow-property-panel__input,
@@ -400,10 +400,10 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   width: 100%;
   padding: 8px 10px;
   font-size: 13px;
-  border: 1px solid var(--at-flow-border, #cbd5e1);
+  border: 1px solid var(--at-flow-border-strong, #cbd5e1);
   border-radius: 6px;
-  background-color: #ffffff;
-  color: #0f172a;
+  background-color: var(--at-flow-input-bg, #ffffff);
+  color: var(--at-flow-text-strong, #0f172a);
   outline: none;
   transition:
     border-color 0.2s,
@@ -413,13 +413,13 @@ defineExpose<AtengFlowPropertyPanelExpose>({
 .at-flow-property-panel__input:focus,
 .at-flow-property-panel__select:focus,
 .at-flow-property-panel__textarea:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+  border-color: var(--at-flow-primary, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
 .at-flow-property-panel__input.is-readonly {
-  background-color: #f8fafc;
-  color: #64748b;
+  background-color: var(--at-flow-surface-muted, #f8fafc);
+  color: var(--at-flow-text-secondary, #64748b);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   cursor: default;
@@ -468,12 +468,12 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   justify-content: space-between;
   padding: 10px 16px;
   border-top: 1px solid var(--at-flow-border, #e2e8f0);
-  background-color: #fafbfc;
+  background-color: var(--at-flow-surface-header, #fafbfc);
 }
 
 .at-flow-property-panel__status {
   font-size: 12px;
-  color: #10b981;
+  color: var(--at-flow-success, #10b981);
 }
 
 .at-flow-property-panel__btn {
@@ -481,14 +481,16 @@ defineExpose<AtengFlowPropertyPanelExpose>({
   font-size: 12px;
   font-weight: 500;
   color: #ffffff;
-  background-color: #3b82f6;
+  background-color: var(--at-flow-primary, #3b82f6);
   border: none;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 0.2s;
 }
 
 .at-flow-property-panel__btn:hover {
-  background-color: #2563eb;
+  background-color: var(--at-flow-primary-hover, #2563eb);
 }
 </style>

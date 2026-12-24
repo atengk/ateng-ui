@@ -242,12 +242,15 @@ describe('AtengFlowViewer 运行态流转追踪器', () => {
     expect(hoverEvents[0][0]?.id).toBe('task-leader');
     expect(hoverEvents[0][1]?.[0]?.operator).toBe('李主管');
 
-    // 验证弹出的默认审计浮层 DOM
+    // 验证弹出的默认审计浮层 DOM 与徽标类名对齐
     const popover = wrapper.find('.at-flow-audit-popover');
     expect(popover.exists()).toBe(true);
     expect(popover.text()).toContain('部门主管审批');
     expect(popover.text()).toContain('李主管');
     expect(popover.text()).toContain('同意立项');
+    expect(popover.find('.at-flow-audit-badge').classes()).toContain(
+      'at-flow-audit-badge--success',
+    );
 
     // 模拟 node:mouseleave 事件
     testLf.emit('node:mouseleave', {

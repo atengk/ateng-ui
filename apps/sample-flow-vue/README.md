@@ -18,7 +18,7 @@
 ## 2. 运行环境与 Mock 双模切换
 
 - **默认/CI 模式**：内置 100% 离线自洽的流程拓扑数据模型（企业费用报销审批流、采购合同会签流、ITSM 运维工单流转流、ETL 规则链管道），无需启动或依赖任何外部物理后端与工作流引擎服务，即可体验全部核心功能与跑通自动化测试；
-- **Local 真实网关模式**：若需直连真实微服务网关或后端 Flowable / Camunda 流程引擎服务，在工程根目录创建 `.env.local` 并配置 `VITE_API_BASE_URL`，开发服务自动代理直连真实工作流接口（该环境配置文件已被 Git 严格忽略，CI 零风险）。
+- **Local 真实网关模式**：若需直连真实微服务网关或后端 Flowable / Camunda 流程引擎服务，复制 `.env.example` 为 `.env.local` 并配置 `VITE_API_BASE_URL`，重启开发服务即可直连真实工作流接口（该环境配置文件已被 Git 严格忽略，CI 零风险）。
 
 ---
 
@@ -59,10 +59,11 @@
 在自验展厅与核心子包交付前，必须在本地依次执行并通过以下四道全真质量门禁：
 
 ```bash
+pnpm run format:check && \
 pnpm --filter @atengk/flow-vue --filter sample-flow-vue typecheck && \
 pnpm --filter @atengk/flow-vue --filter sample-flow-vue lint && \
-pnpm --filter @atengk/flow-vue test && \
-pnpm --filter sample-flow-vue build
+pnpm --filter @atengk/flow-vue --filter sample-flow-vue test && \
+pnpm --filter @atengk/flow-vue --filter sample-flow-vue build
 ```
 
 > 详细原理机制、Props/Options 强类型契约清单与生产防御边界，请参阅核心子包权威真理源文档：[@atengk/flow-vue README](../../packages/flow-vue/README.md)。

@@ -9,15 +9,111 @@
 
 :root {
   --at-flow-bg: #ffffff;
+  --at-flow-surface: #ffffff;
+  --at-flow-surface-muted: #f8fafc;
+  --at-flow-surface-header: #fafbfc;
   --at-flow-border: #e2e8f0;
+  --at-flow-border-strong: #cbd5e1;
   --at-flow-primary: #3b82f6;
+  --at-flow-primary-hover: #2563eb;
   --at-flow-success: #10b981;
   --at-flow-danger: #ef4444;
+  --at-flow-danger-hover: #dc2626;
   --at-flow-warning: #f59e0b;
   --at-flow-text: #1e293b;
+  --at-flow-text-strong: #0f172a;
   --at-flow-text-secondary: #64748b;
+  --at-flow-text-muted: #94a3b8;
+  --at-flow-hover-bg: #f1f5f9;
+  --at-flow-active-bg: #e0f2fe;
+  --at-flow-active-text: #0284c7;
+  --at-flow-active-border: #bae6fd;
+  --at-flow-danger-soft-bg: #fee2e2;
+  --at-flow-danger-soft-text: #dc2626;
+  --at-flow-input-bg: #ffffff;
+  --at-flow-viewer-bg: #f8fafc;
+  --at-flow-viewer-border: #e2e8f0;
+  --at-flow-card-bg: #ffffff;
+  --at-flow-card-disabled-bg: #f8fafc;
+  --at-flow-card-border: #e2e8f0;
+  --at-flow-card-divider: #f1f5f9;
+  --at-flow-edge-label-bg: #ffffff;
+  --at-flow-edge-label-border: #cbd5e1;
+  --at-flow-edge-label-text: #334155;
+  --at-flow-external-label-color: #334155;
+  --at-flow-badge-success-bg: #ecfdf5;
+  --at-flow-badge-success-text: #059669;
+  --at-flow-badge-success-border: #a7f3d0;
+  --at-flow-badge-primary-bg: #eff6ff;
+  --at-flow-badge-primary-text: #2563eb;
+  --at-flow-badge-primary-border: #bfdbfe;
+  --at-flow-badge-danger-bg: #fef2f2;
+  --at-flow-badge-danger-text: #dc2626;
+  --at-flow-badge-danger-border: #fecaca;
+  --at-flow-badge-warning-bg: #fef3c7;
+  --at-flow-badge-warning-text: #d97706;
+  --at-flow-badge-warning-border: #fde68a;
+  --at-flow-badge-muted-bg: #f1f5f9;
+  --at-flow-badge-muted-text: #475569;
+  --at-flow-badge-muted-border: #cbd5e1;
+  --at-flow-shadow: rgba(15, 23, 42, 0.08);
+  --at-flow-shadow-strong: rgba(15, 23, 42, 0.14);
   --at-flow-font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html.dark,
+html[data-theme='dark'] {
+  --at-flow-bg: #0f172a;
+  --at-flow-surface: #111827;
+  --at-flow-surface-muted: #1e293b;
+  --at-flow-surface-header: #162032;
+  --at-flow-border: #334155;
+  --at-flow-border-strong: #475569;
+  --at-flow-primary: #60a5fa;
+  --at-flow-primary-hover: #3b82f6;
+  --at-flow-success: #34d399;
+  --at-flow-danger: #f87171;
+  --at-flow-danger-hover: #ef4444;
+  --at-flow-warning: #fbbf24;
+  --at-flow-text: #e2e8f0;
+  --at-flow-text-strong: #f8fafc;
+  --at-flow-text-secondary: #94a3b8;
+  --at-flow-text-muted: #94a3b8;
+  --at-flow-hover-bg: #1e293b;
+  --at-flow-active-bg: #1e3a5f;
+  --at-flow-active-text: #93c5fd;
+  --at-flow-active-border: #2563eb;
+  --at-flow-danger-soft-bg: rgba(239, 68, 68, 0.18);
+  --at-flow-danger-soft-text: #fca5a5;
+  --at-flow-input-bg: #0f172a;
+  --at-flow-viewer-bg: #0f172a;
+  --at-flow-viewer-border: #334155;
+  --at-flow-card-bg: #1e293b;
+  --at-flow-card-disabled-bg: #172033;
+  --at-flow-card-border: #334155;
+  --at-flow-card-divider: #334155;
+  --at-flow-edge-label-bg: #1e293b;
+  --at-flow-edge-label-border: #475569;
+  --at-flow-edge-label-text: #e2e8f0;
+  --at-flow-external-label-color: #e2e8f0;
+  --at-flow-badge-success-bg: rgba(16, 185, 129, 0.16);
+  --at-flow-badge-success-text: #6ee7b7;
+  --at-flow-badge-success-border: rgba(16, 185, 129, 0.4);
+  --at-flow-badge-primary-bg: rgba(59, 130, 246, 0.18);
+  --at-flow-badge-primary-text: #93c5fd;
+  --at-flow-badge-primary-border: rgba(59, 130, 246, 0.42);
+  --at-flow-badge-danger-bg: rgba(239, 68, 68, 0.18);
+  --at-flow-badge-danger-text: #fca5a5;
+  --at-flow-badge-danger-border: rgba(239, 68, 68, 0.42);
+  --at-flow-badge-warning-bg: rgba(245, 158, 11, 0.18);
+  --at-flow-badge-warning-text: #fcd34d;
+  --at-flow-badge-warning-border: rgba(245, 158, 11, 0.42);
+  --at-flow-badge-muted-bg: #1e293b;
+  --at-flow-badge-muted-text: #cbd5e1;
+  --at-flow-badge-muted-border: #475569;
+  --at-flow-shadow: rgba(2, 6, 23, 0.45);
+  --at-flow-shadow-strong: rgba(2, 6, 23, 0.65);
 }
 
 .at-flow-canvas {
@@ -104,18 +200,53 @@ g.at-flow-status--processing path {
   animation: at-flow-dash-flowing 1.2s infinite linear !important;
 }
 
-/* 连线文字防压线纯白圆角胶囊背景垫底与优雅排版 */
+/* 外部下沉标签（如长文本开始/结束/网关）适配亮暗画布背景 */
+.at-flow-node--external-label text {
+  fill: var(--at-flow-external-label-color, #334155) !important;
+}
+
+/* 连线文字防压线圆角胶囊背景垫底与主题自适应排版 */
 .lf-line-text rect {
-  fill: #ffffff !important;
-  stroke: #cbd5e1 !important;
+  fill: var(--at-flow-edge-label-bg, #ffffff) !important;
+  stroke: var(--at-flow-edge-label-border, #cbd5e1) !important;
   stroke-width: 1px !important;
   rx: 4px !important;
   ry: 4px !important;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.06));
+  filter: drop-shadow(0 1px 2px var(--at-flow-shadow, rgba(0, 0, 0, 0.06)));
 }
 
 .lf-line-text text {
-  fill: #334155 !important;
+  fill: var(--at-flow-edge-label-text, #334155) !important;
   font-size: 12px !important;
   font-weight: 500 !important;
+}
+
+/* 对齐 LogicFlow 内部画布背景与主题变量，防止暗色模式下仍保持刺眼纯白 */
+.lf-graph {
+  background-color: var(--at-flow-bg, #ffffff);
+}
+
+/* 暗色模式下弱化 LogicFlow 默认网格背景亮度，避免刺眼 */
+html.dark .lf-canvas-overlay,
+html[data-theme='dark'] .lf-canvas-overlay {
+  color: var(--at-flow-text);
+}
+
+html.dark .lf-grid svg,
+html[data-theme='dark'] .lf-grid svg {
+  opacity: 0.22;
+}
+
+html.dark .lf-mini-map,
+html[data-theme='dark'] .lf-mini-map {
+  background-color: var(--at-flow-surface);
+  border-color: var(--at-flow-border);
+  box-shadow: 0 8px 20px var(--at-flow-shadow-strong);
+}
+
+html.dark .lf-mini-map-header,
+html[data-theme='dark'] .lf-mini-map-header {
+  background-color: var(--at-flow-surface-header);
+  color: var(--at-flow-text);
+  border-bottom-color: var(--at-flow-border);
 }

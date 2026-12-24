@@ -43,7 +43,6 @@ defineSlots<AtengFlowToolbarSlots>();
 const isGridVisible = ref(true);
 const isMiniMapVisible = ref(false);
 const isConfirmClearVisible = ref(false);
-const isLayoutMenuOpen = ref(false);
 
 const handleZoomIn = () => emit('zoom-in');
 const handleZoomOut = () => emit('zoom-out');
@@ -73,7 +72,6 @@ const handleToggleMiniMap = () => {
 };
 
 const handleLayout = (direction: LayoutDirection) => {
-  isLayoutMenuOpen.value = false;
   emit('layout', direction);
 };
 
@@ -303,10 +301,13 @@ defineExpose<AtengFlowToolbarExpose>({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 42px;
-  padding: 0 12px;
+  min-height: 42px;
+  height: auto;
+  padding: 4px 12px;
+  gap: 6px;
   box-sizing: border-box;
-  background-color: var(--at-flow-bg, #ffffff);
+  overflow-x: auto;
+  background-color: var(--at-flow-surface, #ffffff);
   border-bottom: 1px solid var(--at-flow-border, #e2e8f0);
   user-select: none;
   font-family: var(
@@ -330,6 +331,7 @@ defineExpose<AtengFlowToolbarExpose>({
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .at-flow-toolbar__group {
@@ -337,6 +339,7 @@ defineExpose<AtengFlowToolbarExpose>({
   align-items: center;
   gap: 2px;
   position: relative;
+  flex-shrink: 0;
 }
 
 .at-flow-toolbar__btn {
@@ -348,22 +351,24 @@ defineExpose<AtengFlowToolbarExpose>({
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
-  color: #334155;
+  color: var(--at-flow-text, #334155);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .at-flow-toolbar__btn:hover:not(:disabled) {
-  background-color: #f1f5f9;
-  color: #0f172a;
+  background-color: var(--at-flow-hover-bg, #f1f5f9);
+  color: var(--at-flow-text-strong, #0f172a);
 }
 
 .at-flow-toolbar__btn.is-active {
-  background-color: #e0f2fe;
-  color: #0284c7;
-  border-color: #bae6fd;
+  background-color: var(--at-flow-active-bg, #e0f2fe);
+  color: var(--at-flow-active-text, #0284c7);
+  border-color: var(--at-flow-active-border, #bae6fd);
 }
 
 .at-flow-toolbar__btn:disabled {
@@ -372,8 +377,8 @@ defineExpose<AtengFlowToolbarExpose>({
 }
 
 .at-flow-toolbar__btn--danger:hover:not(:disabled) {
-  background-color: #fee2e2;
-  color: #dc2626;
+  background-color: var(--at-flow-danger-soft-bg, #fee2e2);
+  color: var(--at-flow-danger-soft-text, #dc2626);
 }
 
 .at-flow-icon {
@@ -384,6 +389,7 @@ defineExpose<AtengFlowToolbarExpose>({
 .at-flow-toolbar__divider {
   width: 1px;
   height: 18px;
+  flex-shrink: 0;
   background-color: var(--at-flow-border, #e2e8f0);
   margin: 0 4px;
 }

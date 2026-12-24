@@ -241,18 +241,30 @@ export interface LayoutAnimationOptions {
 }
 
 /**
- * 平滑过渡动画驱动节点移动至自动排版后的目标坐标。
+ * 平滑过渡动画驱动节点移动至自动排版后的目标坐标，并返回用于卸载或重入时中止动画的清理函数。
  *
  * @param lf LogicFlow 画布实例
  * @param targetGraph 目标排版图数据
  * @param options 动画配置
+ * @returns 取消动画帧的清理回调
  */
 export function animateLayout(
   lf: LogicFlow,
   targetGraph: FlowGraph,
   options?: LayoutAnimationOptions,
-): void {
+): () => void {
   const duration = options?.duration ?? 250;
+  let cancelled = false;
+  let rafId: number | null = null;
+
+  const cancel = () => {
+    cancelled = true;
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
   if (
     duration <= 0 ||
     typeof requestAnimationFrame === 'undefined' ||
@@ -260,7 +272,7 @@ export function animateLayout(
   ) {
     lf.render(targetGraph as unknown as LogicFlow.GraphConfigData);
     options?.onComplete?.();
-    return;
+    return cancel;
   }
 
   const startPositions = new Map<string, { x: number; y: number }>();
@@ -274,6 +286,11 @@ export function animateLayout(
   const startTime = performance.now();
 
   const step = (currentTime: number) => {
+    if (cancelled) {
+      rafId = null;
+      return;
+    }
+
     const elapsed = currentTime - startTime;
     const progress = Math.min(elapsed / duration, 1);
     // 三次缓动曲线 easeInOutCubic
@@ -290,13 +307,15 @@ export function animateLayout(
     }
 
     if (progress < 1) {
-      requestAnimationFrame(step);
+      rafId = requestAnimationFrame(step);
     } else {
+      rafId = null;
       // 动画结束最终渲染同步，保障连线折点与文本 100% 精确
       lf.render(targetGraph as unknown as LogicFlow.GraphConfigData);
       options?.onComplete?.();
     }
   };
 
-  requestAnimationFrame(step);
+  rafId = requestAnimationFrame(step);
+  return cancel;
 }

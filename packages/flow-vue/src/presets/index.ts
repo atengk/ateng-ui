@@ -87,6 +87,7 @@ function applyEnhancedNodeStyle(
 function getEnhancedOuterGAttrs(
   properties: Record<string, unknown> | undefined,
   baseAttrs?: LogicFlow.DomAttributes,
+  hasExternalLabel = false,
 ): LogicFlow.DomAttributes {
   const attrs: LogicFlow.DomAttributes = baseAttrs ? { ...baseAttrs } : {};
   const classNames: string[] = [];
@@ -99,6 +100,9 @@ function getEnhancedOuterGAttrs(
   }
   if (properties?.__hasError) {
     classNames.push('at-flow-node--error');
+  }
+  if (hasExternalLabel) {
+    classNames.push('at-flow-node--external-label');
   }
   if (classNames.length > 0) {
     attrs.className = classNames.join(' ');
@@ -164,7 +168,8 @@ export function registerPresetNodes(lf: LogicFlow, beforeConnect?: BeforeConnect
       return style;
     }
     override getOuterGAttributes(): LogicFlow.DomAttributes {
-      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes());
+      const isLong = (this.text?.value || '').trim().length > 2;
+      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes(), isLong);
     }
     override getNodeStyle(): LogicFlow.CommonTheme {
       const style = super.getNodeStyle();
@@ -214,7 +219,8 @@ export function registerPresetNodes(lf: LogicFlow, beforeConnect?: BeforeConnect
       return style;
     }
     override getOuterGAttributes(): LogicFlow.DomAttributes {
-      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes());
+      const isLong = (this.text?.value || '').trim().length > 2;
+      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes(), isLong);
     }
     override getNodeStyle(): LogicFlow.CommonTheme {
       const style = super.getNodeStyle();
@@ -341,7 +347,8 @@ export function registerPresetNodes(lf: LogicFlow, beforeConnect?: BeforeConnect
       return style;
     }
     override getOuterGAttributes(): LogicFlow.DomAttributes {
-      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes());
+      const isLong = (this.text?.value || '').trim().length > 2;
+      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes(), isLong);
     }
     override getNodeStyle(): LogicFlow.CommonTheme {
       const style = super.getNodeStyle();
@@ -388,7 +395,8 @@ export function registerPresetNodes(lf: LogicFlow, beforeConnect?: BeforeConnect
       return style;
     }
     override getOuterGAttributes(): LogicFlow.DomAttributes {
-      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes());
+      const isLong = (this.text?.value || '').trim().length > 2;
+      return getEnhancedOuterGAttrs(this.properties, super.getOuterGAttributes(), isLong);
     }
     override getNodeStyle(): LogicFlow.CommonTheme {
       const style = super.getNodeStyle();

@@ -66,12 +66,12 @@ const emit = defineEmits<{
   bottom: 16px;
   display: flex;
   align-items: center;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--at-flow-card-bg, #ffffff);
+  border: 1px solid var(--at-flow-border, #e2e8f0);
   border-radius: 6px;
   box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.1),
-    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+    0 4px 6px -1px var(--at-flow-shadow, rgba(0, 0, 0, 0.1)),
+    0 2px 4px -2px var(--at-flow-shadow, rgba(0, 0, 0, 0.1));
   padding: 3px;
   gap: 2px;
   z-index: 50;
@@ -85,7 +85,7 @@ const emit = defineEmits<{
   height: 28px;
   border: none;
   background: transparent;
-  color: #475569;
+  color: var(--at-flow-text-secondary, #475569);
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -93,8 +93,8 @@ const emit = defineEmits<{
 }
 
 .at-flow-mini-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--at-flow-hover-bg, #f1f5f9);
+  color: var(--at-flow-text-strong, #0f172a);
 }
 
 .at-flow-mini-btn__ratio {
@@ -103,11 +103,11 @@ const emit = defineEmits<{
 }
 
 .at-flow-mini-btn--focus {
-  color: #2563eb;
+  color: var(--at-flow-badge-primary-text, #2563eb);
 }
 
 .at-flow-mini-btn--focus:hover {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--at-flow-active-bg, #eff6ff);
+  color: var(--at-flow-active-text, #1d4ed8);
 }
 </style>

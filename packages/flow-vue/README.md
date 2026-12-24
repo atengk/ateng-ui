@@ -23,7 +23,7 @@
 | **Vue 节点注册**     | 声明式组件快捷注册函数 | `registerVueNode(lf, type, component, options?)`                             | `(lf: LogicFlow, type: string, component: Component, options?: VueNodeOptions) => void`                                                                                            | 便捷函数将单文件组件直接注册到 LogicFlow 实例，指定宽高等几何参数                                                                                        | [VueNodeRegistry.test.ts](./test/VueNodeRegistry.test.ts) / [VueNodeCustomScenario.vue](../../apps/sample-flow-vue/src/scenarios/VueNodeCustomScenario.vue)                       |
 | **静态拓扑校验**     | 流程静态校验引擎       | `FlowValidator`                                                              | `validate(graph) -> FlowValidationResult, hasErrors(result) -> boolean`                                                                                                            | 纯原生 TypeScript 校验 5 大图论刚性规则（起止唯一性、连通孤岛、排他网关分支与条件、无出口死循环检测）并输出结构化诊断实体集合                            | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
 | **规则代号枚举**     | 拓扑校验规则常量字典   | `FlowValidationRuleCode`                                                     | `START_NODE_MISSING, DEADLOCK_CYCLE, GATEWAY_BRANCH_INSUFFICIENT 等`                                                                                                               | 结构化图论校验错误分类代号枚举字典                                                                                                                       | [FlowValidator.test.ts](./test/FlowValidator.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                       |
-| **自动排版**         | DAG 分层排版引擎       | `AutoLayoutEngine`                                                           | `layout(graph, options?) -> FlowGraph, animateLayout(lf, graph, options?)`                                                                                                         | 基于有向无环图分层拓扑算法，计算 Rank 与节点间距，支持水平 (LR) 与垂直 (TB) 规整重排、平滑缓动动画与折点自适应更新                                       | [AutoLayoutEngine.test.ts](./test/AutoLayoutEngine.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                 |
+| **自动排版**         | DAG 分层排版引擎       | `AutoLayoutEngine` / `animateLayout`                                         | `AutoLayoutEngine.layout(graph, options?) -> FlowGraph, animateLayout(lf, graph, options?) -> () => void`                                                                          | 基于有向无环图分层拓扑算法，计算 Rank 与节点间距，支持水平 (LR) 与垂直 (TB) 规整重排、可取消的平滑缓动动画与折点自适应更新                               | [AutoLayoutEngine.test.ts](./test/AutoLayoutEngine.test.ts) / [ValidatorLayoutScenario.vue](../../apps/sample-flow-vue/src/scenarios/ValidatorLayoutScenario.vue)                 |
 | **BPMN 转译器**      | BPMN 2.0 工业协议互转  | `BpmnAdapter`                                                                | `toBpmnXml(graph, options?) -> string, fromBpmnXml(xml) -> FlowGraph`                                                                                                              | 纯原生双向协议转译，兼容 Flowable/Camunda 标准规范，精确还原 Bounds 中心坐标、折点 Waypoint 与办理人/条件扩展属性                                        | [BpmnAdapter.test.ts](./test/BpmnAdapter.test.ts) / [BpmnAdapterScenario.vue](../../apps/sample-flow-vue/src/scenarios/BpmnAdapterScenario.vue)                                   |
 | **全景高清快照**     | 高清防虚快照导出工具   | `FlowSnapshot`                                                               | `computeBoundingBox, getSvgString, getSnapshot, download`                                                                                                                          | 最小外接边界自适应计算，2x/3x DPR 视网膜高清防虚栅格化，矢量 SVG 导出与自定义防泄密矩阵文本水印                                                          | [FlowSnapshot.test.ts](./test/FlowSnapshot.test.ts) / [SnapshotWatermarkScenario.vue](../../apps/sample-flow-vue/src/scenarios/SnapshotWatermarkScenario.vue)                     |
 | **五态枚举与字典**   | 执行状态枚举与样式映射 | `FlowExecutionStatus / STATUS_TEXT_MAP / STATUS_BADGE_CLASS_MAP`             | `FlowExecutionStatus.*, Record<ExecutionStatus, string>`                                                                                                                           | 统一提供五态运行时枚举（COMPLETED/PROCESSING/REJECTED/PENDING/TERMINATED）与中文文案、专属 CSS 徽标映射字典                                              | [types.ts](./src/types.ts) / [ViewerAuditScenario.vue](../../apps/sample-flow-vue/src/scenarios/ViewerAuditScenario.vue)                                                          |
@@ -1756,15 +1756,16 @@ export declare class AutoLayoutEngine {
    * 纯函数：对 FlowGraph 执行 DAG 分层排版，返回规整后的全新 FlowGraph 副本。
    */
   static layout(graph: FlowGraph, options?: AutoLayoutOptions): FlowGraph;
-  /**
-   * 动画门面：驱动 LogicFlow 画布中的节点平滑缓动平移至排版目标坐标。
-   */
-  static animateLayout(
-    lf: LogicFlow,
-    graph: FlowGraph,
-    options?: AutoLayoutOptions & { duration?: number; onComplete?: () => void },
-  ): void;
 }
+
+/**
+ * 独立具名导出动画函数：驱动 LogicFlow 画布节点平滑缓动平移至排版目标坐标，并返回取消清理回调。
+ */
+export declare function animateLayout(
+  lf: LogicFlow,
+  targetGraph: FlowGraph,
+  options?: { duration?: number; onComplete?: () => void },
+): () => void;
 ```
 
 #### 2. 面向实战的业务 Vue 代码示例 (Business Practice)
@@ -2071,7 +2072,7 @@ const handleFileChanged = (e: Event) => {
         const restoredGraph = BpmnAdapter.fromBpmnXml(xml);
         graphData.value = restoredGraph;
       } catch (err) {
-        alert(`BPMN 2.0 XML 文件解析失败: ${String(err)}`);
+        ElMessage.error(`BPMN 2.0 XML 文件解析失败: ${String(err)}`);
       }
     }
   };
@@ -2182,10 +2183,10 @@ const previewUrl = ref<string>('');
 
 // 生成 2x DPR 视网膜高清快照预览
 const handleGenerateSnapshot = async () => {
-  const lf = designerRef.value?.lf;
+  const lf = designerRef.value?.getLf();
   if (!lf) return;
 
-  const dataUrl = await FlowSnapshot.getSnapshot(lf, graphData.value, {
+  const dataUrl = await FlowSnapshot.getSnapshot(lf, {
     format: 'png',
     dpr: 2, // 2倍物理视网膜采样，消除模糊发虚
     padding: 40, // 四周留白 40px
@@ -2270,17 +2271,17 @@ const graphData = ref<FlowGraph>({ nodes: [], edges: [] });
 
 // 导出带倾斜防泄密安全水印的高清快照并自动下载
 const handleDownloadWithWatermark = async () => {
-  const lf = designerRef.value?.lf;
-  if (!lf) return;
+  if (!designerRef.value) return;
 
-  await FlowSnapshot.download(lf, graphData.value, {
+  await designerRef.value.downloadSnapshot({
     format: 'png',
     dpr: 2,
     filename: '审批流程合规归档图',
     watermark: {
       text: '内部机密流转 @张三 2026-11-05',
       fontSize: 15,
-      color: 'rgba(150, 150, 150, 0.25)',
+      color: '#475569',
+      opacity: 0.2,
       rotate: -25, // 倾斜 -25 度
       gapX: 200, // 水平重复步长
       gapY: 120, // 垂直重复步长

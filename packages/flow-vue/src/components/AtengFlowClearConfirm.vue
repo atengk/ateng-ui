@@ -48,12 +48,12 @@ const emit = defineEmits<{
   right: 0;
   z-index: 100;
   width: 220px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--at-flow-card-bg, #ffffff);
+  border: 1px solid var(--at-flow-border, #e2e8f0);
   border-radius: 6px;
   box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.1),
-    0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    0 10px 15px -3px var(--at-flow-shadow, rgba(0, 0, 0, 0.1)),
+    0 4px 6px -2px var(--at-flow-shadow, rgba(0, 0, 0, 0.05));
   padding: 12px;
 }
 
@@ -61,14 +61,14 @@ const emit = defineEmits<{
   display: block;
   font-size: 13px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--at-flow-text-strong, #0f172a);
   margin-bottom: 4px;
 }
 
 .at-flow-toolbar__popover-desc {
   margin: 0 0 10px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--at-flow-text-secondary, #64748b);
   line-height: 1.4;
 }
 
@@ -82,25 +82,27 @@ const emit = defineEmits<{
   padding: 4px 10px;
   font-size: 11px;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
+  border: 1px solid var(--at-flow-border-strong, #cbd5e1);
+  background-color: var(--at-flow-surface, #ffffff);
+  color: var(--at-flow-text, #334155);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s;
 }
 
 .at-flow-toolbar__popover-btn:hover {
-  background-color: #f8fafc;
+  background-color: var(--at-flow-hover-bg, #f8fafc);
 }
 
 .at-flow-toolbar__popover-btn.is-danger {
-  background-color: #ef4444;
-  border-color: #dc2626;
+  background-color: var(--at-flow-danger, #ef4444);
+  border-color: var(--at-flow-danger-hover, #dc2626);
   color: #ffffff;
 }
 
 .at-flow-toolbar__popover-btn.is-danger:hover {
-  background-color: #dc2626;
+  background-color: var(--at-flow-danger-hover, #dc2626);
 }
 
 .fade-enter-active,

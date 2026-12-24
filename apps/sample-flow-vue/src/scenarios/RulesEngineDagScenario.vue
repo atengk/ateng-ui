@@ -259,8 +259,36 @@ const beforeRuleConnect: BeforeConnectHook = (sourceNode, targetNode) => {
   return true;
 };
 
+let simRunSeq = 0;
+let activeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const waitStep = (ms: number, runId: number): Promise<boolean> =>
+  new Promise(resolve => {
+    if (runId !== simRunSeq) {
+      resolve(false);
+      return;
+    }
+    activeTimer = setTimeout(() => {
+      activeTimer = null;
+      resolve(runId === simRunSeq);
+    }, ms);
+  });
+
+const cancelSimulation = () => {
+  simRunSeq += 1;
+  if (activeTimer) {
+    clearTimeout(activeTimer);
+    activeTimer = null;
+  }
+  isSimulating.value = false;
+};
+
 const handleRunSimulation = async () => {
   if (isSimulating.value) return;
+  const lf = designerRef.value?.getLf();
+  if (!lf) return;
+
+  const runId = ++simRunSeq;
   isSimulating.value = true;
   simulationLogs.value = [];
 
@@ -269,22 +297,16 @@ const handleRunSimulation = async () => {
     simulationLogs.value.push({ time, level, msg });
   };
 
-  const lf = designerRef.value?.lf;
-  if (!lf) {
-    isSimulating.value = false;
-    return;
-  }
-
   // 1. Kafka 接入
   addLog('info', '📥 触发 Kafka 行为数据流入，捕获 5,000 条 user_behavior_event 事件...');
   lf.setProperties('rule-input-kafka', { status: 'processing' });
-  await new Promise(r => setTimeout(r, 600));
+  if (!(await waitStep(600, runId))) return;
 
   // 2. 白名单过滤
   addLog('info', '🔍 正在执行白名单规则引擎过滤（tenant_id in whitelist）...');
   lf.setProperties('rule-input-kafka', { status: 'completed' });
   lf.setProperties('rule-filter-whitelist', { status: 'processing' });
-  await new Promise(r => setTimeout(r, 700));
+  if (!(await waitStep(700, runId))) return;
 
   // 3. 数据脱敏与地理位置补全
   addLog('warn', '⚠️ 规则过滤完成：4,982 条合格通过，18 条非法黑名单 IP 已被安全策略熔断拦截');
@@ -292,7 +314,7 @@ const handleRunSimulation = async () => {
   lf.setProperties('rule-filter-whitelist', { status: 'completed' });
   lf.setProperties('rule-transform-clean', { status: 'processing' });
   lf.setProperties('rule-transform-enrich', { status: 'processing' });
-  await new Promise(r => setTimeout(r, 800));
+  if (!(await waitStep(800, runId))) return;
 
   // 4. 落库
   addLog('success', '📤 汇聚输出完成：已实时推入 ES 索引 (audit_logs_v1) 并批量持久化入库 MySQL');
@@ -309,19 +331,14 @@ const handleRunSimulation = async () => {
 };
 
 const handleReset = () => {
+  cancelSimulation();
   graphData.value = JSON.parse(JSON.stringify(initialRulesGraph));
   simulationLogs.value = [];
   alertMsg.value = '';
 };
 
 onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 容错
-    }
-  }
+  cancelSimulation();
 });
 </script>
 
@@ -380,10 +397,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -392,23 +410,28 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -420,22 +443,26 @@ onUnmounted(() => {
   flex: 1;
   display: flex;
   gap: 12px;
+  min-width: 0;
   min-height: 520px;
   overflow: hidden;
 }
 
 .designer-canvas-box {
   flex: 1;
-  border: 1px solid #e2e8f0;
+  min-width: 0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
 }
 
 .log-panel {
   width: 360px;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   background-color: #0f172a;
   color: #f8fafc;
@@ -447,9 +474,15 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid #334155;
   margin-bottom: 8px;
+}
+
+.log-header :deep(.el-button) {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .log-title {
@@ -469,7 +502,7 @@ onUnmounted(() => {
 }
 
 .empty-log {
-  color: #64748b;
+  color: #94a3b8;
   text-align: center;
   margin-top: 30px;
   font-style: italic;
@@ -494,7 +527,26 @@ onUnmounted(() => {
 }
 
 .log-time {
-  color: #64748b;
+  color: #94a3b8;
   font-size: 10px;
+}
+
+@media (max-width: 1024px) {
+  .main-body {
+    flex-direction: column;
+    overflow: visible;
+    min-height: auto;
+  }
+
+  .designer-canvas-box {
+    min-height: 520px;
+    height: 520px;
+  }
+
+  .log-panel {
+    width: 100%;
+    min-height: 220px;
+    max-height: 280px;
+  }
 }
 </style>

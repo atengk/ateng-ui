@@ -147,4 +147,43 @@ describe('AutoLayoutEngine', () => {
     expect(mockLf.render).toHaveBeenCalledWith(targetGraph);
     expect(onComplete).toHaveBeenCalled();
   });
+
+  it('animateLayout 返回的取消函数应该能中止尚未完成的动画帧', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCancel = globalThis.cancelAnimationFrame;
+
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cancelSpy = vi.fn();
+    globalThis.cancelAnimationFrame = cancelSpy;
+
+    try {
+      const mockLf = {
+        render: vi.fn(),
+        graphModel: {
+          getNodeModelById: vi.fn(() => ({ x: 0, y: 0 })),
+          moveNode2Coordinate: vi.fn(),
+        },
+      } as unknown as LogicFlow;
+
+      const onComplete = vi.fn();
+      const cancel = animateLayout(
+        mockLf,
+        { nodes: [{ id: 'n1', type: 'rect', x: 200, y: 200 }], edges: [] },
+        { duration: 300, onComplete },
+      );
+
+      cancel();
+      expect(cancelSpy).toHaveBeenCalled();
+      rafCallbacks[0]?.(performance.now() + 500);
+      expect(mockLf.render).not.toHaveBeenCalled();
+      expect(onComplete).not.toHaveBeenCalled();
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCancel;
+    }
+  });
 });

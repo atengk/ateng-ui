@@ -155,6 +155,15 @@ watch(
   { deep: true },
 );
 
+watch(
+  () => props.disabled,
+  val => {
+    if (lf.value) {
+      lf.value.updateEditConfig({ isSilentMode: Boolean(val) });
+    }
+  },
+);
+
 const toggleGrid = (visible?: boolean) => {
   if (!lf.value) return;
   const gridObj = lf.value.graphModel.grid as unknown as { visible?: boolean };
@@ -239,7 +248,9 @@ const exportSnapshot = async (options?: FlowSnapshotOptions): Promise<string> =>
 const downloadSnapshot = async (options?: FlowSnapshotOptions): Promise<void> => {
   if (!lf.value) return;
   const format = options?.format ?? 'png';
-  const filename = options?.filename ? `${options.filename}.${format}` : `flow-snapshot.${format}`;
+  const rawName = options?.filename?.trim() || 'flow-snapshot';
+  const ext = `.${format}`;
+  const filename = rawName.toLowerCase().endsWith(ext) ? rawName : `${rawName}${ext}`;
   if (format === 'svg') {
     const svgStr = FlowSnapshot.getSvgString(lf.value, options);
     FlowSnapshot.download(svgStr, filename);

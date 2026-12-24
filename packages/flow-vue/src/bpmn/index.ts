@@ -40,6 +40,13 @@ function escapeXml(str: string): string {
 }
 
 /**
+ * 转义 CDATA 结束序列，防止属性或表达式内容包含 `]]>` 导致 XML 结构损坏。
+ */
+function escapeCdata(str: string): string {
+  return str.replace(/\]\]>/g, ']]]]><![CDATA[');
+}
+
+/**
  * 获取节点显示名称。
  */
 function getNodeLabel(node: FlowNode): string {
@@ -282,23 +289,24 @@ export class BpmnAdapter {
         );
       }
 
-      // 序列化其余自定义扩展属性（保证 100% 保真）
-      const customPropsJson = JSON.stringify(props);
+      // 序列化其余自定义扩展属性（保证 100% 保真并转义 CDATA 边界）
+      const customPropsJson = escapeCdata(JSON.stringify(props));
       innerTags.push(
         `      <bpmn:extensionElements>\n        <flowable:customProperties><![CDATA[${customPropsJson}]]></flowable:customProperties>\n      </bpmn:extensionElements>`,
       );
 
+      const safeNodeId = escapeXml(node.id);
       if (innerTags.length > 0) {
         processElements.push(
-          `    <bpmn:${bpmnTag} id="${node.id}"${nameAttr}${extraAttrs}>\n${innerTags.join('\n')}\n    </bpmn:${bpmnTag}>`,
+          `    <bpmn:${bpmnTag} id="${safeNodeId}"${nameAttr}${extraAttrs}>\n${innerTags.join('\n')}\n    </bpmn:${bpmnTag}>`,
         );
       } else {
-        processElements.push(`    <bpmn:${bpmnTag} id="${node.id}"${nameAttr}${extraAttrs} />`);
+        processElements.push(`    <bpmn:${bpmnTag} id="${safeNodeId}"${nameAttr}${extraAttrs} />`);
       }
 
       // 对应 BPMNDiagram 坐标图形
       diagramElements.push(
-        `      <bpmndi:BPMNShape id="${node.id}_di" bpmnElement="${node.id}">\n        <dc:Bounds x="${boundsX}" y="${boundsY}" width="${width}" height="${height}" />\n      </bpmndi:BPMNShape>`,
+        `      <bpmndi:BPMNShape id="${safeNodeId}_di" bpmnElement="${safeNodeId}">\n        <dc:Bounds x="${boundsX}" y="${boundsY}" width="${width}" height="${height}" />\n      </bpmndi:BPMNShape>`,
       );
     }
 
@@ -308,20 +316,24 @@ export class BpmnAdapter {
       const nameAttr = label ? ` name="${escapeXml(label)}"` : '';
       const condition = edge.properties?.condition || edge.properties?.conditionExpression;
 
+      const safeEdgeId = escapeXml(edge.id);
+      const safeSourceRef = escapeXml(edge.sourceNodeId);
+      const safeTargetRef = escapeXml(edge.targetNodeId);
+
       const innerElements: string[] = [];
       if (condition) {
         innerElements.push(
-          `      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${condition}]]></bpmn:conditionExpression>`,
+          `      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${escapeCdata(String(condition))}]]></bpmn:conditionExpression>`,
         );
       }
 
       if (innerElements.length > 0) {
         processElements.push(
-          `    <bpmn:sequenceFlow id="${edge.id}" sourceRef="${edge.sourceNodeId}" targetRef="${edge.targetNodeId}"${nameAttr}>\n${innerElements.join('\n')}\n    </bpmn:sequenceFlow>`,
+          `    <bpmn:sequenceFlow id="${safeEdgeId}" sourceRef="${safeSourceRef}" targetRef="${safeTargetRef}"${nameAttr}>\n${innerElements.join('\n')}\n    </bpmn:sequenceFlow>`,
         );
       } else {
         processElements.push(
-          `    <bpmn:sequenceFlow id="${edge.id}" sourceRef="${edge.sourceNodeId}" targetRef="${edge.targetNodeId}"${nameAttr} />`,
+          `    <bpmn:sequenceFlow id="${safeEdgeId}" sourceRef="${safeSourceRef}" targetRef="${safeTargetRef}"${nameAttr} />`,
         );
       }
 
@@ -347,9 +359,12 @@ export class BpmnAdapter {
         .join('\n');
 
       diagramElements.push(
-        `      <bpmndi:BPMNEdge id="${edge.id}_di" bpmnElement="${edge.id}">\n${waypointTags}\n      </bpmndi:BPMNEdge>`,
+        `      <bpmndi:BPMNEdge id="${safeEdgeId}_di" bpmnElement="${safeEdgeId}">\n${waypointTags}\n      </bpmndi:BPMNEdge>`,
       );
     }
+
+    const safeProcessId = escapeXml(processId);
+    const safeTargetNamespace = escapeXml(targetNamespace);
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions
@@ -361,13 +376,13 @@ export class BpmnAdapter {
   xmlns:flowable="http://flowable.org/bpmn"
   xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
   id="Definitions_1"
-  targetNamespace="${targetNamespace}"
+  targetNamespace="${safeTargetNamespace}"
 >
-  <bpmn:process id="${processId}" name="${escapeXml(processName)}" isExecutable="true">
+  <bpmn:process id="${safeProcessId}" name="${escapeXml(processName)}" isExecutable="true">
 ${processElements.join('\n')}
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
-    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="${processId}">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="${safeProcessId}">
 ${diagramElements.join('\n')}
   </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

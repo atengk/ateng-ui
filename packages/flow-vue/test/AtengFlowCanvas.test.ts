@@ -94,4 +94,27 @@ describe('AtengFlowCanvas', () => {
 
     expect(getTextStr(exposed.getGraphData().nodes[0]?.text)).toBe('新名称');
   });
+
+  it('当 disabled prop 动态切换时应同步更新底层 isSilentMode 配置', async () => {
+    wrapper = mount(AtengFlowCanvas, {
+      props: {
+        disabled: false,
+        width: 800,
+        height: 600,
+      },
+      attachTo: document.body,
+    });
+
+    const exposed = wrapper.vm as unknown as {
+      getLf: () => { getEditConfig: () => { isSilentMode?: boolean } } | null;
+    };
+
+    expect(exposed.getLf()?.getEditConfig().isSilentMode).toBe(false);
+
+    await wrapper.setProps({ disabled: true });
+    expect(exposed.getLf()?.getEditConfig().isSilentMode).toBe(true);
+
+    await wrapper.setProps({ disabled: false });
+    expect(exposed.getLf()?.getEditConfig().isSilentMode).toBe(false);
+  });
 });

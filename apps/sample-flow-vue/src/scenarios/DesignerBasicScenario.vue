@@ -12,7 +12,7 @@
  * @since 2026-11-05
  */
 
-import { ref, onUnmounted } from 'vue';
+import { ref } from 'vue';
 import {
   AtengFlowDesigner,
   FlowNodeType,
@@ -190,17 +190,6 @@ const handleReset = () => {
   graphData.value = JSON.parse(JSON.stringify(initialGraph));
   lastEvent.value = '已重置为默认费用报销流程图谱';
 };
-
-onUnmounted(() => {
-  // 严格执行确定性生命周期清理
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 捕获已销毁异常
-    }
-  }
-});
 </script>
 
 <template>
@@ -245,10 +234,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -257,34 +247,40 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .stat-badge {
   font-size: 12px;
-  color: #64748b;
-  background: #f1f5f9;
+  color: var(--sample-text-muted);
+  background: var(--sample-port-bg);
   padding: 2px 8px;
   border-radius: 4px;
+  white-space: nowrap;
 }
 
 .scenario-event-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  background-color: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  min-width: 0;
+  background-color: var(--sample-surface-muted);
+  border: 1px dashed var(--sample-border-strong);
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
@@ -292,22 +288,32 @@ onUnmounted(() => {
 
 .event-label {
   font-weight: 600;
-  color: #475569;
+  color: var(--sample-text-secondary);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .event-text {
-  color: #2563eb;
+  color: var(--sample-event-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .designer-canvas-box {
   flex: 1;
+  min-width: 0;
   min-height: 520px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
+}
+
+@media (max-width: 1024px) {
+  .designer-canvas-box {
+    height: 520px;
+    min-height: 520px;
+  }
 }
 </style>

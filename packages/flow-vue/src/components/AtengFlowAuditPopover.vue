@@ -128,31 +128,34 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
   position: absolute;
   z-index: 90;
   pointer-events: auto;
-  filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.1)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.05));
+  filter: drop-shadow(0 10px 15px var(--at-flow-shadow, rgba(0, 0, 0, 0.1)))
+    drop-shadow(0 4px 6px var(--at-flow-shadow, rgba(0, 0, 0, 0.05)));
 }
 
 .at-flow-audit-card {
   width: 270px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  max-width: calc(100vw - 40px);
+  background: var(--at-flow-card-bg, #ffffff);
+  border: 1px solid var(--at-flow-card-border, #e2e8f0);
   border-radius: 8px;
   overflow: hidden;
   font-size: 13px;
-  color: #1e293b;
+  color: var(--at-flow-text, #1e293b);
 }
 
 .at-flow-audit-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 12px;
-  background: #f8fafc;
-  border-bottom: 1px solid #f1f5f9;
+  background: var(--at-flow-surface-muted, #f8fafc);
+  border-bottom: 1px solid var(--at-flow-card-divider, #f1f5f9);
 }
 
 .at-flow-audit-card__title {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--at-flow-text-strong, #0f172a);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -164,36 +167,43 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
   padding: 2px 8px;
   border-radius: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
+.at-flow-audit-badge--success,
 .at-flow-audit-badge--completed {
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
+  background: var(--at-flow-badge-success-bg, #ecfdf5);
+  color: var(--at-flow-badge-success-text, #059669);
+  border: 1px solid var(--at-flow-badge-success-border, #a7f3d0);
 }
 
+.at-flow-audit-badge--primary,
 .at-flow-audit-badge--processing {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+  background: var(--at-flow-badge-primary-bg, #eff6ff);
+  color: var(--at-flow-badge-primary-text, #2563eb);
+  border: 1px solid var(--at-flow-badge-primary-border, #bfdbfe);
 }
 
+.at-flow-audit-badge--danger,
 .at-flow-audit-badge--rejected {
-  background: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
+  background: var(--at-flow-badge-danger-bg, #fef2f2);
+  color: var(--at-flow-badge-danger-text, #dc2626);
+  border: 1px solid var(--at-flow-badge-danger-border, #fecaca);
 }
 
+.at-flow-audit-badge--warning,
 .at-flow-audit-badge--pending {
-  background: #f8fafc;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
+  background: var(--at-flow-badge-warning-bg, #fef3c7);
+  color: var(--at-flow-badge-warning-text, #d97706);
+  border: 1px solid var(--at-flow-badge-warning-border, #fde68a);
 }
 
+.at-flow-audit-badge--muted,
 .at-flow-audit-badge--terminated {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+  background: var(--at-flow-badge-muted-bg, #f1f5f9);
+  color: var(--at-flow-badge-muted-text, #475569);
+  border: 1px solid var(--at-flow-badge-muted-border, #cbd5e1);
 }
 
 .at-flow-audit-card__list {
@@ -206,7 +216,7 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
 }
 
 .at-flow-audit-item {
-  border-bottom: 1px dashed #f1f5f9;
+  border-bottom: 1px dashed var(--at-flow-border, #f1f5f9);
   padding-bottom: 8px;
 }
 
@@ -219,6 +229,7 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
@@ -227,7 +238,7 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
   align-items: center;
   gap: 6px;
   font-weight: 500;
-  color: #334155;
+  color: var(--at-flow-text, #334155);
 }
 
 .at-flow-audit-avatar {
@@ -237,20 +248,21 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #3b82f6;
+  background: var(--at-flow-primary, #3b82f6);
   color: #ffffff;
   font-size: 11px;
+  flex-shrink: 0;
 }
 
 .at-flow-audit-item__time {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-flow-text-muted, #94a3b8);
 }
 
 .at-flow-audit-item__comment {
   font-size: 12px;
-  color: #475569;
-  background: #f8fafc;
+  color: var(--at-flow-text-secondary, #475569);
+  background: var(--at-flow-surface-muted, #f8fafc);
   padding: 4px 8px;
   border-radius: 4px;
   margin-top: 4px;
@@ -259,14 +271,14 @@ const getStatusBadgeClass = (status?: ExecutionStatus): string => {
 
 .at-flow-audit-item__duration {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--at-flow-text-muted, #94a3b8);
   margin-top: 4px;
 }
 
 .at-flow-audit-card__empty {
   padding: 16px 12px;
   text-align: center;
-  color: #94a3b8;
+  color: var(--at-flow-text-muted, #94a3b8);
   font-size: 12px;
 }
 

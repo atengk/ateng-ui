@@ -252,5 +252,46 @@ describe('BpmnAdapter BPMN 2.0 XML 双向互转', () => {
         expect(found?.y).toBe(node.y);
       }
     });
+
+    it('应该安全转义 CDATA 结束符及节点/流程 ID 中的 XML 特殊字符', () => {
+      const graphWithSpecials: FlowGraph = {
+        nodes: [
+          {
+            id: 'node-"1"&a',
+            type: FlowNodeType.USER_TASK,
+            x: 200,
+            y: 120,
+            text: '审批',
+            properties: {
+              note: '包含 ]]> 结束标记',
+            },
+          },
+          {
+            id: 'end-1',
+            type: FlowNodeType.END,
+            x: 420,
+            y: 120,
+            text: '结束',
+          },
+        ],
+        edges: [
+          {
+            id: 'edge-"1"',
+            type: 'polyline',
+            sourceNodeId: 'node-"1"&a',
+            targetNodeId: 'end-1',
+            properties: {
+              condition: '${text == "]]>"}',
+            },
+          },
+        ],
+      };
+
+      const xml = BpmnAdapter.toBpmnXml(graphWithSpecials, { processId: 'proc&1' });
+      expect(xml).toContain('id="proc&amp;1"');
+      expect(xml).toContain('id="node-&quot;1&quot;&amp;a"');
+      expect(xml).toContain(']]]]><![CDATA[');
+      expect(() => BpmnAdapter.fromBpmnXml(xml)).not.toThrow();
+    });
   });
 });

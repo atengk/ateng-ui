@@ -193,7 +193,7 @@ const handleQuickReject = (e: MouseEvent) => {
 
 .at-flow-approval-card.is-disabled {
   cursor: default;
-  background-color: #f8fafc;
+  background-color: var(--at-flow-card-disabled-bg, #f8fafc);
 }
 
 .at-flow-card__header {
@@ -206,8 +206,8 @@ const handleQuickReject = (e: MouseEvent) => {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background-color: #eff6ff;
-  color: #3b82f6;
+  background-color: var(--at-flow-badge-primary-bg, #eff6ff);
+  color: var(--at-flow-badge-primary-text, #3b82f6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -217,7 +217,7 @@ const handleQuickReject = (e: MouseEvent) => {
 .at-flow-card__title {
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--at-flow-text-strong, #1e293b);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -230,31 +230,32 @@ const handleQuickReject = (e: MouseEvent) => {
   border-radius: 10px;
   font-weight: 500;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .at-flow-card__badge--warning {
-  background-color: #fef3c7;
-  color: #d97706;
+  background-color: var(--at-flow-badge-warning-bg, #fef3c7);
+  color: var(--at-flow-badge-warning-text, #d97706);
 }
 
 .at-flow-card__badge--primary {
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--at-flow-badge-primary-bg, #eff6ff);
+  color: var(--at-flow-badge-primary-text, #2563eb);
 }
 
 .at-flow-card__badge--success {
-  background-color: #dcfce7;
-  color: #16a34a;
+  background-color: var(--at-flow-badge-success-bg, #dcfce7);
+  color: var(--at-flow-badge-success-text, #16a34a);
 }
 
 .at-flow-card__badge--danger {
-  background-color: #fee2e2;
-  color: #dc2626;
+  background-color: var(--at-flow-badge-danger-bg, #fee2e2);
+  color: var(--at-flow-badge-danger-text, #dc2626);
 }
 
 .at-flow-card__badge--muted {
-  background-color: #f1f5f9;
-  color: #64748b;
+  background-color: var(--at-flow-badge-muted-bg, #f1f5f9);
+  color: var(--at-flow-badge-muted-text, #64748b);
 }
 
 .at-flow-card__body {
@@ -272,11 +273,12 @@ const handleQuickReject = (e: MouseEvent) => {
 }
 
 .at-flow-card__meta-label {
-  color: #64748b;
+  color: var(--at-flow-text-secondary, #64748b);
+  white-space: nowrap;
 }
 
 .at-flow-card__meta-value {
-  color: #334155;
+  color: var(--at-flow-text, #334155);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -286,7 +288,7 @@ const handleQuickReject = (e: MouseEvent) => {
 .at-flow-card__progress {
   width: 100%;
   height: 4px;
-  background-color: #e2e8f0;
+  background-color: var(--at-flow-border, #e2e8f0);
   border-radius: 2px;
   overflow: hidden;
   margin-top: 2px;
@@ -294,7 +296,7 @@ const handleQuickReject = (e: MouseEvent) => {
 
 .at-flow-card__progress-bar {
   height: 100%;
-  background-color: #3b82f6;
+  background-color: var(--at-flow-primary, #3b82f6);
   border-radius: 2px;
   transition: width 0.3s ease;
 }
@@ -303,7 +305,7 @@ const handleQuickReject = (e: MouseEvent) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  border-top: 1px dashed #f1f5f9;
+  border-top: 1px dashed var(--at-flow-card-divider, #f1f5f9);
   padding-top: 6px;
 }
 
@@ -315,19 +317,20 @@ const handleQuickReject = (e: MouseEvent) => {
   border: 1px solid transparent;
   cursor: pointer;
   transition: background-color 0.15s;
-  background-color: #f8fafc;
-  color: #475569;
+  background-color: var(--at-flow-surface-muted, #f8fafc);
+  color: var(--at-flow-text-secondary, #475569);
+  white-space: nowrap;
 }
 
 .at-flow-card__btn--approve:hover {
-  background-color: #dcfce7;
-  color: #15803d;
-  border-color: #bbf7d0;
+  background-color: var(--at-flow-badge-success-bg, #dcfce7);
+  color: var(--at-flow-badge-success-text, #15803d);
+  border-color: var(--at-flow-badge-success-border, #bbf7d0);
 }
 
 .at-flow-card__btn--reject:hover {
-  background-color: #fee2e2;
-  color: #b91c1c;
-  border-color: #fecaca;
+  background-color: var(--at-flow-badge-danger-bg, #fee2e2);
+  color: var(--at-flow-badge-danger-text, #b91c1c);
+  border-color: var(--at-flow-badge-danger-border, #fecaca);
 }
 </style>

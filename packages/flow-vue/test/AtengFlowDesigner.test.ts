@@ -291,4 +291,34 @@ describe('AtengFlowDesigner', () => {
     // 逻辑状态已立即置空
     expect(exposed.getSelectedElement()).toBeNull();
   });
+
+  it('当外部 modelValue 移除当前选中图元时应自动关闭陈旧属性抽屉', async () => {
+    wrapper = mount(AtengFlowDesigner, {
+      props: {
+        modelValue: mockGraph,
+      },
+      attachTo: document.body,
+    });
+
+    const canvas = wrapper.findComponent({ name: 'AtengFlowCanvas' });
+    canvas.vm.$emit('node:click', mockGraph.nodes[1]!, new MouseEvent('click'));
+    await wrapper.vm.$nextTick();
+
+    const exposed = wrapper.vm as unknown as {
+      getSelectedElement: () => FlowElementData | null;
+    };
+    expect(exposed.getSelectedElement()?.id).toBe('user-task-1');
+
+    // 外部替换图谱且不再包含 user-task-1
+    await wrapper.setProps({
+      modelValue: {
+        nodes: [mockGraph.nodes[0]!],
+        edges: [],
+      },
+    });
+    await wrapper.vm.$nextTick();
+
+    expect(exposed.getSelectedElement()).toBeNull();
+    expect(wrapper.find('.at-flow-property-panel').exists()).toBe(false);
+  });
 });

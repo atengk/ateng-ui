@@ -12,11 +12,13 @@
  * @since 2026-11-05
  */
 
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted } from 'vue';
+import { ElMessage } from 'element-plus';
 import {
   AtengFlowDesigner,
   FlowNodeType,
   BpmnAdapter,
+  FlowSnapshot,
   DEFAULT_STENCIL_GROUPS,
   type FlowGraph,
   type AtengFlowDesignerInstance,
@@ -135,20 +137,17 @@ const handleApplyXmlToGraph = () => {
     const parsedGraph = BpmnAdapter.fromBpmnXml(bpmnXmlContent.value);
     graphData.value = parsedGraph;
     isXmlDrawerOpen.value = false;
+    ElMessage.success(
+      `已还原 ${parsedGraph.nodes.length} 个节点、${parsedGraph.edges.length} 条连线`,
+    );
   } catch (err) {
-    alert(`BPMN XML 解析失败: ${String(err)}`);
+    ElMessage.error(`BPMN XML 解析失败: ${String(err)}`);
   }
 };
 
 const handleDownloadXml = () => {
   const content = bpmnXmlContent.value || BpmnAdapter.toBpmnXml(graphData.value);
-  const blob = new Blob([content], { type: 'application/xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${bpmnProcessName.value || 'process'}.bpmn20.xml`;
-  a.click();
-  URL.revokeObjectURL(url);
+  FlowSnapshot.download(content, `${bpmnProcessName.value || 'process'}.bpmn20.xml`);
 };
 
 const handleTriggerUpload = () => {
@@ -168,8 +167,9 @@ const handleFileUploaded = (e: Event) => {
         const parsed = BpmnAdapter.fromBpmnXml(text);
         graphData.value = parsed;
         bpmnXmlContent.value = text;
+        ElMessage.success(`成功导入 ${parsed.nodes.length} 个节点`);
       } catch (err) {
-        alert(`BPMN 文件导入解析失败: ${String(err)}`);
+        ElMessage.error(`BPMN 文件导入解析失败: ${String(err)}`);
       }
     }
   };
@@ -182,16 +182,6 @@ onMounted(() => {
     processId: 'Process_Expense_Reimbursement',
     processName: bpmnProcessName.value,
   });
-});
-
-onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 容错
-    }
-  }
 });
 </script>
 
@@ -236,7 +226,11 @@ onUnmounted(() => {
     </div>
 
     <!-- BPMN XML 实时抽屉 -->
-    <el-drawer v-model="isXmlDrawerOpen" title="BPMN 2.0 标准 XML 预览与双向反序列化" size="520px">
+    <el-drawer
+      v-model="isXmlDrawerOpen"
+      title="BPMN 2.0 标准 XML 预览与双向反序列化"
+      size="min(520px, 100vw)"
+    >
       <div class="drawer-inner">
         <div class="drawer-bar">
           <el-input
@@ -270,10 +264,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -282,46 +277,54 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .info-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  background-color: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
+  background-color: var(--sample-tip-green-bg);
+  border: 1px solid var(--sample-tip-green-border);
+  color: var(--sample-tip-green-text);
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .tip-icon {
   font-size: 14px;
+  flex-shrink: 0;
 }
 
 .designer-canvas-box {
   flex: 1;
+  min-width: 0;
   min-height: 520px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -337,10 +340,13 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .btn-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -348,7 +354,14 @@ onUnmounted(() => {
   font-family: 'Fira Code', Menlo, Monaco, Consolas, 'Courier New', monospace;
   font-size: 12px;
   line-height: 1.5;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--sample-surface-muted);
+  color: var(--sample-text-strong);
+}
+
+@media (max-width: 1024px) {
+  .designer-canvas-box {
+    height: 520px;
+    min-height: 520px;
+  }
 }
 </style>

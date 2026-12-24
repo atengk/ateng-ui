@@ -382,10 +382,11 @@ const resolveElementName = (element: FlowElementData): string => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -394,52 +395,66 @@ const resolveElementName = (element: FlowElementData): string => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.toolbar-right :deep(.el-radio-group) {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .mode-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--sample-text-muted);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .info-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  background-color: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e40af;
+  background-color: var(--sample-tip-blue-bg);
+  border: 1px solid var(--sample-tip-blue-border);
+  color: var(--sample-tip-blue-text);
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .tip-icon {
   font-size: 14px;
+  flex-shrink: 0;
 }
 
 .designer-canvas-box {
   flex: 1;
+  min-width: 0;
   min-height: 520px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -449,14 +464,14 @@ const resolveElementName = (element: FlowElementData): string => {
   flex-direction: column;
   gap: 10px;
   padding-top: 8px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed var(--sample-border);
 }
 
 .native-slot-title {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--sample-text-muted);
 }
 
 .native-slot-item {
@@ -468,7 +483,7 @@ const resolveElementName = (element: FlowElementData): string => {
 .native-slot-label {
   font-size: 12px;
   font-weight: 500;
-  color: #334155;
+  color: var(--sample-text-secondary);
 }
 
 .custom-panel-wrapper {
@@ -477,7 +492,8 @@ const resolveElementName = (element: FlowElementData): string => {
   height: 100%;
   padding: 16px;
   box-sizing: border-box;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
+  color: var(--sample-text);
 }
 
 .custom-panel-header {
@@ -485,7 +501,7 @@ const resolveElementName = (element: FlowElementData): string => {
   justify-content: space-between;
   align-items: center;
   padding-bottom: 12px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--sample-border);
   margin-bottom: 16px;
 }
 
@@ -502,7 +518,7 @@ const resolveElementName = (element: FlowElementData): string => {
 .header-title {
   font-size: 14px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--sample-text-strong);
 }
 
 .custom-panel-form {
@@ -513,6 +529,13 @@ const resolveElementName = (element: FlowElementData): string => {
 .custom-panel-footer {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--sample-border);
+}
+
+@media (max-width: 1024px) {
+  .designer-canvas-box {
+    height: 520px;
+    min-height: 520px;
+  }
 }
 </style>

@@ -12,7 +12,7 @@
  * @since 2026-11-05
  */
 
-import { ref, onUnmounted } from 'vue';
+import { ref } from 'vue';
 import {
   AtengFlowDesigner,
   ApprovalCardNode,
@@ -163,16 +163,6 @@ const handleReset = () => {
   graphData.value = JSON.parse(JSON.stringify(initialVueCardGraph));
   actionLog.value = '已重置合同会签卡片图谱';
 };
-
-onUnmounted(() => {
-  if (designerRef.value?.lf) {
-    try {
-      designerRef.value.lf.destroy();
-    } catch {
-      // 捕获清理异常
-    }
-  }
-});
 </script>
 
 <template>
@@ -218,10 +208,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   gap: 8px;
-  background-color: #ffffff;
+  background-color: var(--sample-surface);
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   padding: 10px;
   box-sizing: border-box;
 }
@@ -230,42 +221,49 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-weight: 700;
   font-size: 14px;
-  color: #1e293b;
+  color: var(--sample-text);
 }
 
 .info-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  background-color: #fdf4ff;
-  border: 1px solid #f5d0fe;
-  color: #86198f;
+  background-color: var(--sample-tip-purple-bg);
+  border: 1px solid var(--sample-tip-purple-border);
+  color: var(--sample-tip-purple-text);
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .tip-icon {
   font-size: 14px;
+  flex-shrink: 0;
 }
 
 .action-notice {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  background-color: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background-color: var(--sample-surface-muted);
+  border: 1px dashed var(--sample-border-strong);
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
@@ -273,18 +271,27 @@ onUnmounted(() => {
 
 .notice-label {
   font-weight: 600;
-  color: #475569;
+  color: var(--sample-text-secondary);
+  white-space: nowrap;
 }
 
 .notice-val {
-  color: #7c3aed;
+  color: var(--sample-tip-purple-text);
 }
 
 .designer-canvas-box {
   flex: 1;
+  min-width: 0;
   min-height: 520px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--sample-border);
   border-radius: 6px;
   overflow: hidden;
+}
+
+@media (max-width: 1024px) {
+  .designer-canvas-box {
+    height: 520px;
+    min-height: 520px;
+  }
 }
 </style>

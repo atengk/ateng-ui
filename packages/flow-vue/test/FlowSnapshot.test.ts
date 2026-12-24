@@ -100,6 +100,18 @@ describe('FlowSnapshot 全景快照导出引擎', () => {
       expect(svgStr).toContain('class="at-flow-watermark"');
     });
 
+    it('未显式传水印 color 时默认使用纯色 #000000 以避免透明度双重叠乘', () => {
+      const svgStr = FlowSnapshot.getSvgString(lf, {
+        watermark: {
+          text: '默认水印',
+          opacity: 0.2,
+        },
+      });
+
+      expect(svgStr).toContain('fill="#000000"');
+      expect(svgStr).toContain('opacity="0.2"');
+    });
+
     it('以 SVG 格式获取快照应返回带 DataURL 编码的字符串', async () => {
       const dataUrl = await FlowSnapshot.getSnapshot(lf, { format: 'svg' });
       expect(dataUrl).toContain('data:image/svg+xml;charset=utf-8,');
