@@ -27,8 +27,8 @@ const props = withDefaults(defineProps<SpreadsheetProps>(), {
   columns: undefined,
   mode: 'full',
   showToolbar: undefined,
-  showFormulaBar: true,
-  showSheetBar: true,
+  showFormulaBar: undefined,
+  showSheetBar: undefined,
   readOnly: undefined,
   theme: 'auto',
   locale: 'zh-CN',
@@ -50,10 +50,24 @@ const isReadOnly = computed(() => {
   return props.mode === 'readonly';
 });
 
-// 计算工具栏是否显示
+// 计算工具栏 / 公式栏 / 工作表栏是否显示（原子布尔属性优先于模式默认推导）
 const isShowToolbar = computed(() => {
   if (typeof props.showToolbar === 'boolean') {
     return props.showToolbar;
+  }
+  return props.mode === 'full';
+});
+
+const isShowFormulaBar = computed(() => {
+  if (typeof props.showFormulaBar === 'boolean') {
+    return props.showFormulaBar;
+  }
+  return props.mode !== 'readonly';
+});
+
+const isShowSheetBar = computed(() => {
+  if (typeof props.showSheetBar === 'boolean') {
+    return props.showSheetBar;
   }
   return props.mode !== 'compact';
 });
@@ -86,8 +100,8 @@ const spreadsheet = useSpreadsheet({
   columns: props.columns,
   mode: props.mode,
   showToolbar: isShowToolbar.value,
-  showFormulaBar: props.showFormulaBar,
-  showSheetBar: props.showSheetBar,
+  showFormulaBar: isShowFormulaBar.value,
+  showSheetBar: isShowSheetBar.value,
   readOnly: isReadOnly.value,
   theme: props.theme,
   locale: props.locale,
@@ -98,6 +112,9 @@ const spreadsheet = useSpreadsheet({
   },
   onSnapshotChange: latestSnapshot => {
     emitSnapshotChange(latestSnapshot);
+  },
+  onCellChange: payload => {
+    emit('cell-change', payload);
   },
 });
 
@@ -234,8 +251,8 @@ defineExpose({
     :class="{
       'at-spreadsheet--compact': mode === 'compact' || !isShowToolbar,
       'at-spreadsheet--readonly': isReadOnly,
-      'at-spreadsheet--hide-sheetbar': !showSheetBar,
-      'at-spreadsheet--hide-formulabar': !showFormulaBar,
+      'at-spreadsheet--hide-sheetbar': !isShowSheetBar,
+      'at-spreadsheet--hide-formulabar': !isShowFormulaBar,
     }"
     :style="containerStyle"
   >

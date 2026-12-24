@@ -2,7 +2,7 @@
 /**
  * 只读审计与报表审阅场景看板。
  *
- * 对应 ADR-0049 只读审阅模式，演示禁用编辑、原子开关隐藏、选区高亮与 UTF-8 BOM CSV 导出。
+ * 演示禁用编辑、原子开关隐藏、选区高亮与 UTF-8 BOM CSV 导出。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -29,13 +29,20 @@ const auditReportSnapshot: SpreadsheetSnapshot = {
       name: '审计检查项明细',
       rowCount: 25,
       columnCount: 8,
+      columnData: {
+        0: { w: 120 },
+        1: { w: 150 },
+        2: { w: 240 },
+        3: { w: 110 },
+        4: { w: 96 },
+      },
       cellData: {
         0: {
-          0: { v: '检查项编号', s: { bold: true, backgroundColor: '#f0f2f5' } },
-          1: { v: '安全领域', s: { bold: true, backgroundColor: '#f0f2f5' } },
-          2: { v: '控制要求', s: { bold: true, backgroundColor: '#f0f2f5' } },
-          3: { v: '合规状态', s: { bold: true, backgroundColor: '#f0f2f5' } },
-          4: { v: '审计评分', s: { bold: true, backgroundColor: '#f0f2f5' } },
+          0: { v: '检查项编号', s: { bold: true } },
+          1: { v: '安全领域', s: { bold: true } },
+          2: { v: '控制要求', s: { bold: true } },
+          3: { v: '合规状态', s: { bold: true } },
+          4: { v: '审计评分', s: { bold: true } },
         },
         1: {
           0: { v: 'SEC-CHK-01' },
@@ -63,16 +70,10 @@ const auditReportSnapshot: SpreadsheetSnapshot = {
   },
 };
 
-/**
- * 选区变动监听。
- */
 const handleSelectionChange = (range: SpreadsheetRange | null): void => {
   currentRange.value = range;
 };
 
-/**
- * 导出审计报表 CSV。
- */
 const handleExportCsv = (): void => {
   spreadsheetRef.value?.exportCsv('compliance-audit-report.csv');
 };
@@ -83,7 +84,7 @@ const handleExportCsv = (): void => {
     <div class="dashboard-toolbar">
       <div class="toolbar-title">
         <h3>只读审计报表看板 (mode="readonly")</h3>
-        <p>彻底禁用键盘编辑与操作指令，保留选区高亮与复制能力，支持原生带 BOM CSV 文本导出</p>
+        <p>彻底锁定键盘编辑与双击进入编辑态，保留选区高亮与复制能力，支持 UTF-8 BOM CSV 导出</p>
       </div>
 
       <div class="toolbar-actions">
@@ -93,27 +94,26 @@ const handleExportCsv = (): void => {
       </div>
     </div>
 
-    <!-- 只读电子表格容器 -->
     <div class="spreadsheet-wrapper">
       <AtengSpreadsheet
         ref="spreadsheetRef"
         :snapshot="auditReportSnapshot"
         mode="readonly"
-        :show-toolbar="false"
-        :show-formula-bar="false"
         height="450px"
         @selection-change="handleSelectionChange"
       >
         <template #footer="{ activeSheetId, isDirty }">
           <div class="audit-footer">
-            <span>当前报表 ID: {{ activeSheetId }}</span>
+            <span>当前报表 ID: {{ activeSheetId ?? '-' }}</span>
             <span class="badge-audit">只读保护生效中</span>
             <span v-if="currentRange" class="selection-indicator">
               选区: 行 [{{ currentRange.startRow }}, {{ currentRange.endRow }}] 列 [{{
                 currentRange.startColumn
               }}, {{ currentRange.endColumn }}]
             </span>
-            <span>脏数据标记: {{ isDirty ? '异常突变' : '干净无篡改' }}</span>
+            <span :class="isDirty ? 'status-dirty' : 'status-clean'">
+              脏数据标记: {{ isDirty ? '检测到修改' : '干净无篡改' }}
+            </span>
           </div>
         </template>
       </AtengSpreadsheet>
@@ -125,69 +125,90 @@ const handleExportCsv = (): void => {
 .readonly-audit-view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .dashboard-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
   padding: 12px 16px;
-  background-color: var(--at-spreadsheet-bg, #ffffff);
-  border: 1px solid var(--at-spreadsheet-border-color, #e4e7ed);
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border: 1px solid var(--ss-demo-border);
+  border-radius: 8px;
+}
+
+.toolbar-title {
+  min-width: 0;
 }
 
 .toolbar-title h3 {
   margin: 0 0 4px;
   font-size: 16px;
+  color: var(--ss-demo-text);
 }
 
 .toolbar-title p {
   margin: 0;
-  font-size: 12px;
-  color: #909399;
+  font-size: 12.5px;
+  color: var(--ss-demo-text-secondary);
+  line-height: 1.45;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .spreadsheet-wrapper {
-  background-color: #ffffff;
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border-radius: 8px;
   overflow: hidden;
-}
-
-.at-demo-btn {
-  padding: 6px 14px;
-  font-size: 13px;
-  border-radius: 4px;
-  border: 1px solid #dcdfe6;
-  background-color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.at-demo-btn--primary {
-  background-color: #409eff;
-  border-color: #409eff;
-  color: #ffffff;
+  min-width: 0;
 }
 
 .audit-footer {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   font-size: 12px;
+  color: var(--ss-demo-text-secondary);
 }
 
 .badge-audit {
   padding: 2px 8px;
   border-radius: 4px;
-  background-color: #fdf6ec;
-  color: #e6a23c;
+  background-color: var(--ss-demo-warn-bg);
+  color: var(--ss-demo-warn-text);
   font-weight: 500;
 }
 
 .selection-indicator {
-  color: #409eff;
-  font-family: monospace;
+  color: var(--ss-demo-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.status-clean {
+  color: var(--ss-demo-success-text);
+}
+
+.status-dirty {
+  color: var(--ss-demo-warn-text);
+}
+
+@media (max-width: 768px) {
+  .dashboard-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .toolbar-actions {
+    width: 100%;
+  }
 }
 </style>

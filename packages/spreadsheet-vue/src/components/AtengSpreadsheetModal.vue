@@ -1,3 +1,7 @@
+<script lang="ts">
+let spreadsheetModalSeq = 0;
+</script>
+
 <script setup lang="ts">
 /**
  * AtengSpreadsheetModal 脱壳全功能模态弹窗组件。
@@ -34,14 +38,17 @@ const props = withDefaults(defineProps<SpreadsheetModalProps>(), {
   showFullscreenToggle: true,
   confirmText: '确定',
   cancelText: '取消',
+  closeOnClickModal: true,
+  closeOnPressEscape: true,
+  teleportTo: 'body',
   // 透传表格默认值
   snapshot: undefined,
   data: undefined,
   columns: undefined,
   mode: 'full',
   showToolbar: undefined,
-  showFormulaBar: true,
-  showSheetBar: true,
+  showFormulaBar: undefined,
+  showSheetBar: undefined,
   readOnly: undefined,
   theme: 'auto',
   locale: 'zh-CN',
@@ -54,8 +61,11 @@ const props = withDefaults(defineProps<SpreadsheetModalProps>(), {
 const emit = defineEmits<SpreadsheetModalEmits>();
 const slots = useSlots();
 
+const titleId = `at-spreadsheet-modal-title-${++spreadsheetModalSeq}`;
+const closeBtnRef = ref<HTMLButtonElement | null>(null);
 const isFullscreen = ref(props.fullscreen);
 const spreadsheetRef = ref<InstanceType<typeof AtengSpreadsheet> | null>(null);
+let previousFocusedEl: HTMLElement | null = null;
 
 // 计算非全屏时的尺寸样式
 const modalStyle = computed(() => {
@@ -114,7 +124,9 @@ const updateVisible = (val: boolean): void => {
  * 处理遮罩层点击。
  */
 const handleMaskClick = (): void => {
-  handleCancel();
+  if (props.closeOnClickModal) {
+    handleCancel();
+  }
 };
 
 /**
@@ -144,17 +156,24 @@ const handleConfirm = (): void => {
  * 键盘 Escape 事件处理器。
  */
 const handleKeyDown = (e: KeyboardEvent): void => {
-  if (e.key === 'Escape' && props.visible) {
+  if (e.key === 'Escape' && props.visible && props.closeOnPressEscape) {
+    e.preventDefault();
     handleCancel();
   }
 };
 
-// 监听弹窗显示状态变动，绑定与解除全局键盘监听，并触发尺寸自愈
+// 监听弹窗显示状态变动，绑定与解除全局键盘监听、焦点管理并触发尺寸自愈
 watch(
   () => props.visible,
   visible => {
     if (visible) {
+      if (typeof document !== 'undefined') {
+        previousFocusedEl = document.activeElement as HTMLElement | null;
+      }
       triggerResize();
+      nextTick(() => {
+        closeBtnRef.value?.focus?.();
+      });
       if (typeof window !== 'undefined') {
         window.addEventListener('keydown', handleKeyDown);
       }
@@ -162,6 +181,8 @@ watch(
       if (typeof window !== 'undefined') {
         window.removeEventListener('keydown', handleKeyDown);
       }
+      previousFocusedEl?.focus?.();
+      previousFocusedEl = null;
     }
   },
   { immediate: true },
@@ -180,6 +201,7 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleKeyDown);
   }
+  previousFocusedEl = null;
 });
 
 // 显式暴露实例方法
@@ -204,12 +226,13 @@ defineExpose({
   <slot v-if="$slots.trigger" name="trigger" :open="() => updateVisible(true)" />
 
   <!-- 脱壳模态弹窗主层 -->
-  <Teleport to="body">
+  <Teleport :to="teleportTo">
     <div
       v-if="visible"
       class="at-spreadsheet-modal-mask"
       role="dialog"
       aria-modal="true"
+      :aria-labelledby="titleId"
       @click.self="handleMaskClick"
     >
       <div
@@ -220,7 +243,7 @@ defineExpose({
         <!-- 弹窗顶栏 -->
         <div class="at-spreadsheet-modal__header">
           <slot name="header">
-            <span class="at-spreadsheet-modal__title">{{ title }}</span>
+            <span :id="titleId" class="at-spreadsheet-modal__title">{{ title }}</span>
           </slot>
 
           <div class="at-spreadsheet-modal__controls">
@@ -229,6 +252,7 @@ defineExpose({
               v-if="showFullscreenToggle"
               class="at-spreadsheet-modal__btn-icon"
               type="button"
+              :aria-label="isFullscreen ? '还原窗口' : '全屏最大化'"
               :title="isFullscreen ? '还原' : '最大化'"
               @click="toggleFullscreen"
             >
@@ -266,8 +290,10 @@ defineExpose({
 
             <!-- 关闭按钮 -->
             <button
+              ref="closeBtnRef"
               class="at-spreadsheet-modal__btn-icon"
               type="button"
+              aria-label="关闭弹窗"
               title="关闭"
               @click="handleCancel"
             >
@@ -299,6 +325,7 @@ defineExpose({
             @ready="api => emit('ready', api)"
             @selection-change="(range: SpreadsheetRange | null) => emit('selection-change', range)"
             @sheet-activate="(id: string) => emit('sheet-activate', id)"
+            @cell-change="payload => emit('cell-change', payload)"
           >
             <!-- 转发内部可能存在的插槽 -->
             <template v-if="slots['table-header']" #header>
@@ -306,6 +333,15 @@ defineExpose({
             </template>
             <template v-if="slots['table-extra']" #extra>
               <slot name="table-extra" />
+            </template>
+            <template v-if="slots['table-footer']" #footer="slotProps">
+              <slot name="table-footer" v-bind="slotProps" />
+            </template>
+            <template v-if="slots.loading" #loading>
+              <slot name="loading" />
+            </template>
+            <template v-if="slots.empty" #empty>
+              <slot name="empty" />
             </template>
           </AtengSpreadsheet>
         </div>

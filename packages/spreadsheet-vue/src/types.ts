@@ -342,6 +342,12 @@ export interface SpreadsheetModalProps extends SpreadsheetProps {
   confirmText?: string;
   /** 取消按钮文本 */
   cancelText?: string;
+  /** 点击遮罩层是否允许关闭，默认 true */
+  closeOnClickModal?: boolean;
+  /** 按 Escape 键是否允许关闭，默认 true */
+  closeOnPressEscape?: boolean;
+  /** Teleport 挂载目标，默认 "body" */
+  teleportTo?: string | HTMLElement;
 }
 
 /**

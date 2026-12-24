@@ -43,6 +43,28 @@ export class SpreadsheetExporter {
   }
 
   /**
+   * 清洗导出文件名，移除路径分隔符与非法控制字符，并确保携带目标扩展名。
+   */
+  public static sanitizeFilename(
+    rawName: string | undefined,
+    fallback: string,
+    ext: string,
+  ): string {
+    const withoutControls = Array.from(rawName ?? '')
+      .filter(ch => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) !== 0x7f)
+      .join('');
+    const cleaned = withoutControls
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/^\.+|\.+$/g, '')
+      .replace(/^-+|-+$/g, '')
+      .trim();
+    if (!cleaned) {
+      return fallback.endsWith(ext) ? fallback : `${fallback}${ext}`;
+    }
+    return cleaned.toLowerCase().endsWith(ext.toLowerCase()) ? cleaned : `${cleaned}${ext}`;
+  }
+
+  /**
    * 将 Univer 单元格二维矩阵转译为携带 UTF-8 BOM 的标准 CSV 文本。
    *
    * @param cellData 单元格二维矩阵
@@ -61,7 +83,7 @@ export class SpreadsheetExporter {
 
     const rowIndices = Object.keys(cellData)
       .map(Number)
-      .filter(r => !Number.isNaN(r))
+      .filter(r => Number.isInteger(r) && r >= 0)
       .sort((a, b) => a - b);
 
     if (rowIndices.length === 0) {
@@ -76,7 +98,7 @@ export class SpreadsheetExporter {
 
       const colIndices = Object.keys(rowCells)
         .map(Number)
-        .filter(c => !Number.isNaN(c))
+        .filter(c => Number.isInteger(c) && c >= 0)
         .sort((a, b) => a - b);
 
       if (colIndices.length === 0) return;
@@ -165,7 +187,7 @@ export class SpreadsheetExporter {
 
     const csvContent = SpreadsheetExporter.matrixToCsv(sheet.cellData, options.separator ?? ',');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const finalName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
+    const finalName = SpreadsheetExporter.sanitizeFilename(filename, 'spreadsheet', '.csv');
 
     SpreadsheetExporter.downloadBlob(blob, finalName);
   }
@@ -184,7 +206,7 @@ export class SpreadsheetExporter {
 
     const jsonContent = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
-    const finalName = filename.endsWith('.json') ? filename : `${filename}.json`;
+    const finalName = SpreadsheetExporter.sanitizeFilename(filename, 'spreadsheet', '.json');
 
     SpreadsheetExporter.downloadBlob(blob, finalName);
   }

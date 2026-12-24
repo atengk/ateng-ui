@@ -101,7 +101,6 @@ export class SheetDataMapper {
         s: {
           bold: true,
           horizontalAlign: 'center',
-          backgroundColor: '#f5f7fa',
           ...(col.style || {}),
         },
       };

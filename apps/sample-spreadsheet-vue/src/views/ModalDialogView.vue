@@ -2,7 +2,7 @@
 /**
  * 脱壳模态弹窗填报场景看板。
  *
- * 对应 ADR-0049 弹窗脱壳架构，演示 Teleport 挂载、全屏切换、0x0 自愈与确认数据回传。
+ * 演示 Teleport 挂载、全屏切换、0x0 自愈与确认数据回传。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -19,7 +19,6 @@ import {
 const isModalVisible = ref(false);
 const submittedResult = ref<string>('');
 
-// 待弹窗填报的产品批量调价清单
 const productPriceList = ref<SpreadsheetRecord[]>([
   {
     productSku: 'SKU-APPLE-16-PRO',
@@ -52,9 +51,6 @@ const modalColumns: SpreadsheetColumn[] = [
   { key: 'discountRate', title: '活动折扣率', width: 110 },
 ];
 
-/**
- * 确认保存回调。
- */
 const handleConfirm = (payload: {
   snapshot: SpreadsheetSnapshot;
   data: SpreadsheetRecord[];
@@ -71,9 +67,6 @@ const handleConfirm = (payload: {
   );
 };
 
-/**
- * 取消回调。
- */
 const handleCancel = (): void => {
   // 取消处理
 };
@@ -101,7 +94,6 @@ const handleCancel = (): void => {
       </div>
     </div>
 
-    <!-- 弹窗组件 -->
     <AtengSpreadsheetModal
       v-model:visible="isModalVisible"
       title="电商大促商品批量调价工作台"
@@ -122,7 +114,6 @@ const handleCancel = (): void => {
       </template>
     </AtengSpreadsheetModal>
 
-    <!-- 提交结果回显 -->
     <div v-if="submittedResult" class="submit-echo-card">
       <div class="echo-header">
         <h4>弹窗 @confirm 回传数据确认 (已成功同步回显)</h4>
@@ -139,92 +130,82 @@ const handleCancel = (): void => {
 .modal-dialog-view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .dashboard-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
   padding: 12px 16px;
-  background-color: var(--at-spreadsheet-bg, #ffffff);
-  border: 1px solid var(--at-spreadsheet-border-color, #e4e7ed);
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border: 1px solid var(--ss-demo-border);
+  border-radius: 8px;
+}
+
+.toolbar-title {
+  min-width: 0;
 }
 
 .toolbar-title h3 {
   margin: 0 0 4px;
   font-size: 16px;
+  color: var(--ss-demo-text);
 }
 
 .toolbar-title p {
   margin: 0;
-  font-size: 12px;
-  color: #909399;
+  font-size: 12.5px;
+  color: var(--ss-demo-text-secondary);
+  line-height: 1.45;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .trigger-card {
-  padding: 24px;
-  background-color: #ffffff;
-  border: 1px dashed #dcdfe6;
-  border-radius: 6px;
+  padding: 28px 20px;
+  background-color: var(--ss-demo-surface-bg);
+  border: 1px dashed var(--ss-demo-border-strong);
+  border-radius: 8px;
   text-align: center;
 }
 
 .trigger-card p {
   margin: 0 0 16px;
-  color: #606266;
-}
-
-.at-demo-btn {
-  padding: 6px 14px;
-  font-size: 13px;
-  border-radius: 4px;
-  border: 1px solid #dcdfe6;
-  background-color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.at-demo-btn:hover {
-  border-color: #409eff;
-  color: #409eff;
-}
-
-.at-demo-btn--primary {
-  background-color: #409eff;
-  border-color: #409eff;
-  color: #ffffff;
-}
-
-.at-demo-btn-text {
-  background: transparent;
-  border: none;
-  color: #409eff;
-  cursor: pointer;
-  font-size: 12px;
+  font-size: 14px;
+  color: var(--ss-demo-text-secondary);
 }
 
 .submit-echo-card {
-  background-color: #1e1e1e;
-  border-radius: 6px;
+  background-color: var(--ss-demo-console-bg);
+  border: 1px solid var(--ss-demo-console-border);
+  border-radius: 8px;
   padding: 14px;
-  color: #d4d4d4;
-  font-family: monospace;
+  color: var(--ss-demo-console-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
 }
 
 .echo-header {
   display: flex;
   justify-content: space-between;
-  border-bottom: 1px solid #333;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--ss-demo-console-border);
   padding-bottom: 8px;
   margin-bottom: 8px;
 }
 
 .echo-header h4 {
   margin: 0;
-  color: #67c23a;
+  color: var(--ss-demo-success-text);
   font-size: 13px;
 }
 
@@ -232,5 +213,16 @@ const handleCancel = (): void => {
   margin: 0;
   max-height: 220px;
   overflow: auto;
+}
+
+@media (max-width: 768px) {
+  .dashboard-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .toolbar-actions {
+    width: 100%;
+  }
 }
 </style>

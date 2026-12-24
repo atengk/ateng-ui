@@ -22,4 +22,4 @@ export { default as AtengSpreadsheetModal } from './components/AtengSpreadsheetM
 /**
  * 当前包发布版本标识。
  */
-export const SPREADSHEET_VUE_VERSION = '1.0.0';
+export const SPREADSHEET_VUE_VERSION = '1.2.0';

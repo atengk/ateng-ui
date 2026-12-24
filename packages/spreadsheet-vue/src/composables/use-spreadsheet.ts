@@ -23,7 +23,6 @@ import {
   LocaleType,
   mergeLocales,
   defaultTheme,
-  darkBlueTheme,
   type Univer,
   type FUniver,
   type IWorkbookData,
@@ -61,13 +60,39 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
   let univerAPIInstance: FUniver | null = null;
   let activeWorkbook: FWorkbook | null = null;
   let resizeGuard: SpreadsheetResizeGuard | null = null;
-  let eventDisposable: { dispose: () => void } | null = null;
+  let eventDisposables: Array<{ dispose: () => void }> = [];
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let isApplyingReadOnly = false;
 
   let currentRecords: SpreadsheetRecord[] = options.data ? [...options.data] : [];
   let currentColumns: SpreadsheetColumn[] = options.columns ? [...options.columns] : [];
   let currentReadOnly = options.readOnly ?? options.mode === 'readonly';
+  const currentMode = options.mode ?? 'full';
+  const resolvedShowToolbar = options.showToolbar ?? currentMode === 'full';
+  const resolvedShowFormulaBar = options.showFormulaBar ?? currentMode !== 'readonly';
+  const resolvedShowSheetBar = options.showSheetBar ?? currentMode !== 'compact';
   const debounceWait = options.debounceWait ?? 200;
+
+  /**
+   * 向当前活动工作簿真实施加/解除只读锁。
+   */
+  const applyReadOnly = (readOnly: boolean): void => {
+    currentReadOnly = readOnly;
+    if (!activeWorkbook) return;
+    isApplyingReadOnly = true;
+    try {
+      const editableTarget = activeWorkbook as unknown as {
+        setEditable?: (value: boolean) => unknown;
+      };
+      if (typeof editableTarget.setEditable === 'function') {
+        editableTarget.setEditable(!readOnly);
+      }
+    } catch {
+      // 容错兜底（只读拦截仍由 BeforeSheetEditStart 双保险守护）
+    } finally {
+      isApplyingReadOnly = false;
+    }
+  };
 
   /**
    * 映射为 Univer 原生 LocaleType 枚举。
@@ -77,9 +102,6 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
     return LocaleType.ZH_CN;
   };
 
-  /**
-   * 调度防抖触发数据变更与快照变更回调。
-   */
   /**
    * 调度防抖触发数据变更与快照变更回调。
    */
@@ -122,6 +144,10 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
         presets: [
           UniverSheetsCorePreset({
             container: el,
+            header: resolvedShowToolbar,
+            toolbar: resolvedShowToolbar,
+            formulaBar: resolvedShowFormulaBar,
+            footer: resolvedShowSheetBar ? undefined : false,
             workerURL: typeof options.worker === 'string' ? options.worker : undefined,
           }),
         ],
@@ -143,24 +169,73 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
         (initialSnapshot as unknown as Partial<IWorkbookData>) ?? {},
       );
 
+      // 立即施加初始只读状态（避免 readonly 模式仍可编辑）
+      applyReadOnly(currentReadOnly);
+
       // 提取工作表列表与当前激活表
       syncSheetInfo();
 
-      // 监听 Univer 命令执行，捕获单元格编辑与修改并防抖回写（跳过内部公式派发与纯操作）
-      if (univerAPI.addEvent && univerAPI.Event?.CommandExecuted) {
-        eventDisposable = univerAPI.addEvent(
-          univerAPI.Event.CommandExecuted,
-          (commandInfo: unknown) => {
-            if (loading.value) return;
-            const cmdId = (commandInfo as { id?: string })?.id ?? '';
-            // 过滤公式计算内部通知与纯 UI 选区/滚动操作
-            if (!cmdId || /formula\.mutation|operation|scroll/i.test(cmdId)) {
-              return;
-            }
-            isDirty.value = true;
-            scheduleEmitChange();
-          },
-        );
+      // 注册精准 Facade 事件：值变更、选区变更、工作表切换与只读编辑拦截
+      if (typeof univerAPI.addEvent === 'function' && univerAPI.Event) {
+        const events = univerAPI.Event;
+
+        if (events.BeforeSheetEditStart) {
+          eventDisposables.push(
+            univerAPI.addEvent(events.BeforeSheetEditStart, params => {
+              if (currentReadOnly) {
+                params.cancel = true;
+              }
+            }),
+          );
+        }
+
+        if (events.SheetValueChanged) {
+          eventDisposables.push(
+            univerAPI.addEvent(events.SheetValueChanged, params => {
+              if (loading.value || isApplyingReadOnly || currentReadOnly) return;
+              isDirty.value = true;
+              const firstRange = params?.effectedRanges?.[0];
+              if (firstRange && options.onCellChange) {
+                try {
+                  const row = firstRange.getRow?.() ?? 0;
+                  const col = firstRange.getColumn?.() ?? 0;
+                  const value = firstRange.getValue?.();
+                  options.onCellChange({ row, col, value, oldValue: undefined });
+                } catch {
+                  // 忽略 Facade 范围读取瞬态异常
+                }
+              }
+              scheduleEmitChange();
+            }),
+          );
+        }
+
+        if (events.SelectionChanged) {
+          eventDisposables.push(
+            univerAPI.addEvent(events.SelectionChanged, params => {
+              const first = params?.selections?.[0];
+              if (!first) {
+                selection.value = null;
+                return;
+              }
+              selection.value = {
+                startRow: first.startRow,
+                endRow: first.endRow,
+                startColumn: first.startColumn,
+                endColumn: first.endColumn,
+                sheetId: activeSheetId.value ?? undefined,
+              };
+            }),
+          );
+        }
+
+        if (events.ActiveSheetChanged) {
+          eventDisposables.push(
+            univerAPI.addEvent(events.ActiveSheetChanged, () => {
+              syncSheetInfo();
+            }),
+          );
+        }
       }
 
       // 挂载尺寸自愈守卫
@@ -241,6 +316,7 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
       activeWorkbook = univerAPIInstance.createWorkbook(
         safeSnapshot as unknown as Partial<IWorkbookData>,
       );
+      applyReadOnly(currentReadOnly);
       syncSheetInfo();
       isDirty.value = false;
       if (emitChange) {
@@ -326,7 +402,7 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
     const snapshot = getSnapshot();
     if (!snapshot) return null;
 
-    const finalName = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
+    const finalName = SpreadsheetExporter.sanitizeFilename(filename, 'spreadsheet', '.xlsx');
     const blob = await ExcelExchangeManager.export(snapshot, finalName);
     SpreadsheetExporter.downloadBlob(blob, finalName);
     return blob;
@@ -380,20 +456,25 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
   };
 
   /**
-   * 切换只读状态。
+   * 切换只读状态（同步作用于 Univer 工作簿可编辑锁与编辑前拦截）。
    */
   const setReadOnly = (readOnly: boolean): void => {
-    currentReadOnly = readOnly;
+    applyReadOnly(readOnly);
   };
 
   /**
-   * 切换主题模式。
+   * 切换主题模式（仅基于 defaultTheme 配合官方 toggleDarkMode，避免 darkBlueTheme 双重反色导致白底白字）。
    */
   const setTheme = (theme: 'light' | 'dark'): void => {
     if (!univerAPIInstance) return;
     try {
-      const themeConfig = theme === 'dark' ? darkBlueTheme : defaultTheme;
-      univerAPIInstance.setTheme(themeConfig);
+      const darkTarget = univerAPIInstance as unknown as {
+        toggleDarkMode?: (enabled: boolean) => void;
+      };
+      univerAPIInstance.setTheme(defaultTheme);
+      if (typeof darkTarget.toggleDarkMode === 'function') {
+        darkTarget.toggleDarkMode(theme === 'dark');
+      }
     } catch {
       // 容错
     }
@@ -457,13 +538,15 @@ export function useSpreadsheet(options: UseSpreadsheetOptions = {}): UseSpreadsh
       debounceTimer = null;
     }
 
-    if (eventDisposable) {
-      try {
-        eventDisposable.dispose();
-      } catch {
-        // 容错
+    if (eventDisposables.length > 0) {
+      for (const disposable of eventDisposables) {
+        try {
+          disposable.dispose();
+        } catch {
+          // 容错
+        }
       }
-      eventDisposable = null;
+      eventDisposables = [];
     }
 
     if (resizeGuard) {

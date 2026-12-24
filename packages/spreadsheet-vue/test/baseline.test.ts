@@ -17,7 +17,7 @@ import {
 
 describe('@atengk/spreadsheet-vue Baseline', () => {
   it('应当正确导出包版本常量与核心标识', () => {
-    expect(SPREADSHEET_VUE_VERSION).toBe('1.0.0');
+    expect(SPREADSHEET_VUE_VERSION).toBe('1.2.0');
   });
 
   it('应当具备完备的 SpreadsheetMode 模式联合类型约束', () => {

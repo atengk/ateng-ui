@@ -39,18 +39,36 @@ export function useSpreadsheetThemeSync(
   let mediaQueryHandler: ((e: MediaQueryListEvent) => void) | null = null;
 
   /**
-   * 嗅探当前宿主是否处于深色模式。
+   * 嗅探当前宿主是否处于深色模式（显式 light 类/属性/colorScheme 优先于系统偏好，避免系统暗黑时无法切回浅色）。
    */
   const detectIsDark = (): boolean => {
     if (typeof document === 'undefined') return false;
 
-    // 1. 优先检查 html 根节点或 body 节点是否挂载了 dark 类
-    const htmlClasses = document.documentElement.classList;
+    const root = document.documentElement;
+    const htmlClasses = root.classList;
     if (htmlClasses.contains('dark')) {
       return true;
     }
+    if (htmlClasses.contains('light')) {
+      return false;
+    }
 
-    // 2. 检查系统媒体查询偏好
+    const dataTheme = root.getAttribute('data-theme');
+    if (dataTheme === 'dark') {
+      return true;
+    }
+    if (dataTheme === 'light') {
+      return false;
+    }
+
+    if (root.style?.colorScheme === 'dark') {
+      return true;
+    }
+    if (root.style?.colorScheme === 'light') {
+      return false;
+    }
+
+    // 仅当宿主未显式声明主题时回落至系统媒体查询偏好
     if (typeof window !== 'undefined' && window.matchMedia) {
       try {
         return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -120,7 +138,7 @@ export function useSpreadsheetThemeSync(
 
     mutationObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['class', 'data-theme', 'style'],
     });
 
     // 监听系统偏好媒体查询变更

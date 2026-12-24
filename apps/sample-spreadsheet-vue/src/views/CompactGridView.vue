@@ -2,7 +2,7 @@
 /**
  * 紧凑批量填报与双轨数据绑定场景看板。
  *
- * 对应 ADR-0049 批量填报模式，演示 v-model:data 双向行对象绑定、隐藏字段保全与实时回显。
+ * 演示 v-model:data 双向行对象绑定、隐藏字段保全与实时回显。
  *
  * @author Ateng
  * @since 2026-11-10
@@ -15,7 +15,6 @@ import {
   type SpreadsheetRecord,
 } from '@atengk/spreadsheet-vue';
 
-// 模拟带有内部私有隐藏属性的企业员工花名册
 const employeeList = ref<SpreadsheetRecord[]>([
   {
     _id: 'snowflake_98765432101',
@@ -49,7 +48,6 @@ const employeeList = ref<SpreadsheetRecord[]>([
   },
 ]);
 
-// 显式配置呈现的列（故意隐藏 _id 与 secretToken 内部审计字段）
 const tableColumns: SpreadsheetColumn[] = [
   { key: 'employeeNo', title: '工号', width: 110, required: true },
   { key: 'name', title: '姓名', width: 120, required: true },
@@ -61,14 +59,12 @@ const tableColumns: SpreadsheetColumn[] = [
 
 const spreadsheetRef = ref<InstanceType<typeof AtengSpreadsheet> | null>(null);
 
-/**
- * 追加一行新员工。
- */
 const handleAddEmployee = (): void => {
+  const idx = employeeList.value.length + 1;
   const newEmp: SpreadsheetRecord = {
     _id: `snowflake_${Date.now()}`,
-    employeeNo: `EMP-${1000 + employeeList.value.length + 1}`,
-    name: `新员工_${employeeList.value.length + 1}`,
+    employeeNo: `EMP-${1000 + idx}`,
+    name: `新员工_${idx}`,
     department: '前端研发组',
     baseSalary: 20000,
     performanceScore: 90,
@@ -76,13 +72,9 @@ const handleAddEmployee = (): void => {
     secretToken: `sec_token_${Date.now()}`,
   };
 
-  employeeList.value.push(newEmp);
-  spreadsheetRef.value?.setData(employeeList.value, tableColumns);
+  employeeList.value = [...employeeList.value, newEmp];
 };
 
-/**
- * 导出当前填报列表 CSV。
- */
 const handleExportCsv = (): void => {
   spreadsheetRef.value?.exportCsv('employee-payroll.csv');
 };
@@ -94,20 +86,19 @@ const handleExportCsv = (): void => {
       <div class="toolbar-title">
         <h3>紧凑业务填报看板 (v-model:data 双向绑定)</h3>
         <p>
-          隐藏 Ribbon 工具栏，仅保留公式栏与网格，编辑失焦后 200ms 防抖同步且未展示内部字段 100%
-          完好保全
+          隐藏 Ribbon 工具栏与底部工作表栏，仅保留公式栏与网格；编辑失焦后 200ms
+          防抖同步且未展示内部字段完好保全
         </p>
       </div>
 
       <div class="toolbar-actions">
         <button class="at-demo-btn at-demo-btn--primary" type="button" @click="handleAddEmployee">
-          + 追加新记录
+          追加新记录
         </button>
         <button class="at-demo-btn" type="button" @click="handleExportCsv">导出当前 CSV</button>
       </div>
     </div>
 
-    <!-- 紧凑表格区域 -->
     <div class="spreadsheet-wrapper">
       <AtengSpreadsheet
         ref="spreadsheetRef"
@@ -118,10 +109,9 @@ const handleExportCsv = (): void => {
       />
     </div>
 
-    <!-- 数据源实时双向同步监控面板 -->
     <div class="sync-monitor-card">
       <div class="monitor-header">
-        <h4>v-model:data 响应式数据源当前实时状态 (已验证内部字段未丢失)</h4>
+        <h4>v-model:data 响应式数据源实时状态 (已验证内部字段未丢失)</h4>
         <span class="record-counter">共 {{ employeeList.length }} 条记录</span>
       </div>
 
@@ -161,114 +151,127 @@ const handleExportCsv = (): void => {
 .compact-grid-view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .dashboard-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
   padding: 12px 16px;
-  background-color: var(--at-spreadsheet-bg, #ffffff);
-  border: 1px solid var(--at-spreadsheet-border-color, #e4e7ed);
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border: 1px solid var(--ss-demo-border);
+  border-radius: 8px;
+}
+
+.toolbar-title {
+  min-width: 0;
 }
 
 .toolbar-title h3 {
   margin: 0 0 4px;
   font-size: 16px;
+  color: var(--ss-demo-text);
 }
 
 .toolbar-title p {
   margin: 0;
-  font-size: 12px;
-  color: #909399;
+  font-size: 12.5px;
+  color: var(--ss-demo-text-secondary);
+  line-height: 1.45;
 }
 
 .toolbar-actions {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .spreadsheet-wrapper {
-  background-color: #ffffff;
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border-radius: 8px;
   overflow: hidden;
-}
-
-.at-demo-btn {
-  padding: 6px 14px;
-  font-size: 13px;
-  border-radius: 4px;
-  border: 1px solid #dcdfe6;
-  background-color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.at-demo-btn:hover {
-  border-color: #409eff;
-  color: #409eff;
-}
-
-.at-demo-btn--primary {
-  background-color: #409eff;
-  border-color: #409eff;
-  color: #ffffff;
+  min-width: 0;
 }
 
 .sync-monitor-card {
   padding: 16px;
-  background-color: #ffffff;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  background-color: var(--ss-demo-surface-bg);
+  border: 1px solid var(--ss-demo-border);
+  border-radius: 8px;
+  min-width: 0;
 }
 
 .monitor-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
 .monitor-header h4 {
   margin: 0;
   font-size: 14px;
-  color: #303133;
+  color: var(--ss-demo-text);
 }
 
 .record-counter {
   font-size: 12px;
-  color: #909399;
+  color: var(--ss-demo-text-secondary);
 }
 
 .table-preview {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .native-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  color: var(--ss-demo-text);
 }
 
 .native-table th,
 .native-table td {
   padding: 8px 12px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--ss-demo-border);
   text-align: left;
+  white-space: nowrap;
 }
 
 .native-table th {
-  background-color: #fafafa;
-  color: #606266;
+  background-color: var(--ss-demo-surface-muted);
+  color: var(--ss-demo-text-secondary);
+  font-weight: 600;
 }
 
 .text-mono {
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
 }
 
 .text-muted {
-  color: #909399;
+  color: var(--ss-demo-text-secondary);
+}
+
+@media (max-width: 768px) {
+  .dashboard-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .toolbar-actions {
+    width: 100%;
+  }
+
+  .sync-monitor-card {
+    padding: 12px;
+  }
 }
 </style>
