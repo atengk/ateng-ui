@@ -306,7 +306,7 @@ const closeDialog = () => {
 
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -316,11 +316,7 @@ const closeDialog = () => {
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
-}
-
-:global(.dark) .chart-card {
-  background: #1d1e1f;
-  border-color: #2c2d2e;
+  color: var(--text-primary, #1f2937);
 }
 
 .card-header {
@@ -329,14 +325,12 @@ const closeDialog = () => {
   border-bottom: 1px solid var(--border-color, #e5e7eb);
   font-weight: 600;
   font-size: 14px;
+  color: var(--text-primary, #1f2937);
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-}
-
-:global(.dark) .card-header {
-  background: #191a1b;
-  border-bottom-color: #2c2d2e;
 }
 
 .badge-sub {
@@ -391,18 +385,12 @@ const closeDialog = () => {
 }
 
 .btn-secondary {
-  background-color: #f3f4f6;
-  color: #374151;
-  border-color: #d1d5db;
+  background-color: var(--btn-sec-bg, #f3f4f6);
+  color: var(--btn-sec-text, #374151);
+  border-color: var(--btn-sec-border, #d1d5db);
 }
 .btn-secondary:hover {
-  background-color: #e5e7eb;
-}
-
-:global(.dark) .btn-secondary {
-  background-color: #1f2022;
-  color: #e5eaf3;
-  border-color: #363637;
+  opacity: 0.9;
 }
 
 /* 模态弹窗样式 */
@@ -424,16 +412,13 @@ const closeDialog = () => {
 .sample-dialog-content {
   width: 100%;
   max-width: 720px;
-  background: #ffffff;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #1f2937);
+  border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 12px;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
   overflow: hidden;
   animation: dialog-pop 0.25s ease-out;
-}
-
-:global(.dark) .sample-dialog-content {
-  background: #1d1e1f;
-  border: 1px solid #363637;
 }
 
 .sample-dialog-header {
@@ -441,11 +426,7 @@ const closeDialog = () => {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-:global(.dark) .sample-dialog-header {
-  border-bottom-color: #2c2d2e;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
 }
 
 .sample-dialog-header h3 {

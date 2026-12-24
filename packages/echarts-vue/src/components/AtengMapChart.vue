@@ -9,7 +9,7 @@
  * @since 2026-10-27
  */
 
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
 import * as echarts from 'echarts';
 import AtengECharts from './AtengECharts.vue';
 import { useMapDrillDown, createMapOption } from '../presets/map';
@@ -59,6 +59,11 @@ defineSlots<AtengMapChartSlots>();
 
 const echartsRef = ref<InstanceType<typeof AtengECharts> | null>(null);
 
+const isDarkTheme = computed(() => {
+  const theme = echartsRef.value?.currentTheme ?? 'ateng-light';
+  return theme.includes('dark');
+});
+
 // 1. 初始化地图下钻受控状态机
 const resolvedInitialNode = computed<MapNode>(() => {
   if (props.initialNode) return props.initialNode;
@@ -82,6 +87,8 @@ const isMapReady = ref(
   !props.geoProvider || Boolean(echarts.getMap(resolvedInitialNode.value.code)),
 );
 
+let isUnmounted = false;
+
 const loadRootGeo = async () => {
   if (props.geoProvider && resolvedInitialNode.value) {
     try {
@@ -90,6 +97,9 @@ const loadRootGeo = async () => {
         resolvedInitialNode.value.code,
         resolvedInitialNode.value.name,
       );
+      if (isUnmounted) {
+        return;
+      }
       if (res && !echarts.getMap(resolvedInitialNode.value.code)) {
         echarts.registerMap(
           resolvedInitialNode.value.code,
@@ -98,6 +108,9 @@ const loadRootGeo = async () => {
       }
       isMapReady.value = true;
     } catch (err) {
+      if (isUnmounted) {
+        return;
+      }
       console.error('[AtengMapChart] 根地图 GeoJSON 初始化失败:', err);
       internalError.value = err;
       isMapReady.value = false;
@@ -108,6 +121,9 @@ const loadRootGeo = async () => {
 };
 
 onMounted(loadRootGeo);
+onUnmounted(() => {
+  isUnmounted = true;
+});
 
 // 3. 计算生效的地图编码与 EChartsOption
 const activeMapCode = computed(() => {
@@ -223,7 +239,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="at-map-chart">
+  <div class="at-map-chart" :class="{ 'is-dark': isDarkTheme }">
     <!-- 面包屑导航药丸槽位 -->
     <div v-if="props.showBreadcrumb" class="at-map-chart__breadcrumbs">
       <slot
@@ -296,19 +312,19 @@ defineExpose({
       @fullscreen-change="isFs => emit('fullscreen-change', isFs)"
       @export="payload => emit('export', payload)"
     >
-      <template #default>
+      <template v-if="$slots.default" #default>
         <slot />
       </template>
-      <template #loading>
+      <template v-if="$slots.loading" #loading>
         <slot name="loading" />
       </template>
-      <template #empty>
+      <template v-if="$slots.empty" #empty>
         <slot name="empty" />
       </template>
-      <template #error="slotProps">
+      <template v-if="$slots.error" #error="slotProps">
         <slot name="error" v-bind="slotProps" />
       </template>
-      <template #toolbar="slotProps">
+      <template v-if="$slots.toolbar" #toolbar="slotProps">
         <slot name="toolbar" v-bind="slotProps" />
       </template>
     </AtengECharts>
@@ -331,7 +347,7 @@ defineExpose({
   --at-map-back-hover-bg: var(--at-fill-color-light, #f2f6fc);
 }
 
-:global(.dark) .at-map-chart {
+.at-map-chart.is-dark {
   --at-map-crumb-bg: rgba(29, 30, 31, 0.85);
   --at-map-crumb-border: var(--at-border-color-dark, #363637);
   --at-map-crumb-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -349,8 +365,11 @@ defineExpose({
   left: 12px;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  gap: 8px 12px;
   padding: 6px 14px;
   background-color: var(--at-map-crumb-bg);
   backdrop-filter: blur(6px);

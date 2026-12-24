@@ -33,6 +33,9 @@ export interface FormatChartValueOptions {
  * @returns 格式化后的字符串
  */
 export function formatChartValue(val: number, opts?: FormatChartValueOptions): string {
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    return '-';
+  }
   const precision = opts?.precision ?? (Number.isInteger(val) ? 0 : 2);
   const valStr =
     opts?.formatThousands !== false ? formatCurrency(val, { symbol: '', precision }) : String(val);

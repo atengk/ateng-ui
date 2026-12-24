@@ -120,14 +120,14 @@ describe('createGaugeOption 纯函数转换契约测试', () => {
     expect(ringDetail.offsetCenter).toEqual([0, '-5%']);
     expect(ringTitle.offsetCenter).toEqual([0, '25%']);
 
-    // 刻度文字呼吸空间与对比度
+    // 刻度文字呼吸空间（颜色由主题令牌统一托管，杜绝暗黑模式硬编码覆盖）
     const axisLabel = ringSeries?.axisLabel as {
       distance?: number;
       color?: string;
       fontSize?: number;
     };
     expect(axisLabel.distance).toBe(26);
-    expect(axisLabel.color).toBe('#4E5969');
+    expect(axisLabel.color).toBeUndefined();
     expect(axisLabel.fontSize).toBe(12);
   });
 });
@@ -224,6 +224,19 @@ describe('createRadarOption 纯函数转换契约测试', () => {
     expect(seriesData[0].areaStyle?.opacity).toBe(0.3);
     expect(seriesData[0].areaStyle?.color).toBeDefined();
   });
+
+  it('5. 字符串维度上限规整为易读刻度倍数并忽略 NaN', () => {
+    const option = createRadarOption({
+      indicators: ['A', 'B', 'C'],
+      data: [{ name: '团队', value: [95, Number.NaN, 90] }],
+      splitNumber: 5,
+    });
+    const radar = Array.isArray(option.radar) ? option.radar[0] : option.radar;
+    const indicators = radar?.indicator as Array<{ name: string; max?: number }>;
+    expect(indicators[0]?.max).toBe(150);
+    expect(indicators[1]?.max).toBe(100);
+    expect(indicators[2]?.max).toBe(100);
+  });
 });
 
 describe('AtengGaugeChart & AtengRadarChart 预设组件集成测试', () => {
@@ -304,9 +317,10 @@ describe('AtengGaugeChart & AtengRadarChart 预设组件集成测试', () => {
     const chartRoot = wrapper.find('.at-echarts');
     expect(chartRoot.exists()).toBe(true);
     expect(chartRoot.attributes('style')).toContain('height: 320px');
+    expect(wrapper.find('.at-echarts__toolbar').exists()).toBe(false);
   });
 
-  it('2. 应成功挂载 AtengRadarChart 并支持空数据自愈判定', async () => {
+  it('2. 应成功挂载 AtengRadarChart 并支持空数据自愈判定与默认插槽兜底', async () => {
     wrapper = mount(AtengRadarChart, {
       props: {
         indicators: ['维度1', '维度2'],
@@ -319,5 +333,7 @@ describe('AtengGaugeChart & AtengRadarChart 预设组件集成测试', () => {
 
     const emptyOverlay = wrapper.find('.at-echarts__empty');
     expect(emptyOverlay.exists()).toBe(true);
+    expect(emptyOverlay.find('.at-echarts__empty-icon').exists()).toBe(true);
+    expect(wrapper.find('.at-echarts__toolbar').exists()).toBe(false);
   });
 });

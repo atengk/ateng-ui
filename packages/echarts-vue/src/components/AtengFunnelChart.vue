@@ -157,19 +157,19 @@ defineExpose({
       @fullscreen-change="isFs => emit('fullscreen-change', isFs)"
       @export="payload => emit('export', payload)"
     >
-      <template #default>
+      <template v-if="$slots.default" #default>
         <slot />
       </template>
-      <template #loading>
+      <template v-if="$slots.loading" #loading>
         <slot name="loading" />
       </template>
-      <template #empty>
+      <template v-if="$slots.empty" #empty>
         <slot name="empty" />
       </template>
-      <template #error="slotProps">
+      <template v-if="$slots.error" #error="slotProps">
         <slot name="error" v-bind="slotProps" />
       </template>
-      <template #toolbar="slotProps">
+      <template v-if="$slots.toolbar" #toolbar="slotProps">
         <slot name="toolbar" v-bind="slotProps" />
       </template>
     </AtengECharts>

@@ -85,13 +85,38 @@ export const atengLightTheme: Record<string, unknown> = {
     textStyle: { color: AtengChartColors.light.textColor },
     subtextStyle: { color: AtengChartColors.light.subtextColor },
   },
+  legend: {
+    textStyle: { color: '#606266' },
+  },
+  radar: {
+    axisName: { color: '#606266' },
+    axisLine: { lineStyle: { color: '#DCDFE6' } },
+    splitLine: { lineStyle: { color: '#E4E7ED' } },
+    splitArea: {
+      areaStyle: {
+        color: ['rgba(250, 250, 250, 0.4)', 'rgba(235, 238, 245, 0.4)'],
+      },
+    },
+  },
+  gauge: {
+    axisTick: { lineStyle: { color: '#DCDFE6' } },
+    splitLine: { lineStyle: { color: '#DCDFE6' } },
+    axisLabel: { color: '#4E5969' },
+    title: { color: '#606266' },
+  },
+  pie: {
+    itemStyle: { borderColor: '#fff' },
+  },
+  visualMap: {
+    textStyle: { color: '#606266' },
+  },
   line: {
     itemStyle: { borderWidth: 2 },
     lineStyle: { width: 2 },
     smooth: true,
   },
   bar: {
-    itemStyle: { barBorderRadius: [4, 4, 0, 0] },
+    itemStyle: { borderRadius: [4, 4, 0, 0] },
   },
   categoryAxis: {
     axisLine: { lineStyle: { color: AtengChartColors.light.axisLineColor } },
@@ -118,6 +143,7 @@ export const atengLightTheme: Record<string, unknown> = {
  * 暗黑主题配置对象。
  */
 export const atengDarkTheme: Record<string, unknown> = {
+  darkMode: true,
   color: AtengChartColors.palette,
   backgroundColor: AtengChartColors.dark.backgroundColor,
   textStyle: {
@@ -127,13 +153,40 @@ export const atengDarkTheme: Record<string, unknown> = {
     textStyle: { color: AtengChartColors.dark.textColor },
     subtextStyle: { color: AtengChartColors.dark.subtextColor },
   },
+  legend: {
+    textStyle: { color: AtengChartColors.dark.subtextColor },
+    pageTextStyle: { color: AtengChartColors.dark.subtextColor },
+    inactiveColor: '#4c4d4f',
+  },
+  radar: {
+    axisName: { color: AtengChartColors.dark.textColor },
+    axisLine: { lineStyle: { color: AtengChartColors.dark.axisLineColor } },
+    splitLine: { lineStyle: { color: AtengChartColors.dark.splitLineColor } },
+    splitArea: {
+      areaStyle: {
+        color: ['rgba(255, 255, 255, 0.02)', 'rgba(255, 255, 255, 0.05)'],
+      },
+    },
+  },
+  gauge: {
+    axisTick: { lineStyle: { color: AtengChartColors.dark.axisLineColor } },
+    splitLine: { lineStyle: { color: '#606266' } },
+    axisLabel: { color: AtengChartColors.dark.subtextColor },
+    title: { color: '#cfd3dc' },
+  },
+  pie: {
+    itemStyle: { borderColor: '#1d1e1f' },
+  },
+  visualMap: {
+    textStyle: { color: AtengChartColors.dark.subtextColor },
+  },
   line: {
     itemStyle: { borderWidth: 2 },
     lineStyle: { width: 2 },
     smooth: true,
   },
   bar: {
-    itemStyle: { barBorderRadius: [4, 4, 0, 0] },
+    itemStyle: { borderRadius: [4, 4, 0, 0] },
   },
   categoryAxis: {
     axisLine: { lineStyle: { color: AtengChartColors.dark.axisLineColor } },
@@ -163,6 +216,7 @@ export const atengDarkTheme: Record<string, unknown> = {
  * 开箱适配深色科技风格数据大屏卡片。
  */
 export const atengScreenDarkTheme: Record<string, unknown> = {
+  darkMode: true,
   color: AtengChartColors.screenDarkPalette,
   backgroundColor: AtengChartColors.screenDark.backgroundColor,
   textStyle: {
@@ -174,7 +228,30 @@ export const atengScreenDarkTheme: Record<string, unknown> = {
   },
   legend: {
     textStyle: { color: AtengChartColors.screenDark.textColor },
+    pageTextStyle: { color: AtengChartColors.screenDark.subtextColor },
     inactiveColor: AtengChartColors.screenDark.legendInactiveColor,
+  },
+  radar: {
+    axisName: { color: AtengChartColors.screenDark.textColor },
+    axisLine: { lineStyle: { color: AtengChartColors.screenDark.axisLineColor } },
+    splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.14)' } },
+    splitArea: {
+      areaStyle: {
+        color: ['rgba(15, 23, 42, 0.25)', 'rgba(30, 41, 59, 0.35)'],
+      },
+    },
+  },
+  gauge: {
+    axisTick: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
+    splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.5)' } },
+    axisLabel: { color: AtengChartColors.screenDark.subtextColor },
+    title: { color: AtengChartColors.screenDark.textColor },
+  },
+  pie: {
+    itemStyle: { borderColor: '#091120' },
+  },
+  visualMap: {
+    textStyle: { color: AtengChartColors.screenDark.subtextColor },
   },
   line: {
     itemStyle: { borderWidth: 2 },
@@ -182,7 +259,7 @@ export const atengScreenDarkTheme: Record<string, unknown> = {
     smooth: true,
   },
   bar: {
-    itemStyle: { barBorderRadius: [4, 4, 0, 0] },
+    itemStyle: { borderRadius: [4, 4, 0, 0] },
   },
   categoryAxis: {
     axisLine: { lineStyle: { color: AtengChartColors.screenDark.axisLineColor } },

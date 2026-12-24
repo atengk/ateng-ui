@@ -11,7 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import type * as echarts from 'echarts';
-import { AtengECharts, registerTheme } from '../src';
+import {
+  AtengECharts,
+  atengDarkTheme,
+  atengLightTheme,
+  atengScreenDarkTheme,
+  registerTheme,
+} from '../src';
 
 describe('ECharts 主题与暗黑模式无损热切换测试', () => {
   let wrapper: VueWrapper | null = null;
@@ -259,5 +265,36 @@ describe('ECharts 主题与暗黑模式无损热切换测试', () => {
     expect(newOpt.dataZoom).toBeDefined();
     expect(newOpt.dataZoom?.[0].start).toBe(25);
     expect(newOpt.dataZoom?.[0].end).toBe(75);
+  });
+
+  it('6. 内置三套主题均使用 ECharts 5 标准 borderRadius，杜绝 barBorderRadius 弃用告警', () => {
+    for (const theme of [atengLightTheme, atengDarkTheme, atengScreenDarkTheme]) {
+      const barItemStyle = (theme.bar as { itemStyle?: Record<string, unknown> })?.itemStyle;
+      expect(barItemStyle?.borderRadius).toEqual([4, 4, 0, 0]);
+      expect(barItemStyle?.barBorderRadius).toBeUndefined();
+    }
+  });
+
+  it('7. 内置三套主题均托管 legend/radar/gauge/pie/visualMap 配色且深色主题启用 darkMode', () => {
+    for (const theme of [atengLightTheme, atengDarkTheme, atengScreenDarkTheme]) {
+      expect((theme.legend as { textStyle?: { color?: string } })?.textStyle?.color).toBeTruthy();
+      expect((theme.radar as { axisName?: { color?: string } })?.axisName?.color).toBeTruthy();
+      expect((theme.gauge as { axisLabel?: { color?: string } })?.axisLabel?.color).toBeTruthy();
+      expect(
+        (theme.pie as { itemStyle?: { borderColor?: string } })?.itemStyle?.borderColor,
+      ).toBeTruthy();
+      expect(
+        (theme.visualMap as { textStyle?: { color?: string } })?.textStyle?.color,
+      ).toBeTruthy();
+    }
+
+    expect(atengDarkTheme.darkMode).toBe(true);
+    expect(atengScreenDarkTheme.darkMode).toBe(true);
+    expect((atengLightTheme.gauge as { axisLabel?: { color?: string } })?.axisLabel?.color).toBe(
+      '#4E5969',
+    );
+    expect((atengDarkTheme.radar as { axisName?: { color?: string } })?.axisName?.color).toBe(
+      '#e5eaf3',
+    );
   });
 });

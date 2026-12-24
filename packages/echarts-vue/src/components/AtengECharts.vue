@@ -168,10 +168,20 @@ const toggleFullscreen = async (mode?: 'auto' | 'native' | 'page'): Promise<bool
   return await enterFullscreen(mode);
 };
 
+let fullscreenResizeTimer: ReturnType<typeof setTimeout> | null = null;
+const clearFullscreenResizeTimer = () => {
+  if (fullscreenResizeTimer !== null) {
+    clearTimeout(fullscreenResizeTimer);
+    fullscreenResizeTimer = null;
+  }
+};
+
 watch(isFullscreen, async newVal => {
   emit('fullscreen-change', newVal);
   await nextTick();
-  setTimeout(() => {
+  clearFullscreenResizeTimer();
+  fullscreenResizeTimer = setTimeout(() => {
+    fullscreenResizeTimer = null;
     resize();
   }, 50);
 });
@@ -281,6 +291,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearFullscreenResizeTimer();
   currentBoundInstance = null;
   if (typeof document !== 'undefined') {
     document.removeEventListener('fullscreenchange', handleNativeFullscreenChange);
@@ -344,6 +355,7 @@ defineExpose({
     :class="{
       'is-page-fullscreen': isPageFullscreen,
       'is-fullscreen': isFullscreen,
+      'is-dark': currentTheme.includes('dark') && currentTheme !== 'ateng-screen-dark',
       'is-screen-dark': currentTheme === 'ateng-screen-dark',
     }"
     :style="containerStyle"
@@ -501,7 +513,7 @@ defineExpose({
   overflow: hidden;
 }
 
-:global(.dark) .at-echarts {
+.at-echarts.is-dark {
   --at-echarts-bg: #141414;
   --at-echarts-primary: #409eff;
   --at-echarts-primary-hover: #66b1ff;
@@ -583,7 +595,7 @@ defineExpose({
   opacity: 1;
 }
 
-:global(.dark) .at-echarts__toolbar {
+.at-echarts.is-dark .at-echarts__toolbar {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 

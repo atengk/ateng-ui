@@ -119,6 +119,19 @@ describe('createDonutOption 纯函数转换契约测试', () => {
     const option = createDonutOption(config);
     expect(option.backgroundColor).toBe('#f0f0f0');
   });
+
+  it('6. 中心汇总忽略 Infinity 与 NaN 非有限数值', () => {
+    const option = createDonutOption({
+      data: [
+        { name: '有效项', value: 100 },
+        { name: '无穷项', value: Number.POSITIVE_INFINITY },
+        { name: '无效项', value: Number.NaN },
+      ],
+      centerSummary: true,
+    });
+    const title = Array.isArray(option.title) ? option.title[0] : option.title;
+    expect(title?.text).toBe('100');
+  });
 });
 
 describe('createFunnelOption 纯函数转换契约测试', () => {

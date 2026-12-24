@@ -125,11 +125,7 @@ const onChartClick = (params: unknown) => {
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
-}
-
-:global(.dark) .chart-card {
-  background: #1d1e1f;
-  border-color: #2c2d2e;
+  color: var(--text-primary, #1f2937);
 }
 
 .card-header {
@@ -138,14 +134,12 @@ const onChartClick = (params: unknown) => {
   border-bottom: 1px solid var(--border-color, #e5e7eb);
   font-weight: 600;
   font-size: 14px;
+  color: var(--text-primary, #1f2937);
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-}
-
-:global(.dark) .card-header {
-  background: #191a1b;
-  border-bottom-color: #2c2d2e;
 }
 
 .badge-sub {
@@ -203,17 +197,11 @@ const onChartClick = (params: unknown) => {
 }
 
 .btn-secondary {
-  background-color: #f3f4f6;
-  color: #374151;
-  border-color: #d1d5db;
+  background-color: var(--btn-sec-bg, #f3f4f6);
+  color: var(--btn-sec-text, #374151);
+  border-color: var(--btn-sec-border, #d1d5db);
 }
 .btn-secondary:hover {
-  background-color: #e5e7eb;
-}
-
-:global(.dark) .btn-secondary {
-  background-color: #1f2022;
-  color: #e5eaf3;
-  border-color: #363637;
+  opacity: 0.9;
 }
 </style>

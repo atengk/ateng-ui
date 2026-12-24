@@ -55,7 +55,8 @@ export function useECharts(
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let resizeRafId: number | null = null;
 
-  const debounceMs = options?.resizeDebounce ?? 150;
+  const rawDebounce = options?.resizeDebounce ?? 150;
+  const debounceMs = Number.isFinite(rawDebounce) && rawDebounce >= 0 ? rawDebounce : 150;
 
   /**
    * 探测当前是否处于暗黑模式。
@@ -357,10 +358,11 @@ export function useECharts(
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
       // 在浏览器运行环境中通过 requestAnimationFrame 对齐重排渲染帧；测试环境下直接调度
+      const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
       if (
+        !isTestEnv &&
         typeof window !== 'undefined' &&
-        typeof window.requestAnimationFrame === 'function' &&
-        process.env.NODE_ENV !== 'test'
+        typeof window.requestAnimationFrame === 'function'
       ) {
         resizeRafId = window.requestAnimationFrame(() => {
           resizeRafId = null;
@@ -449,7 +451,11 @@ export function useECharts(
       // 注册主题变化自动侦测 (MutationObserver + MediaQuery)
       const rawTheme = toValue(options?.theme);
       if (!rawTheme || rawTheme === 'auto') {
-        if (typeof document !== 'undefined' && 'MutationObserver' in window) {
+        if (
+          typeof window !== 'undefined' &&
+          typeof document !== 'undefined' &&
+          'MutationObserver' in window
+        ) {
           themeObserver = new MutationObserver(() => {
             syncTheme();
           });

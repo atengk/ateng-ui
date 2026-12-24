@@ -21,20 +21,44 @@ import type { RadarChartConfig } from './types';
  * @param config 雷达图语义化配置
  * @returns 合法且深度可覆盖的 EChartsOption
  */
+/**
+ * 按 splitNumber 将原始最大值向上规整为易读刻度上限，避免 ECharts 5 alignTicks 告警。
+ */
+function computeNiceRadarMax(maxValInData: number, splitNumber: number): number {
+  if (!Number.isFinite(maxValInData) || maxValInData <= 0) {
+    return 100;
+  }
+  const safeSplits = Number.isFinite(splitNumber) && splitNumber > 0 ? splitNumber : 5;
+  const rawMax = maxValInData * 1.1;
+  const rawStep = rawMax / safeSplits;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const ratio = rawStep / magnitude;
+
+  let niceRatio = 10;
+  if (ratio <= 1) niceRatio = 1;
+  else if (ratio <= 2) niceRatio = 2;
+  else if (ratio <= 3) niceRatio = 3;
+  else if (ratio <= 5) niceRatio = 5;
+
+  return niceRatio * magnitude * safeSplits;
+}
+
 export function createRadarOption(config: RadarChartConfig): EChartsOption {
   const rawData = Array.isArray(config.data) ? config.data : [];
+  const rawSplitNumber = config.splitNumber ?? 5;
+  const splitNumber =
+    Number.isFinite(rawSplitNumber) && rawSplitNumber > 0 ? Math.floor(rawSplitNumber) : 5;
 
-  // 1. 规范化各维度指示器（支持字符串简写与最大值自适应计算）
+  // 1. 规范化各维度指示器（支持字符串简写与易读刻度上限自适应计算）
   const indicators = (config.indicators ?? []).map((ind, i) => {
     if (typeof ind === 'string') {
       const maxValInData = rawData.reduce((max, d) => {
-        const v = Array.isArray(d.value) && d.value[i] !== undefined ? Number(d.value[i]) : 0;
-        return Math.max(max, v);
+        const num = Array.isArray(d.value) && d.value[i] !== undefined ? Number(d.value[i]) : 0;
+        return Number.isFinite(num) ? Math.max(max, num) : max;
       }, 0);
-      const computedMax = maxValInData > 0 ? Math.ceil(maxValInData * 1.1) : 100;
       return {
         name: ind,
-        max: computedMax,
+        max: computeNiceRadarMax(maxValInData, splitNumber),
       };
     }
     return ind;
@@ -44,29 +68,15 @@ export function createRadarOption(config: RadarChartConfig): EChartsOption {
   const radar: RadarComponentOption = {
     indicator: indicators,
     shape: config.shape ?? 'polygon',
-    splitNumber: config.splitNumber ?? 5,
+    splitNumber,
     center: config.center ?? ['50%', '56%'],
     radius: config.radius ?? '60%',
     axisNameGap: 10,
     axisName: {
-      color: '#606266',
       fontSize: 12,
-    },
-    splitLine: {
-      lineStyle: {
-        color: '#E4E7ED',
-      },
     },
     splitArea: {
       show: true,
-      areaStyle: {
-        color: ['rgba(250, 250, 250, 0.4)', 'rgba(235, 238, 245, 0.4)'],
-      },
-    },
-    axisLine: {
-      lineStyle: {
-        color: '#DCDFE6',
-      },
     },
   };
 
@@ -121,7 +131,6 @@ export function createRadarOption(config: RadarChartConfig): EChartsOption {
     legend = {
       show: true,
       top: 10,
-      textStyle: { color: '#606266' },
       ...(typeof config.legend === 'object' ? config.legend : {}),
     };
   }

@@ -18,7 +18,8 @@ import type { GaugeChartConfig } from './types';
 export function createGaugeOption(config: GaugeChartConfig): EChartsOption {
   const min = config.min ?? 0;
   const max = config.max ?? 100;
-  const range = max - min > 0 ? max - min : 100;
+  const span = max - min;
+  const range = Number.isFinite(span) && span > 0 ? span : 100;
   const showExtremities = config.showExtremities ?? true;
 
   // 1. 计算多段色阶阈值
@@ -105,10 +106,9 @@ export function createGaugeOption(config: GaugeChartConfig): EChartsOption {
         ...(lineColors ? { color: lineColors } : {}),
       },
     },
-    axisTick: { distance: -18, length: 6, lineStyle: { color: '#DCDFE6' } },
-    splitLine: { distance: -22, length: 10, lineStyle: { color: '#DCDFE6', width: 2 } },
+    axisTick: { distance: -18, length: 6 },
+    splitLine: { distance: -22, length: 10, lineStyle: { width: 2 } },
     axisLabel: {
-      color: '#4E5969',
       distance: 26,
       fontSize: 12,
       fontWeight: 500,
@@ -124,7 +124,7 @@ export function createGaugeOption(config: GaugeChartConfig): EChartsOption {
         return String(val);
       },
     },
-    title: { offsetCenter: titleOffsetCenter, fontSize: 13, color: '#606266' },
+    title: { offsetCenter: titleOffsetCenter, fontSize: 13 },
     detail,
     data: [{ value: config.value, name: config.name ?? '' }],
   };

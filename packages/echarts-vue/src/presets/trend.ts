@@ -122,8 +122,6 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
     data: xCategories,
     name: dimConfig.name,
     axisTick: { alignWithLabel: true },
-    axisLine: { lineStyle: { color: '#DCDFE6' } },
-    axisLabel: { color: '#606266' },
   };
 
   // 3. 计算双 Y 轴配置
@@ -136,17 +134,15 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
     type: 'value',
     name: leftYConfig?.name,
     nameTextStyle: {
-      color: '#909399',
       padding: [0, 0, 4, 0],
     },
     min: leftYConfig?.min,
     max: leftYConfig?.max,
     splitLine:
       leftYConfig?.splitLine !== false
-        ? { show: true, lineStyle: { type: 'dashed', color: '#EBEEF5' } }
+        ? { show: true, lineStyle: { type: 'dashed' } }
         : { show: false },
     axisLabel: {
-      color: '#606266',
       formatter: (val: number) => {
         if (leftYConfig?.formatter) return leftYConfig.formatter(val);
         const unit = leftYConfig?.unit ?? '';
@@ -163,16 +159,14 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
       type: 'value',
       name: rightYConfig?.name,
       nameTextStyle: {
-        color: '#909399',
         padding: [0, 0, 4, 0],
       },
       min: rightYConfig?.min,
       max: rightYConfig?.max,
       splitLine: rightYConfig?.splitLine
-        ? { show: true, lineStyle: { type: 'dashed', color: '#EBEEF5' } }
+        ? { show: true, lineStyle: { type: 'dashed' } }
         : { show: false },
       axisLabel: {
-        color: '#606266',
         formatter: (val: number) => {
           if (rightYConfig?.formatter) return rightYConfig.formatter(val);
           const unit = rightYConfig?.unit ?? '';
@@ -310,12 +304,12 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
           const seriesName = String(p.seriesName ?? currentMetric?.name ?? '');
 
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:4px;font-size:13px;line-height:1.5;">
-            <span style="display:inline-flex;align-items:center;color:#606266;">${marker}<span>${seriesName}</span></span>
-            <span style="font-weight:600;color:#303133;">${valStr}${unitStr}</span>
+            <span style="display:inline-flex;align-items:center;opacity:0.78;">${marker}<span>${seriesName}</span></span>
+            <span style="font-weight:600;">${valStr}${unitStr}</span>
           </div>`;
         });
 
-        return `<div style="font-size:13px;"><div style="font-weight:600;margin-bottom:6px;color:#303133;">${title}</div>${rows.join('')}</div>`;
+        return `<div style="font-size:13px;"><div style="font-weight:600;margin-bottom:6px;">${title}</div>${rows.join('')}</div>`;
       },
       ...userTooltip,
     };
@@ -327,7 +321,6 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
     legend = {
       show: true,
       top: 8,
-      textStyle: { color: '#606266' },
       ...(typeof config.legend === 'object' ? config.legend : {}),
     };
   }
@@ -366,6 +359,7 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
       : Boolean(config.yAxis?.name)),
   );
   const hasMarkPoint = metricConfigs.some(m => Boolean(m.markPoint));
+  const hasMarkLine = metricConfigs.some(m => Boolean(m.markLine));
   const hasLegend = config.legend !== false;
 
   let defaultTop = 52;
@@ -375,8 +369,8 @@ export function createTrendOption(config: TrendChartConfig): EChartsOption {
     defaultTop = hasLegend ? 68 : 56;
   }
 
-  // 右侧安全视距：双 Y 轴或末端气泡留出防截断视距
-  const defaultRight = hasRightAxis ? 36 : hasMarkPoint ? 32 : 16;
+  // 右侧安全视距：markLine 末梢标签 / 双 Y 轴 / markPoint 极值气泡留出防截断视距
+  const defaultRight = hasRightAxis ? 36 : hasMarkLine ? 72 : hasMarkPoint ? 32 : 16;
 
   const grid: GridComponentOption = {
     top: defaultTop,

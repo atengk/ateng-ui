@@ -239,7 +239,6 @@ export function createMapOption(config: MapChartConfig): EChartsOption {
       inRange: {
         color: ['#E1F3D8', '#409EFF', '#F56C6C'],
       },
-      textStyle: { color: '#606266' },
       ...(typeof config.visualMap === 'object' ? config.visualMap : {}),
     };
   }

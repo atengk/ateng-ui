@@ -90,17 +90,17 @@ export function createFunnelOption(config: FunnelChartConfig): EChartsOption {
         });
 
         return `<div style="font-size:13px;line-height:1.5;">
-          <div style="font-weight:600;margin-bottom:4px;color:#303133;">${name}</div>
+          <div style="font-weight:600;margin-bottom:4px;">${name}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
-            <span style="color:#606266;">${marker}转化量</span>
-            <span style="font-weight:600;color:#303133;">${valDisplay}</span>
+            <span style="opacity:0.78;">${marker}转化量</span>
+            <span style="font-weight:600;">${valDisplay}</span>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:2px;">
-            <span style="color:#606266;">环节转化率</span>
+            <span style="opacity:0.78;">环节转化率</span>
             <span style="font-weight:600;color:#67C23A;">${stepRate}%</span>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:2px;">
-            <span style="color:#606266;">总体转化率</span>
+            <span style="opacity:0.78;">总体转化率</span>
             <span style="font-weight:600;color:#409EFF;">${totalRate}%</span>
           </div>
         </div>`;
@@ -115,7 +115,6 @@ export function createFunnelOption(config: FunnelChartConfig): EChartsOption {
     legend = {
       show: true,
       top: 12,
-      textStyle: { color: '#606266' },
       ...(typeof config.legend === 'object' ? config.legend : {}),
     };
   }

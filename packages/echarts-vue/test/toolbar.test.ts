@@ -98,6 +98,7 @@ describe('AtengECharts 工具栏、全屏脱壳与高清导出防线测试', () 
 
     // 1.3 非法 Base64 安全降级防御
     expect(dataUrlToBlob('invalid-url')).toBeNull();
+    expect(dataUrlToBlob('data:image/png;base64,!!!invalid-base64!!!')).toBeNull();
   });
 
   it('2. 工具栏显示与隐藏防线：默认不渲染，开启 allow-fullscreen/allow-export 或插槽时渲染', async () => {

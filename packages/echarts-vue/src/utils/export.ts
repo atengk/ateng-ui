@@ -53,7 +53,12 @@ export function dataUrlToBlob(dataUrl: string): Blob | null {
 
   const mimeMatch = parts[0].match(/:(.*?)$/);
   const mimeType = mimeMatch && mimeMatch[1] ? mimeMatch[1] : 'image/png';
-  const byteString = window.atob(parts[1]);
+  let byteString = '';
+  try {
+    byteString = window.atob(parts[1]);
+  } catch {
+    return null;
+  }
   const arrayBuffer = new ArrayBuffer(byteString.length);
   const uint8Array = new Uint8Array(arrayBuffer);
 
@@ -80,7 +85,12 @@ export function exportChartImage(
   }
 
   const type = options.type ?? 'png';
-  const pixelRatio = options.pixelRatio ?? 2;
+  const pixelRatio =
+    typeof options.pixelRatio === 'number' &&
+    Number.isFinite(options.pixelRatio) &&
+    options.pixelRatio > 0
+      ? options.pixelRatio
+      : 2;
   const backgroundColor = options.backgroundColor ?? '#ffffff';
   const excludeComponents = options.excludeComponents ?? ['toolbox'];
 

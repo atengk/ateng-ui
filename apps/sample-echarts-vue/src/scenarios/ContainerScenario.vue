@@ -291,7 +291,7 @@ const exportBarImage = () => {
 
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
   gap: 20px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -300,17 +300,19 @@ const exportBarImage = () => {
   max-width: 60%;
 }
 
+@media (max-width: 768px) {
+  .chart-grid.compact {
+    max-width: 100%;
+  }
+}
+
 .chart-card {
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
-}
-
-:global(.dark) .chart-card {
-  background: #1d1e1f;
-  border-color: #2c2d2e;
+  color: var(--text-primary, #1f2937);
 }
 
 .card-header {
@@ -319,11 +321,7 @@ const exportBarImage = () => {
   border-bottom: 1px solid var(--border-color, #e5e7eb);
   font-weight: 600;
   font-size: 14px;
-}
-
-:global(.dark) .card-header {
-  background: #191a1b;
-  border-bottom-color: #2c2d2e;
+  color: var(--text-primary, #1f2937);
 }
 
 .card-body {
@@ -373,50 +371,31 @@ const exportBarImage = () => {
 }
 
 .btn-secondary {
-  background-color: #f3f4f6;
-  color: #374151;
-  border-color: #d1d5db;
+  background-color: var(--btn-sec-bg, #f3f4f6);
+  color: var(--btn-sec-text, #374151);
+  border-color: var(--btn-sec-border, #d1d5db);
 }
 .btn-secondary:hover {
-  background-color: #e5e7eb;
-}
-
-:global(.dark) .btn-secondary {
-  background-color: #1f2022;
-  color: #e5eaf3;
-  border-color: #363637;
+  opacity: 0.9;
 }
 
 .tip {
   font-size: 13px;
-  color: #6b7280;
+  color: var(--text-secondary, #6b7280);
   margin-left: 8px;
 }
 
-:global(.dark) .tip {
-  color: #9ca3af;
-}
-
 .preview-card {
-  background: var(--bg-header, #f9fafb);
+  background: var(--bg-card, #f9fafb);
   border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 8px;
   padding: 16px;
 }
 
-:global(.dark) .preview-card {
-  background: #1d1e1f;
-  border-color: #2c2d2e;
-}
-
 h4 {
   margin: 0 0 10px;
   font-size: 14px;
-  color: #374151;
-}
-
-:global(.dark) h4 {
-  color: #e5eaf3;
+  color: var(--text-primary, #374151);
 }
 
 .preview-img {

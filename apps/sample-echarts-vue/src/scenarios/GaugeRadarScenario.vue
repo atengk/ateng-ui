@@ -127,6 +127,7 @@ const toggleRadarEmpty = () => {
             name="SLA 可用性达成率"
             :min="98.0"
             :max="100.0"
+            :precision="2"
             :thresholds="gaugeThresholds"
             :progress="isGaugeProgress"
             :pointer="!isGaugeProgress"
@@ -182,7 +183,7 @@ const toggleRadarEmpty = () => {
 
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -192,11 +193,7 @@ const toggleRadarEmpty = () => {
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
-}
-
-:global(.dark) .chart-card {
-  background: #1d1e1f;
-  border-color: #2c2d2e;
+  color: var(--text-primary, #1f2937);
 }
 
 .card-header {
@@ -205,14 +202,12 @@ const toggleRadarEmpty = () => {
   border-bottom: 1px solid var(--border-color, #e5e7eb);
   font-weight: 600;
   font-size: 14px;
+  color: var(--text-primary, #1f2937);
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-}
-
-:global(.dark) .card-header {
-  background: #191a1b;
-  border-bottom-color: #2c2d2e;
 }
 
 .badge-sub {

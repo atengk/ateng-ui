@@ -58,9 +58,9 @@ export function createDonutOption(config: DonutChartConfig): EChartsOption {
       ? '45%'
       : 'center';
 
-  // 3. 计算中心指标卡总和
+  // 3. 计算中心指标卡总和（过滤 NaN 与 Infinity 防止汇总失真）
   const totalSum = seriesData.reduce((acc, cur) => {
-    return acc + (Number.isNaN(cur.value) ? 0 : cur.value);
+    return acc + (Number.isFinite(cur.value) ? cur.value : 0);
   }, 0);
 
   let title: TitleComponentOption | undefined;
@@ -89,11 +89,9 @@ export function createDonutOption(config: DonutChartConfig): EChartsOption {
       textStyle: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#303133',
       },
       subtextStyle: {
         fontSize: 13,
-        color: '#909399',
       },
     };
   }
@@ -125,13 +123,13 @@ export function createDonutOption(config: DonutChartConfig): EChartsOption {
         });
 
         return `<div style="font-size:13px;line-height:1.5;">
-          <div style="font-weight:600;margin-bottom:4px;color:#303133;">${name}</div>
+          <div style="font-weight:600;margin-bottom:4px;">${name}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
-            <span style="color:#606266;">${marker}数值</span>
-            <span style="font-weight:600;color:#303133;">${valStr}</span>
+            <span style="opacity:0.78;">${marker}数值</span>
+            <span style="font-weight:600;">${valStr}</span>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:2px;">
-            <span style="color:#606266;">占比</span>
+            <span style="opacity:0.78;">占比</span>
             <span style="font-weight:600;color:#409EFF;">${percent}%</span>
           </div>
         </div>`;
@@ -148,7 +146,6 @@ export function createDonutOption(config: DonutChartConfig): EChartsOption {
       orient: 'horizontal',
       bottom: 8,
       left: 'center',
-      textStyle: { color: '#606266' },
       ...(typeof config.legend === 'object' ? config.legend : {}),
     };
   }
@@ -169,7 +166,6 @@ export function createDonutOption(config: DonutChartConfig): EChartsOption {
     avoidLabelOverlap: true,
     itemStyle: {
       borderRadius: config.borderRadius ?? 6,
-      borderColor: '#fff',
       borderWidth: 2,
     },
     padAngle: config.padAngle,

@@ -155,10 +155,20 @@ const appendLog = (msg: string) => {
 
 <style scoped>
 .sample-app {
+  --bg-card: #ffffff;
+  --bg-header: #f9fafb;
+  --border-color: #e5e7eb;
+  --text-primary: #1f2937;
+  --text-secondary: #6b7280;
+  --btn-sec-bg: #f3f4f6;
+  --btn-sec-text: #374151;
+  --btn-sec-border: #d1d5db;
+
+  box-sizing: border-box;
   max-width: 1360px;
   margin: 0 auto;
   padding: 20px 24px;
-  color: #1f2937;
+  color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   transition:
     background-color 0.3s,
@@ -166,14 +176,25 @@ const appendLog = (msg: string) => {
 }
 
 .sample-app.dark-theme {
+  --bg-card: #1d1e1f;
+  --bg-header: #191a1b;
+  --border-color: #2c2d2e;
+  --text-primary: #e5eaf3;
+  --text-secondary: #9ca3af;
+  --btn-sec-bg: #1f2022;
+  --btn-sec-text: #e5eaf3;
+  --btn-sec-border: #363637;
+
   background-color: #141414;
-  color: #e5eaf3;
+  color: var(--text-primary);
 }
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 20px;
   padding-bottom: 16px;
   border-bottom: 1px solid #e5e7eb;
@@ -185,8 +206,9 @@ const appendLog = (msg: string) => {
 
 .header-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .logo {
@@ -200,6 +222,7 @@ const appendLog = (msg: string) => {
   padding: 3px 8px;
   border-radius: 9999px;
   color: #fff;
+  white-space: nowrap;
 }
 
 .badge-l2 {
@@ -211,6 +234,7 @@ const appendLog = (msg: string) => {
 
 .header-right {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -426,10 +450,10 @@ const appendLog = (msg: string) => {
   background-color: #e5e7eb;
 }
 
-:global(.dark) .btn-secondary {
-  background-color: #1f2022;
-  color: #e5eaf3;
-  border-color: #363637;
+.dark-theme .btn-secondary {
+  background-color: var(--btn-sec-bg);
+  color: var(--btn-sec-text);
+  border-color: var(--btn-sec-border);
 }
 
 .btn-theme {
@@ -438,5 +462,37 @@ const appendLog = (msg: string) => {
 }
 .btn-theme:hover {
   background-color: #4338ca;
+}
+
+@media (max-width: 768px) {
+  .sample-app {
+    padding: 14px 12px 24px;
+  }
+
+  .logo {
+    font-size: 18px;
+  }
+
+  .btn {
+    white-space: nowrap;
+  }
+
+  .main-layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .sidebar-mock,
+  .main-layout.is-collapsed .sidebar-mock {
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    padding: 12px 14px;
+  }
+
+  .scenario-nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  }
 }
 </style>
