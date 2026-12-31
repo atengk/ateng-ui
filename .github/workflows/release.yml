@@ -7,7 +7,7 @@
 # 核心特性：
 #   - 动态安全调度：支持网页端零终端依赖发版，自动自检分支与冲突并回推 Git Tag
 #   - 主干谱系合法性安全熔断：发版 Tag 必须严格源自 main 主干，严禁分支发版
-#   - 自动化 npm 多包统一发布：一键发布全部 packages/* 至官方 npm
+#   - 自动化 npm 多包统一发布：通过 npm Trusted Publishing (OIDC) 一键发布全部 packages/* 至官方 npm
 #   - 自动化精美发布日志：基于 git-cliff 与 .cliff.toml 按类别分组生成 Release 说明
 # ==============================================================================
 
@@ -131,12 +131,11 @@ jobs:
         with:
           version: 9.12.3
 
-      - name: 安装 Node.js 20
+      - name: 安装 Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'pnpm'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: 安装 Monorepo 依赖
         run: pnpm install --frozen-lockfile
@@ -174,10 +173,10 @@ jobs:
       - name: 产物编译与类型构建
         run: pnpm run build
 
-      - name: 发布全部包至 npm 官方注册表
-        run: pnpm publish -r --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: 发布全部包至 npm 官方注册表 (OIDC Trusted Publishing)
+        run: |
+          echo "node=$(node -v) npm=$(npm -v) pnpm=$(pnpm -v)"
+          pnpm publish -r --access public --no-git-checks
 
   # ----------------------------------------------------------------------------
   # Job 3: 发布 GitHub Release 与挂载 git-cliff 日志

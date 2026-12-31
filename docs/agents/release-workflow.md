@@ -61,3 +61,17 @@ gh run watch <run-id>
 ```
 
 若远端流水线在全量 `typecheck`、`lint`、`test`、`build` 或产物发布阶段失败，必须立即读取失败日志（`gh run view <run-id> --log-failed`）排查修复，严禁在流水线飘红状态下宣告发版完成。
+
+---
+
+## 4. npm Trusted Publishing（OIDC）无密钥发布规范
+
+`ateng-ui` 发版流水线（[`.github/workflows/release.yml`](../../.github/workflows/release.yml)）采用 npm Trusted Publishing（OIDC）免密发布，不再使用长期 `NPM_TOKEN` / `NODE_AUTH_TOKEN`：
+
+1. **工作流前置条件**：顶层声明 `permissions: { contents: write, id-token: write }`；`build-and-publish` 使用 `node-version: 24`（内置 `npm >= 11.5.1`）；不设置 `registry-url`（避免 `actions/setup-node` 注入占位 `_authToken` 干扰 OIDC），且严禁传入 `NODE_AUTH_TOKEN`。
+2. **存量包绑定参数（最小权限）**：每个对外发布的 `@atengk/*` 子包需绑定 GitHub Actions 信任关系，仓库为 `atengk/ateng-ui`，工作流文件名为 `release.yml`（不含 `.github/workflows/` 前缀），仅授权 `--allow-publish`（不附加 `--allow-dist-tag`）：
+   ```bash
+   npx -y npm@11 trust github <@atengk/pkg> --repo atengk/ateng-ui --file release.yml --allow-publish -y
+   ```
+   新增绑定后须在 **48 小时**内完成一次成功的 CI 发布，否则信任关系自动过期作废。
+3. **新增子包占位发布策略**：npm 不支持对尚未存在的包直接通过 OIDC 完成首次发布。今后在 `packages/` 新增第 N 个可发布子包时，须先由维护者在本机执行 `npm login`（人工 2FA，无需 Token），完成首次 `npm publish --access public`（初版或 `0.0.0` 占位）后，再按上述命令绑定 Trusted Publisher。
